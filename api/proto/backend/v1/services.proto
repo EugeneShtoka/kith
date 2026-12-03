@@ -1576,7 +1576,8 @@ message NotificationStreamRequest {}
 // Notification is one desktop notification kithd decided on, ready to show.
 message Notification {
   // The same on every profile's stream it is published to, and never reused: a
-  // listener on several shows it once.
+  // listener on several shows it once. One about a message carries the message's
+  // ID, so a message two bridges raise is shown once too.
   string id = 1;
   // The sender's display name, and their ID on their network.
   string sender = 2;

@@ -6069,7 +6069,8 @@ export const NotificationStreamRequestSchema: GenMessage<NotificationStreamReque
 export type Notification = Message<"backend.v1.Notification"> & {
   /**
    * The same on every profile's stream it is published to, and never reused: a
-   * listener on several shows it once.
+   * listener on several shows it once. One about a message carries the message's
+   * ID, so a message two bridges raise is shown once too.
    *
    * @generated from field: string id = 1;
    */

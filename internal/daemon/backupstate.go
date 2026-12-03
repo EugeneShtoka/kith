@@ -13,7 +13,7 @@ import (
 
 // BackupsSay raises a popup about the daily backups saying body.
 func (n *Notifications) BackupsSay(body string) {
-	n.notify(notify.Notification{
+	n.notify("", notify.Notification{
 		Sender:   "kith backup",
 		Room:     "kith backup",
 		Body:     body,
@@ -25,7 +25,7 @@ func (n *Notifications) BackupsSay(body string) {
 // ConfigSays raises a popup about the config the mesh's bridges share saying body: one
 // set aside as this bridge took the mesh's, or a merged one that does not check here.
 func (n *Notifications) ConfigSays(body string) {
-	n.notify(notify.Notification{
+	n.notify("", notify.Notification{
 		Sender:   "kith config",
 		Room:     "kith config",
 		Body:     body,
