@@ -26,7 +26,7 @@ func (n *Notifications) AccountChanged(s domain.AccountStatus, was domain.Accoun
 		body = "not connected"
 	}
 	name := s.Network.String() + " " + s.Account
-	n.notify(notify.Notification{
+	n.notify("", notify.Notification{
 		Sender:   name,
 		Room:     name,
 		Body:     body,
