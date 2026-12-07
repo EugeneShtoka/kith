@@ -13845,7 +13845,8 @@ func (*NotificationStreamRequest) Descriptor() ([]byte, []int) {
 type Notification struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The same on every profile's stream it is published to, and never reused: a
-	// listener on several shows it once.
+	// listener on several shows it once. One about a message carries the message's
+	// ID, so a message two bridges raise is shown once too.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// The sender's display name, and their ID on their network.
 	Sender   string `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`

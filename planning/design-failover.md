@@ -176,6 +176,19 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   bridges (two active after a partition, or a client failing over mid-notification).
 - Small and independent; can go first.
 
+**As built** (2026-12-03):
+
+- **The message's ID alone, no revision.** The one edit that notifies is a stand-in's
+  (a placeholder the network later fills in), and the placeholder itself never
+  notified. A bridge that missed the placeholder sees only the filled message, so the
+  ID must not depend on having seen it.
+- **A captured code is a notice of its own**, `code:<event ID>`: one message can raise
+  both, and under one ID the listener would drop the second.
+- A burst summary or a "from earlier" fold carries the ID of the message that raised it,
+  so a bridge counting a message another showed is shown once, whichever arrives first.
+- Test: `TestOneMessageGivesOneIDOnEveryBridge`; Deliver minting, the code sharing the
+  message's ID, and the code minting were each caught.
+
 ### Step 3, feat: a stream resumes from a time
 
 - Schema: `message_changes` gains `at` (when this bridge committed the change), indexed;
