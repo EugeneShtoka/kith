@@ -27,7 +27,8 @@ func (n *Notifications) captureCode(ctx context.Context, msg domain.Message, min
 	if !ok {
 		return
 	}
-	n.notify(codeAlert(msg, facts, code), code.Value, n.topics(ctx, facts, msg))
+	// Its own ID: the message may raise a notice too.
+	n.notify("code:"+string(msg.ID), codeAlert(msg, facts, code), code.Value, n.topics(ctx, facts, msg))
 }
 
 // codeAlert announces a captured code, with the code in the body so the user can check

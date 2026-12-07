@@ -96,8 +96,9 @@ type Notifications struct {
 	// log hears what Deliver cannot return; nil is silent.
 	log *slog.Logger
 
-	// notices carries each notification to the profile streams (NotificationStream),
-	// under an ID of boot and a count, never reused across restarts.
+	// notices carries each notification to the profile streams (NotificationStream).
+	// One about a message has the message's ID, so every bridge raising it gives the
+	// same; any other has an ID of boot and a count, never reused across restarts.
 	notices *hub[notice]
 	boot    string
 	count   atomic.Uint64
@@ -588,7 +589,7 @@ func (n *Notifications) ArchiveWarnBytes() int64 {
 // MediaSay raises a popup about the media archive saying body, to every profile as
 // BackupsSay does.
 func (n *Notifications) MediaSay(body string) {
-	n.notify(notify.Notification{
+	n.notify("", notify.Notification{
 		Sender:   "kith media",
 		Room:     "kith media",
 		Body:     body,
@@ -643,7 +644,7 @@ func (n *Notifications) Deliver(ctx context.Context, msg domain.Message) (notify
 	if !ok {
 		return notify.Notification{}, false
 	}
-	n.notify(alert, "", topics)
+	n.notify(string(msg.ID), alert, "", topics)
 	return alert, true
 }
 
@@ -765,9 +766,9 @@ func newMessages(held int) string {
 	return fmt.Sprintf("%d new messages", held)
 }
 
-// notify publishes an alert to topics, under an ID of its own, with a code to copy
-// ("" none).
-func (n *Notifications) notify(alert notify.Notification, code string, topics []string) {
+// notify publishes an alert to topics under id ("" mints one of its own), with a code
+// to copy ("" none).
+func (n *Notifications) notify(id string, alert notify.Notification, code string, topics []string) {
 	if len(topics) == 0 {
 		return
 	}
@@ -777,7 +778,10 @@ func (n *Notifications) notify(alert notify.Notification, code string, topics []
 	if !alert.Sent.IsZero() {
 		alert.Date, alert.Time = clock.ShortDate(alert.Sent), clock.Time(alert.Sent)
 	}
-	n.notices.broadcast(notice{id: fmt.Sprintf("%s-%d", n.boot, n.count.Add(1)), topics: topics, alert: alert, code: code})
+	if id == "" {
+		id = fmt.Sprintf("%s-%d", n.boot, n.count.Add(1))
+	}
+	n.notices.broadcast(notice{id: id, topics: topics, alert: alert, code: code})
 }
 
 // decide is Deliver's trigger, with scope and clock as arguments.
