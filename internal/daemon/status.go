@@ -137,7 +137,7 @@ func NewState() *State {
 func (s *State) UseKeys(ready func(ctx context.Context, account string) bool) { s.keysReady = ready }
 
 // UseLogger sets where each account's hourly longest gap between alive evidence goes,
-// which sets the windows not measured yet (domain.AliveWindow).
+// against which domain.AliveWindow's windows are checked.
 func (s *State) UseLogger(log *slog.Logger) {
 	if log != nil {
 		s.log = log
