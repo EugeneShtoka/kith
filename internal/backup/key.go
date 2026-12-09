@@ -25,17 +25,21 @@ import (
 var ErrNoKey = errors.New("no backup key yet")
 
 // Key is a backup key's private half, the user's; PublicKey its public half, the
-// machine's. age's own types, named here so its callers need no age.
+// machine's: post-quantum (ML-KEM-768 + X25519). Opener is any private key a restore
+// opens a backup with: a Key, or an X25519 key from before kith's keys went
+// post-quantum, which opens the backups made to it but makes no new ones. age's own
+// types, named here so its callers need no age.
 type (
-	Key       = age.X25519Identity
-	PublicKey = age.X25519Recipient
+	Key       = age.HybridIdentity
+	PublicKey = age.HybridRecipient
+	Opener    = age.Identity
 )
 
 // NewKey makes a backup key. Its private half must reach the user before its public
 // half is kept (SaveKey): a public key whose private half nobody saw locks backups no
 // one can open.
 func NewKey() (*Key, error) {
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		return nil, fmt.Errorf("backup: make a key: %w", err)
 	}
@@ -52,9 +56,10 @@ func LoadKey(storage domain.Storage) (*PublicKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("backup: the backup key: %w", err)
 	}
-	to, err := age.ParseX25519Recipient(strings.TrimSpace(string(body)))
+	to, err := age.ParseHybridRecipient(strings.TrimSpace(string(body)))
 	if err != nil {
-		return nil, fmt.Errorf("backup: the backup key at %s: %w", storage.BackupKeyPath(), err)
+		return nil, fmt.Errorf("backup: the backup key at %s is not a post-quantum key (age1pq1…); "+
+			"`kith backup --new-key` makes one: %w", storage.BackupKeyPath(), err)
 	}
 	return to, nil
 }
@@ -67,10 +72,10 @@ func KeyFor(cfg config.Config, storage domain.Storage) (to *PublicKey, fromConfi
 		to, err = LoadKey(storage)
 		return to, false, err
 	}
-	to, err = age.ParseX25519Recipient(set)
+	to, err = age.ParseHybridRecipient(set)
 	if err != nil {
 		// setup.Backups refuses this at startup; never echo it, it may be a private key.
-		return nil, true, errors.New("backup: [backup] key is not an age public key (it starts age1…)")
+		return nil, true, errors.New("backup: [backup] key is not a post-quantum age public key (it starts age1pq1…)")
 	}
 	return to, true, nil
 }
@@ -104,17 +109,17 @@ func SaveKey(storage domain.Storage, to *PublicKey) error {
 
 // ParseKey reads a private backup key as the user saved it: the AGE-SECRET-KEY line,
 // alone or in an age identity file among comments.
-func ParseKey(text string) (*Key, error) {
+func ParseKey(text string) (Opener, error) {
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		id, err := age.ParseX25519Identity(line)
+		ids, err := age.ParseIdentities(strings.NewReader(line))
 		if err != nil {
-			return nil, fmt.Errorf("%w: not a backup key (it starts AGE-SECRET-KEY-1)", ErrWrongKey)
+			return nil, fmt.Errorf("%w: not a backup key (it starts AGE-SECRET-KEY-)", ErrWrongKey)
 		}
-		return id, nil
+		return ids[0], nil
 	}
 	return nil, fmt.Errorf("%w: no key in it", ErrWrongKey)
 }

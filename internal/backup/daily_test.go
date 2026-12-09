@@ -3,6 +3,7 @@ package backup_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -414,7 +415,7 @@ func TestABackupKeyIsReadAsSaved(t *testing.T) {
 	saved := "# kith backup key, made 2026-10-27\n# public key: " + testKey.Recipient().String() + "\n" + testKey.String() + "\n"
 	for _, text := range []string{testKey.String(), "  " + testKey.String() + "\n", saved} {
 		id, err := backup.ParseKey(text)
-		if err != nil || id.String() != testKey.String() {
+		if err != nil || fmt.Sprint(id) != testKey.String() {
 			t.Errorf("ParseKey(%q) = %v; want the key", text, err)
 		}
 	}

@@ -15,7 +15,7 @@ import (
 // the value: whatever prints or logs a config error must not spread the one thing that
 // opens every backup.
 var errPrivateBackupKey = errors.New("backup.key: this is the private key; put only the public key " +
-	"(age1…) here and keep the private key off this machine (`age-keygen -y` prints its public half)")
+	"(age1pq1…) here and keep the private key off this machine (`age-keygen -y` prints its public half)")
 
 // Backups checks [backup]: a public key (never the private one), a readable interval
 // or cron expression (not both), at least one backup kept, and a folder kithd can be
@@ -37,8 +37,8 @@ func backups(b config.Backup) error {
 		if strings.Contains(strings.ToUpper(key), "AGE-SECRET-KEY-") {
 			return errPrivateBackupKey
 		}
-		if _, err := age.ParseX25519Recipient(key); err != nil {
-			return errors.New("backup.key: not an age public key (it starts age1…)")
+		if _, err := age.ParseHybridRecipient(key); err != nil {
+			return errors.New("backup.key: not a post-quantum age public key (it starts age1pq1…)")
 		}
 	}
 	if _, err := BackupNext(b); err != nil {

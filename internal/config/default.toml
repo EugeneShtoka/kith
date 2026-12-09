@@ -1117,9 +1117,9 @@ archive_disappearing = false
 [backup]
 # Scheduled backups on or off.
 enabled = true
-# The age public key (age1…) every backup is encrypted to, by hand or scheduled. Empty
+# The post-quantum age public key (age1pq1…) every backup is encrypted to, by hand or scheduled. Empty
 # uses the key your first `kith backup` made and showed you. Put only the public key
-# here, never the private one (AGE-SECRET-KEY-1…): `age-keygen -y` prints a private
+# here, never the private one (AGE-SECRET-KEY-PQ-1…): `age-keygen -y` prints a private
 # key's public half, and the key kith made is in <data_dir>/backup-<instance>.pub.
 # Changing it switches the next backups; older ones still need the key they were made to.
 key = ""

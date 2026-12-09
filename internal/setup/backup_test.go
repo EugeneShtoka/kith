@@ -16,7 +16,7 @@ import (
 // backupKeys is a fresh key pair as text: its private and its public half.
 func backupKeys(t *testing.T) (private, public string) {
 	t.Helper()
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}

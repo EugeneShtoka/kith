@@ -38,6 +38,22 @@ func TestSentID(t *testing.T) {
 	}
 }
 
+// A send tried again with its txn, here or at another bridge, goes as the same
+// message (Meta's otid); without one, or with a txn too old to derive from, as a new one.
+func TestARetryIsTheSameMessage(t *testing.T) {
+	t.Parallel()
+	txn := domain.NewTxnID()
+	if first, again := otidFor(txn), otidFor(txn); first != again {
+		t.Errorf("a retry went as %d, the first try as %d", again, first)
+	}
+	if otidFor(txn) == otidFor(domain.NewTxnID()) {
+		t.Error("two messages went as one")
+	}
+	if one, two := otidFor(""), otidFor(""); one == two {
+		t.Error("two sends without a txn went as one")
+	}
+}
+
 // A send kith cannot make says why at once: no connection, an edit of nothing cached,
 // nothing to send, a reply to something that is not a Messenger message.
 func TestSendsThatCannotGo(t *testing.T) {

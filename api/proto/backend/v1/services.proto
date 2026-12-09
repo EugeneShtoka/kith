@@ -1476,6 +1476,11 @@ message MessagesRequest {
   // Resume after this change in this epoch; empty starts at the newest change.
   string since_epoch = 1;
   int64 since_change = 2;
+  // When since_epoch is not this cache's (another bridge's, or one cleared), resume
+  // from every change committed at or after this time less two minutes (clocks apart,
+  // a message the other bridge took a moment before this one). Older than the oldest
+  // change the cache holds, or 0, and the client is told to read again.
+  int64 since_unix_ms = 3;
 }
 
 message MessagesResponse {

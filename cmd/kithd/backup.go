@@ -115,7 +115,7 @@ var errKeyKept = errors.New("kept the backup key you have; nothing changed and n
 // errKeyFromConfig is a --new-key while [backup] key names the key: kith makes no key
 // over one the user chose.
 var errKeyFromConfig = errors.New("`--new-key` makes nothing: your backup key is [backup] key in the config. " +
-	"To change it, put another public key (age1…) there; `age-keygen` makes a pair, " +
+	"To change it, put another public key (age1pq1…) there; `age-keygen` makes a pair, " +
 	"`age-keygen -y` prints a private key's public half")
 
 // backupKey is the backup key for cfg at storage: [backup] key when set, never made or
@@ -237,7 +237,7 @@ func runRestore(args []string) error {
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: kith restore [--config path] [--replace] [--media] [--key-file path] <file> — put a `kith backup`\n"+
 			"back: the config, then the cache, records and pictures where it keeps them on this machine. It\n"+
-			"asks for your backup key (AGE-SECRET-KEY-1…). Stop kithd first; log in again after. With --media,\n"+
+			"asks for your backup key (AGE-SECRET-KEY-…). Stop kithd first; log in again after. With --media,\n"+
 			"put a media backup back into the restored config's media archive.")
 		fs.PrintDefaults()
 	}
@@ -257,7 +257,7 @@ func runRestore(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *media {
-		got, err := backup.RestoreMedia(ctx, fs.Arg(0), path, func() (*backup.Key, error) { return readKey(*keyFile) }, cacheKey)
+		got, err := backup.RestoreMedia(ctx, fs.Arg(0), path, func() (backup.Opener, error) { return readKey(*keyFile) }, cacheKey)
 		if err != nil {
 			return fmt.Errorf("%s: %w", fs.Arg(0), err)
 		}
@@ -267,7 +267,7 @@ func runRestore(args []string) error {
 		}
 		return nil
 	}
-	got, err := backup.Restore(ctx, fs.Arg(0), path, *replace, func() (*backup.Key, error) {
+	got, err := backup.Restore(ctx, fs.Arg(0), path, *replace, func() (backup.Opener, error) {
 		return readKey(*keyFile)
 	}, cacheKey)
 	if errors.Is(err, backup.ErrDaemonRunning) {
@@ -314,7 +314,7 @@ func printRestored(got backup.Restored, configPath string) {
 
 // readKey is the private backup key: from file when one is named, else asked at the
 // terminal without echo.
-func readKey(file string) (*backup.Key, error) {
+func readKey(file string) (backup.Opener, error) {
 	if file != "" {
 		body, err := os.ReadFile(file) // #nosec G304 -- the key file this user named
 		if err != nil {
@@ -326,7 +326,7 @@ func readKey(file string) (*backup.Key, error) {
 	if !term.IsTerminal(fd) {
 		return nil, errors.New("stdin is not a terminal; run it interactively to enter the backup key, or give --key-file")
 	}
-	fmt.Fprint(os.Stderr, "Backup key (AGE-SECRET-KEY-1…): ")
+	fmt.Fprint(os.Stderr, "Backup key (AGE-SECRET-KEY-…): ")
 	raw, err := term.ReadPassword(fd)
 	fmt.Fprintln(os.Stderr)
 	if err != nil {

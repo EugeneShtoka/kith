@@ -282,7 +282,7 @@ This is your backup key. It is the only way to open your kith backups, here or o
 machine, and kith keeps no copy of it. Keep it somewhere other than this machine: a
 password manager, or written down.
 
-    AGE-SECRET-KEY-1…
+    AGE-SECRET-KEY-PQ-1…
 
 Every backup from now on, by hand or kithd's scheduled one, is encrypted to it. If it is
 ever lost, `kith backup --new-key` makes a new one; backups made before then still
@@ -300,16 +300,16 @@ writes your history in the clear; a restore writes it under the new machine's ow
 
 **Right after your first backup:**
 
-1. Put the `AGE-SECRET-KEY-1…` line in a password manager, or write it down, somewhere
+1. Put the `AGE-SECRET-KEY-PQ-1…` line in a password manager, or write it down, somewhere
    other than this machine. A copy kept only on this disk is lost with the disk, and
    with it every backup.
-2. Note the public key each backup ends with (`encrypted to your backup key age1…`). A
+2. Note the public key each backup ends with (`encrypted to your backup key age1pq1…`). A
    key saved to a file names its public half on its `# public key:` line, so you can
    tell later which key a backup needs.
 
 **Choosing the key yourself.** `[backup] key` in the config names the public key
-(`age1…`) every backup is encrypted to, and then kith makes none and asks nothing.
-Make a pair with `age-keygen`, keep its private line (`AGE-SECRET-KEY-1…`) as above,
+(`age1pq1…`) every backup is encrypted to, and then kith makes none and asks nothing.
+Make a pair with `age-keygen` (age 1.4 or later), keep its private line (`AGE-SECRET-KEY-PQ-1…`) as above,
 and put only the public line in the config; `age-keygen -y key.txt` prints a private
 key's public half, and the key kith made is in `backup-<instance>.pub`. A private key
 pasted there is refused at startup, without being shown. Changing it switches the next
@@ -329,6 +329,12 @@ kept whatever key each is under, so for a while the folder holds both: the older
 open only with the old key. When `[backup] key` names the key, `--new-key` refuses:
 put a new public key there instead.
 
+**A key from before kith's keys went post-quantum** (`AGE-SECRET-KEY-1…`, public half
+`age1…`) still opens the backups made to it, but kith makes no new ones to it: `kith
+backup` asks for `kith backup --new-key`, and a `[backup] key` of that kind is refused
+at startup. A restore with one leaves the machine without a backup key, so the next
+`kith backup` makes a new one.
+
 **Two different keys.** The backup key above is yours: you keep it, and a restore
 needs it. The **cache key** is another one, made by kithd and kept in the OS keyring
 (`<instance>|cache-store`, see [Encryption](encryption.md)). It encrypts the cache on
@@ -341,7 +347,7 @@ says (shown with its defaults):
 ```toml
 [backup]
 enabled = true   # scheduled backups on or off; `kith backup` works either way
-key     = ""     # an age public key (age1…); empty is the one the first `kith backup` made
+key     = ""     # a post-quantum age public key (age1pq1…); empty is the one the first `kith backup` made
 dir     = ""     # where they go; empty is [storage] export_dir/backups
 every   = "24h"  # how long after one the next is: a duration (6h, 90m) or days (7d)
 cron    = ""     # or set times instead, as a cron expression: "0 3 * * *" is 03:00 daily

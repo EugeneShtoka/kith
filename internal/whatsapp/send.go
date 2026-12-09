@@ -2,6 +2,8 @@ package whatsapp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"time"
@@ -14,11 +16,9 @@ import (
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
-// sentRemembered bounds how many TxnIDs are remembered for retries.
-const sentRemembered = 512
-
-// Send posts a text message with WhatsApp-style mentions and reply quote. A retry
-// with the same TxnID reuses the message ID, so WhatsApp dedupes it. WhatsApp does
+// Send posts a text message with WhatsApp-style mentions and reply quote. A send
+// repeated with the same TxnID, on this bridge or another, goes with the same message
+// ID, so WhatsApp dedupes it. WhatsApp does
 // not echo own messages, so the sent one is cached and streamed here.
 func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
 	if err := a.mayPost(roomID); err != nil {
@@ -40,7 +40,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	text, mentioned := composed(draft)
 	message, replyTo := a.outgoing(ctx, account.Digits, roomID, text, mentioned, draft.ReplyTo)
 	a.withTimer(ctx, roomID, message)
-	msgID := a.messageIDFor(client, draft.TxnID)
+	msgID := messageIDFor(client, draft.TxnID)
 	resp, err := client.SendMessage(ctx, chat, message, whatsmeow.SendRequestExtra{ID: msgID})
 	if err != nil {
 		return fmt.Errorf("whatsapp: send to %s: %w", roomID, err)
@@ -158,21 +158,14 @@ func (a *Adapter) quote(ctx context.Context, account string, roomID domain.RoomI
 	}
 }
 
-// messageIDFor reuses the ID of an earlier try of txn, else generates and remembers one.
-func (a *Adapter) messageIDFor(client *whatsmeow.Client, txn string) types.MessageID {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if id, retried := a.sent[txn]; retried && txn != "" {
-		return id
+// messageIDFor is the message ID a send of txn goes with: derived from txn, shaped as
+// WhatsApp Web's own (its prefix, then 9 bytes of a hash, in hex); a fresh one without.
+func messageIDFor(client *whatsmeow.Client, txn string) types.MessageID {
+	if txn == "" {
+		return client.GenerateMessageID()
 	}
-	id := client.GenerateMessageID()
-	if txn != "" {
-		if len(a.sent) >= sentRemembered {
-			clear(a.sent) // a retry comes within seconds; older ones are long settled
-		}
-		a.sent[txn] = id
-	}
-	return id
+	sum := sha256.Sum256([]byte(txn))
+	return whatsmeow.WebMessageIDPrefix + strings.ToUpper(hex.EncodeToString(sum[:9]))
 }
 
 // cacheSent caches an own message, and the direct chat it started if it was the first,
