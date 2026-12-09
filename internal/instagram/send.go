@@ -37,7 +37,8 @@ func (a *Adapter) sender(room domain.RoomID) (*conn, *instameow.Client, string, 
 }
 
 // otid is a send's offline threading ID, Instagram's own retry key: the one an earlier
-// try with txn chose, else a new one.
+// try with txn chose, else derived from txn (so another bridge sending it sends the
+// same message), else a new one.
 func (a *Adapter) otid(txn string) string {
 	if txn == "" {
 		return strconv.FormatInt(methods.GenerateEpochID(), 10)
@@ -47,9 +48,12 @@ func (a *Adapter) otid(txn string) string {
 	if id, ok := a.txns[txn]; ok {
 		return id
 	}
-	id := strconv.FormatInt(methods.GenerateEpochID(), 10)
-	a.txns[txn] = id
-	return id
+	n, ok := domain.TxnEpochID(txn, time.Now())
+	if !ok {
+		n = methods.GenerateEpochID()
+	}
+	a.txns[txn] = strconv.FormatInt(n, 10)
+	return a.txns[txn]
 }
 
 func (a *Adapter) forgetTxn(txn string) {

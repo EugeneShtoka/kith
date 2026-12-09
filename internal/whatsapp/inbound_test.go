@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -214,12 +215,17 @@ func TestAnOutgoingMessageAsWhatsAppTakesIt(t *testing.T) {
 		t.Errorf("a reply to a message not in the cache still says it replies (%q)", gone)
 	}
 
-	first := a.messageIDFor(client, "kith-txn-1")
-	if again := a.messageIDFor(client, "kith-txn-1"); again != first {
+	// Another bridge has its own client; the same txn still goes as the same message.
+	first := messageIDFor(client, "kith-txn-1")
+	_, _, elsewhere := offline(t, Account{Name: "home", Digits: ownDigits})
+	if again := messageIDFor(linkedClient(t, elsewhere, ownDigits), "kith-txn-1"); again != first {
 		t.Errorf("a retry went out as %s, the first try as %s", again, first)
 	}
-	if other := a.messageIDFor(client, "kith-txn-2"); other == first {
+	if other := messageIDFor(client, "kith-txn-2"); other == first {
 		t.Error("two sends shared an ID")
+	}
+	if !strings.HasPrefix(first, whatsmeow.WebMessageIDPrefix) || len(first) != len(client.GenerateMessageID()) {
+		t.Errorf("%s is not shaped as WhatsApp Web's IDs", first)
 	}
 }
 

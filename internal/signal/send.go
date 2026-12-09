@@ -13,8 +13,9 @@ import (
 )
 
 // Send sends draft to a chat from its account, then caches it: a message sent from this
-// device does not come back to it. A send repeated with the same TxnID goes at the same
-// sent time, which is the message's ID, so Signal's clients take it once.
+// device does not come back to it. A send repeated with the same TxnID, on this bridge or
+// another, goes at the same sent time, which is the message's ID, so Signal's clients
+// take it once.
 func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
 	self, chat, group, err := a.chatTo(room)
 	if err != nil {
@@ -89,19 +90,23 @@ func (a *Adapter) sender(self string) (*helper, error) {
 	return h, nil
 }
 
-// sentAt is a send's sent time: the one an earlier try with txn chose, else now.
+// sentAt is a send's sent time: the one an earlier try with txn chose, else txn's own
+// time (so another bridge sending it sends the same message), else now.
 func (a *Adapter) sentAt(txn string) uint64 {
-	now := uint64(time.Now().UnixMilli())
+	now := time.Now()
 	if txn == "" {
-		return now
+		return uint64(now.UnixMilli())
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if at, ok := a.txns[txn]; ok {
 		return at
 	}
-	a.txns[txn] = now
-	return now
+	if t, ok := domain.TxnTime(txn, now); ok {
+		now = t
+	}
+	a.txns[txn] = uint64(now.UnixMilli())
+	return a.txns[txn]
 }
 
 func (a *Adapter) forgetTxn(txn string) {
