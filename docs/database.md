@@ -173,6 +173,7 @@ holds data but appears in neither list until the next refresh promotes it.
 | `message_revisions` | every version of an edited message, keyed by the event that carried it |
 | `messages_fts` | the FTS5 index over `messages.body` (see [Search](#search-and-word-completion)) |
 | `message_changes` | each message's latest change number: every write that changes what the cache returns for a message (the row or any table above it is read with) numbers it anew, so the message stream can resume from the last number a client holds. A write that changes nothing (a sync echo) is not a change |
+| `message_change_times` | when this cache committed each message's latest change (this machine's clock), a row beside each `message_changes` row, so a client failing over from another bridge resumes from the time it last heard that one. Rows numbered before v5 carry the upgrade's time |
 | `change_counter` | one row: the last change number given, and the epoch naming the numbering, made with the cache and anew by `Clear` |
 | `message_touched` | empty between transactions: a trigger on each table above records the messages a write changed, and the transaction numbers them before it commits (`numberTouched`). A trigger that numbered itself would be compiled into every statement that writes a message, tripling a save's cost; recording costs about a third more. So every write that changes what a read returns goes through `inTx` |
 
@@ -356,11 +357,12 @@ A few consequences are worth knowing before you write anything:
   `--clear-cache` and the reset leaves the cache empty, so the next start resets. A
   reset that fails stops the sync instead of resuming from the old token.
 
-`schemaVersion` is `1`, and a current cache is at version 4 after three migrations:
+`schemaVersion` is `1`, and a current cache is at version 5 after four migrations:
 v2 (`thread_drafts`) keeps each thread's draft beside the room's, v3 drops
 `draft_threads`, which aimed a room's one draft at a thread (such a draft stays the
-room's), and v4 (`room_mark_times`) notes when each room's unread mark was set, so the
-mesh's mark is kept only over one set earlier.
+room's), v4 (`room_mark_times`) notes when each room's unread mark was set, so the
+mesh's mark is kept only over one set earlier, and v5 (`message_change_times`) notes when
+each message's latest change was committed, so a stream resumes from a time.
 
 ### Indexes need no migration
 

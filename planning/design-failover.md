@@ -203,6 +203,29 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   spots: an edit or redaction that reached one bridge only, a clock 90 s apart, a resume
   time inside a burst, ties at one millisecond.
 
+**As built** (2026-12-09):
+
+- **A side table, not a column**: `message_change_times`, a row beside each
+  `message_changes` row. SQLite has no `ADD COLUMN IF NOT EXISTS`, so a column could not
+  be migrated (docs/database.md).
+- **Rows from before the upgrade take the upgrade's time**, not the message's: an edit
+  since the message was sent is newer than its own time, and a resume would skip it. A
+  resume from before the upgrade reads again instead.
+- `MessagesRequest.since_unix_ms`, read only when `since_epoch` is not the cache's;
+  `Cache.ChangeSince` turns it into a number and the stream goes on as from one.
+- Test: `TestASecondBridgeResumedFromATimeSettlesAlike` (internal/db) takes every order
+  on each bridge, steps at once, 1 s and 1 min apart, the client heard just before
+  each step, and the second bridge as early as the grace allows (30 s ahead, its clock
+  90 s slow). Caught: a change keeping its first time, no grace, a 31 s lead.
+  `TestChangeSinceResumesBeforeTheFirstChangeAtTheTime` caught `>` for `>=`, the last
+  change for the first, and no oldest-change check; the upgrade test, the message's own
+  time.
+- Left: a change that reached the second bridge more than the grace before the client
+  last heard the first, and never the first, is not replayed until it changes again
+  (the step 5 proxy cannot tell). An edit deleted without `[display.deleted] keep`
+  does not settle alike on two bridges even without a failover (one shows the older
+  version, one nothing); left out of the test.
+
 ### Step 4, feat: a send goes out once whichever bridge sends it
 
 - Call 5 on every network, Messenger included (its `otid` from the txn, which also

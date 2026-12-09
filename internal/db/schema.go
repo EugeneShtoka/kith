@@ -429,6 +429,8 @@ CREATE TRIGGER messages_fts_update AFTER UPDATE OF body ON messages
 END;
 ` + messageChanges + `
 CREATE INDEX message_changes_in_order ON message_changes(change);
+` + messageChangeTimes + `
+CREATE INDEX message_changes_by_time ON message_change_times(at_ms);
 INSERT INTO change_counter(epoch, last) VALUES (lower(hex(randomblob(16))), 0);
 ` + messageRedactionTimes + `
 
@@ -542,7 +544,25 @@ var migrations = []string{
 	// v4: room_mark_times, when each room's unread mark was set, so a mark the mesh
 	// carries is kept only over one set earlier.
 	roomMarkTimes,
+	// v5: message_change_times, when each message's latest change was committed, so a
+	// stream resumes from a time; a message numbered before it takes the upgrade's.
+	messageChangeTimes,
 }
+
+// messageChangeTimes is when this cache committed each message's latest change (Unix
+// ms, this machine's clock), a row beside each of message_changes', for a stream to
+// resume from a time another bridge was last heard. Rows from before it was kept take
+// the upgrade's time: a message's own time could be older than an edit to it, which a
+// resume would then skip, where a resume from before the upgrade reads again.
+const messageChangeTimes = `CREATE TABLE IF NOT EXISTS message_change_times (
+	room_id  TEXT    NOT NULL,
+	event_id TEXT    NOT NULL,
+	at_ms    INTEGER NOT NULL,
+	PRIMARY KEY (room_id, event_id),
+	FOREIGN KEY (room_id, event_id) REFERENCES messages(room_id, event_id) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+INSERT OR IGNORE INTO message_change_times(room_id, event_id, at_ms)
+SELECT room_id, event_id, unixepoch() * 1000 FROM message_changes;`
 
 // roomMarkTimes is when each room's unread mark was last set (Unix ms): by kith or the
 // network here, at this machine's time; from the mesh, at the time its bridge wrote it.

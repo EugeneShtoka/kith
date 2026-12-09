@@ -150,6 +150,10 @@ func roomsHolding(changes []domain.MessageChange, event domain.EventID) []domain
 	return rooms
 }
 
+func (c *messageCache) ChangeSince(context.Context, time.Time) (string, int64, bool, error) {
+	return "test", 0, false, nil
+}
+
 func (c *messageCache) ChangesAfter(_ context.Context, after int64, limit int) (string, []domain.MessageChange, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

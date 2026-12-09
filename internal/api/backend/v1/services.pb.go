@@ -13178,8 +13178,13 @@ func (x *ModelTaskResponse) GetOptions() []string {
 type MessagesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Resume after this change in this epoch; empty starts at the newest change.
-	SinceEpoch    string `protobuf:"bytes,1,opt,name=since_epoch,json=sinceEpoch,proto3" json:"since_epoch,omitempty"`
-	SinceChange   int64  `protobuf:"varint,2,opt,name=since_change,json=sinceChange,proto3" json:"since_change,omitempty"`
+	SinceEpoch  string `protobuf:"bytes,1,opt,name=since_epoch,json=sinceEpoch,proto3" json:"since_epoch,omitempty"`
+	SinceChange int64  `protobuf:"varint,2,opt,name=since_change,json=sinceChange,proto3" json:"since_change,omitempty"`
+	// When since_epoch is not this cache's (another bridge's, or one cleared), resume
+	// from every change committed at or after this time less two minutes (clocks apart,
+	// a message the other bridge took a moment before this one). Older than the oldest
+	// change the cache holds, or 0, and the client is told to read again.
+	SinceUnixMs   int64 `protobuf:"varint,3,opt,name=since_unix_ms,json=sinceUnixMs,proto3" json:"since_unix_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13224,6 +13229,13 @@ func (x *MessagesRequest) GetSinceEpoch() string {
 func (x *MessagesRequest) GetSinceChange() int64 {
 	if x != nil {
 		return x.SinceChange
+	}
+	return 0
+}
+
+func (x *MessagesRequest) GetSinceUnixMs() int64 {
+	if x != nil {
+		return x.SinceUnixMs
 	}
 	return 0
 }
@@ -22596,11 +22608,12 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\bendpoint\x18\x03 \x01(\tR\bendpoint\x12\x14\n" +
 	"\x05model\x18\x04 \x01(\tR\x05model\x12\x12\n" +
 	"\x04note\x18\x05 \x01(\tR\x04note\x12\x18\n" +
-	"\aoptions\x18\x06 \x03(\tR\aoptions\"U\n" +
+	"\aoptions\x18\x06 \x03(\tR\aoptions\"y\n" +
 	"\x0fMessagesRequest\x12\x1f\n" +
 	"\vsince_epoch\x18\x01 \x01(\tR\n" +
 	"sinceEpoch\x12!\n" +
-	"\fsince_change\x18\x02 \x01(\x03R\vsinceChange\"\x8e\x01\n" +
+	"\fsince_change\x18\x02 \x01(\x03R\vsinceChange\x12\"\n" +
+	"\rsince_unix_ms\x18\x03 \x01(\x03R\vsinceUnixMs\"\x8e\x01\n" +
 	"\x10MessagesResponse\x12-\n" +
 	"\amessage\x18\x01 \x01(\v2\x13.backend.v1.MessageR\amessage\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\tR\x05epoch\x12\x16\n" +
