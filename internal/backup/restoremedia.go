@@ -30,7 +30,7 @@ var (
 // this machine's cache key (cacheKey finds it) when the backup's was another. key, the
 // private backup key, is asked once the config reads. Until the whole backup is read
 // and checked nothing is placed.
-func RestoreMedia(ctx context.Context, archive, configPath string, key func() (*Key, error),
+func RestoreMedia(ctx context.Context, archive, configPath string, key func() (Opener, error),
 	cacheKey func(domain.Storage) ([]byte, error),
 ) (Restored, error) {
 	storage, ok := storageOf(configPath)

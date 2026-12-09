@@ -343,7 +343,7 @@ not write there`). Under the systemd unit kithd writes only its own folders:
   systemctl --user restart kithd
   ```
 
-A `[backup] key` holding a private key (`AGE-SECRET-KEY-1…`) is refused, and said
+A `[backup] key` holding a private key (`AGE-SECRET-KEY-…`) is refused, and said
 without the key: put only its public half there (`age-keygen -y key.txt`). Each message
 is said once, and again only after a backup has worked.
 
@@ -352,7 +352,7 @@ is said once, and again only after a backup has worked.
 `kith restore` was given a key the backup was not made to: a key from another machine,
 or one made again after the first was lost. Each backup opens only with the key that
 was current when it was made. A text that is not a key at all (it should start
-`AGE-SECRET-KEY-1`) is refused the same way. Nothing was changed. The backup key is not
+`AGE-SECRET-KEY-`) is refused the same way. Nothing was changed. The backup key is not
 the keyring's cache key; a restore needs only the backup key. If it is lost, see
 [if you lose the key](usage.md#backing-up-and-moving-to-a-new-machine).
 

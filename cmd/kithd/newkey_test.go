@@ -162,9 +162,9 @@ func TestDailyBackupsSwitchToANewKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	cacheKey := func(domain.Storage) ([]byte, error) { return bytes.Repeat([]byte{9}, sealeddb.KeyLen), nil }
-	restore := func(archive string, key *backup.Key, replace bool) error {
+	restore := func(archive string, key backup.Opener, replace bool) error {
 		_, err := backup.Restore(context.Background(), archive, filepath.Join(target, "config.toml"), replace,
-			func() (*backup.Key, error) { return key, nil }, cacheKey)
+			func() (backup.Opener, error) { return key, nil }, cacheKey)
 		return err
 	}
 	if err := restore(after.Made.Path, oldKey, false); !errors.Is(err, backup.ErrWrongKey) {

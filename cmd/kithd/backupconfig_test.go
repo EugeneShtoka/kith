@@ -76,7 +76,7 @@ func opens(t *testing.T, archive string, key *backup.Key, target string) bool {
 	t.Helper()
 	cacheKey := func(domain.Storage) ([]byte, error) { return bytes.Repeat([]byte{9}, sealeddb.KeyLen), nil }
 	_, err := backup.Restore(context.Background(), archive, filepath.Join(target, "config.toml"), true,
-		func() (*backup.Key, error) { return key, nil }, cacheKey)
+		func() (backup.Opener, error) { return key, nil }, cacheKey)
 	if err != nil && !errors.Is(err, backup.ErrWrongKey) {
 		t.Fatalf("restore %s: %v", filepath.Base(archive), err)
 	}

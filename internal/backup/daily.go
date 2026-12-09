@@ -176,7 +176,8 @@ func oldestFirst(a, b daily) int {
 	return cmp.Or(a.at.Compare(b.at), strings.Compare(a.path, b.path))
 }
 
-// whole reports whether path starts as an age file encrypted to an X25519 key does. A
+// whole reports whether path starts as an age file encrypted to a backup key does
+// (post-quantum, or X25519 from before kith's keys went post-quantum). A
 // daily backup only gets its name once written, synced and closed (writeArchive), so a
 // file under it that does not is one something else damaged or put there. Its content
 // cannot be checked further here: only the private key, which this machine never
@@ -193,7 +194,7 @@ func whole(path string) bool {
 		return false
 	}
 	stanza, err := r.ReadString('\n')
-	return err == nil && strings.HasPrefix(stanza, "-> X25519 ")
+	return err == nil && (strings.HasPrefix(stanza, "-> mlkem768x25519 ") || strings.HasPrefix(stanza, "-> X25519 "))
 }
 
 // rotate deletes the oldest of good (with made among them when one was) beyond keep,
