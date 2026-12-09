@@ -89,4 +89,8 @@ func (noMessages) ChangesAfter(context.Context, int64, int) (string, []domain.Me
 	return "test", nil, nil
 }
 
+func (noMessages) ChangeSince(context.Context, time.Time) (string, int64, bool, error) {
+	return "test", 0, false, nil
+}
+
 func (noMessages) RoomsOf(context.Context, domain.EventID) ([]domain.RoomID, error) { return nil, nil }

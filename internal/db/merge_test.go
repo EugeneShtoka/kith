@@ -78,7 +78,7 @@ var roomRows = []roomRow{
 // notFixtured are the tables with a room_id the fixture writes no row of itself:
 // numbered by the cache as it commits, empty between transactions, or written by the
 // merge under test.
-var notFixtured = []string{"message_changes", "message_touched", "room_aliases"}
+var notFixtured = []string{"message_changes", "message_change_times", "message_touched", "room_aliases"}
 
 // roomTables is every table with a room_id column, and each one's key columns but it.
 func roomTables(t *testing.T, cache *Cache) map[string][]string {
