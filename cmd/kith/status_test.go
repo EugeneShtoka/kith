@@ -26,7 +26,7 @@ func TestShowStatusSaysHeldOrStuckAndWhy(t *testing.T) {
 	for _, want := range []string{
 		"kithd dev 0123456789ab\n",
 		"WhatsApp home: held (heard 0s ago)\n",
-		"LinkedIn work: stuck (heard 4m ago): nothing heard within its 3m window\n",
+		"LinkedIn work: stuck (heard 4m ago): nothing heard within its 1m 30s window\n",
 		"Signal home: stuck (heard 0s ago): catching up since it connected",
 		"Google Messages home: held (never heard): stuck the same on every bridge: the phone is not answering\n",
 		"Telegram home: stuck (never heard): connecting: Telegram cannot be reached\n",

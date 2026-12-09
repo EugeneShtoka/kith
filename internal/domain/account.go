@@ -70,11 +70,11 @@ const (
 )
 
 // AliveWindow is how long an account of network stays alive after its last evidence
-// (design-clients.md, the table's window column). LinkedIn's, Messenger's and
-// Instagram's are to be measured (State's hourly "alive gaps" lines).
+// (design-clients.md, the table's window column). LinkedIn's was measured from
+// State's hourly "alive gaps" lines; Messenger's and Instagram's cannot be.
 func AliveWindow(network Protocol) time.Duration {
 	switch network {
-	case ProtocolTelegram, ProtocolLinkedIn, ProtocolGMessages:
+	case ProtocolTelegram, ProtocolGMessages:
 		return 3 * time.Minute
 	default:
 		return 90 * time.Second
