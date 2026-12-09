@@ -176,7 +176,11 @@ func TestADamagedMediaBackupPlacesNothing(t *testing.T) {
 	for _, at := range []int{20, 200, len(whole) / 2, len(whole) - 300, len(whole) - 1} {
 		damaged[fmt.Sprintf("cut at %d", at)] = whole[:at]
 	}
-	for _, at := range []int{250, len(whole) / 2, len(whole) - 20} {
+	// The header's ML-KEM ciphertext is random, so a byte altered there may read as a
+	// wrong key: alter one past it, in the payload.
+	mac := bytes.Index(whole, []byte("\n--- "))
+	payload := mac + 1 + bytes.IndexByte(whole[mac+1:], '\n') + 1
+	for _, at := range []int{payload + 80, len(whole) / 2, len(whole) - 20} {
 		flipped := slices.Clone(whole)
 		flipped[at] ^= 0x40
 		damaged[fmt.Sprintf("byte %d altered", at)] = flipped

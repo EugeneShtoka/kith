@@ -32,8 +32,8 @@ const room = domain.RoomID("whatsapp:359000000000/111@s.whatsapp.net")
 
 // testKey is the user's backup key in these tests, made at run time (a key written in
 // the source would be a leaked one to a secret scanner).
-var testKey = func() *age.X25519Identity {
-	id, err := age.GenerateX25519Identity()
+var testKey = func() *age.HybridIdentity {
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		panic(err)
 	}
@@ -195,8 +195,8 @@ func (m machine) source(t *testing.T, cfg config.Config) backup.Source {
 }
 
 // answer is a key prompt that answers id and counts how often it was asked.
-func answer(id *age.X25519Identity, asked *int) func() (*age.X25519Identity, error) {
-	return func() (*age.X25519Identity, error) {
+func answer(id *age.HybridIdentity, asked *int) func() (backup.Opener, error) {
+	return func() (backup.Opener, error) {
 		*asked++
 		return id, nil
 	}
@@ -305,6 +305,30 @@ func TestARestoreOnANewMachineHoldsWhatTheBackupTook(t *testing.T) {
 	}
 	if want := []backup.Login{{Network: "whatsapp", Account: "bg"}}; !slices.Equal(got.Logins, want) {
 		t.Errorf("Logins = %v; want %v", got.Logins, want)
+	}
+}
+
+// oldKey opens what testKey opens but is no Key, as an X25519 key from before kith's
+// keys went post-quantum is not.
+type oldKey struct{ age.Identity }
+
+// A backup opened with a key kith makes no new backups to restores, and leaves the
+// machine without a backup key, so the next backup makes one rather than failing on it.
+func TestARestoreWithAnOldKeyLeavesNoBackupKey(t *testing.T) {
+	old := newMachine(t)
+	old.as(t).fill(t, "kept", 5)
+	archive := old.backUp(t)
+
+	fresh := newMachine(t).as(t)
+	if _, err := backup.Restore(context.Background(), archive, fresh.configPath, false,
+		func() (backup.Opener, error) { return oldKey{testKey}, nil }, keyOf); err != nil {
+		t.Fatalf("Restore() with an old key = %v; want it restored", err)
+	}
+	if b := bodies(t, fresh.storage(t).CachePath()); len(b) != 5 {
+		t.Fatalf("the restored cache holds %d messages; want the 5 backed up", len(b))
+	}
+	if _, err := backup.LoadKey(fresh.storage(t)); !errors.Is(err, backup.ErrNoKey) {
+		t.Errorf("LoadKey() after a restore with an old key = %v; want ErrNoKey", err)
 	}
 }
 
@@ -427,7 +451,7 @@ func TestAFailedRestoreLeavesEverythingAsItWas(t *testing.T) {
 	newer := newerCacheBackup(t)
 	missing := withoutEntry(t, body, "state/agent-sends.jsonl")
 
-	other, err := age.GenerateX25519Identity()
+	other, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +461,7 @@ func TestAFailedRestoreLeavesEverythingAsItWas(t *testing.T) {
 	type fault struct {
 		name    string
 		archive []byte
-		key     *age.X25519Identity
+		key     *age.HybridIdentity
 		cancel  bool
 		want    []error
 	}
@@ -466,7 +490,7 @@ func TestAFailedRestoreLeavesEverythingAsItWas(t *testing.T) {
 			write(t, path, string(f.archive), 0o600)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			_, err := backup.Restore(ctx, path, there.configPath, true, func() (*age.X25519Identity, error) {
+			_, err := backup.Restore(ctx, path, there.configPath, true, func() (backup.Opener, error) {
 				if f.cancel {
 					cancel()
 				}

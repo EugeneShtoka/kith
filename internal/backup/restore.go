@@ -66,7 +66,7 @@ type Restored struct {
 // that need no backup are past. Until everything is read and checked nothing in place
 // is touched, so a wrong key, a damaged backup or a full disk leaves it as it was.
 // cacheKey is the key the restored storage's cache is encrypted under on this machine.
-func Restore(ctx context.Context, archive, configPath string, replace bool, key func() (*Key, error),
+func Restore(ctx context.Context, archive, configPath string, replace bool, key func() (Opener, error),
 	cacheKey func(domain.Storage) ([]byte, error),
 ) (Restored, error) {
 	r := restore{configPath: configPath, replace: replace, cacheKey: cacheKey}
@@ -100,7 +100,7 @@ type restore struct {
 	cacheKey       func(domain.Storage) ([]byte, error)
 	key, backupKey []byte
 	// id is the backup key the backup opened with.
-	id *Key
+	id Opener
 
 	locks    []*daemon.Lock
 	lockedAt []string // each held lock's path
