@@ -217,6 +217,40 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   at a second bridge; the first bridge sending late, after the second; both at once; an
   edit of a message only one bridge has seen.
 
+**As built** (2026-12-09):
+
+- **The txn carries its time**, `kith-<unix ms>-<random>` (`domain.NewTxnID`, and the
+  window's composer). `domain.TxnTime` takes that time only within 5 min of now: a send
+  retried at another bridge comes within seconds, while a queued send (its txn minted when
+  it was scheduled), one held through a long outage, a client clock far off, or a txn from
+  an older client goes at the time it is sent, as before, rather than dated in the past.
+- **WhatsApp**: the message ID is WhatsApp Web's prefix and 9 bytes of the txn's
+  SHA-256, with no time in it, so it holds at any age; the remembered map is gone.
+  **Signal**: the sent time is the txn's. **Instagram**: the `otid` is the txn's
+  milliseconds above 22 bits of its FNV hash (`domain.TxnEpochID`). Both still remember
+  each unfinished send's value, so a retry here past the 5 min keeps it.
+  **Messenger**: the plain thread's `otid` and the encrypted chat's message ID are
+  `TxnEpochID` too, which also fixes a retry on one bridge going twice; past the 5 min
+  it mints a new one (no map).
+- **Matrix**: the content carries `kith.txn`; before sending, the bridge reads the
+  room's latest 50 events and sends nothing if one of its own carries the txn.
+- **Edits** are left as they were: one applied twice sets the same text.
+- **The proxy does not mint a txn yet**: every client mints one, and the proxy only
+  forwards until step 5 makes it resend; it mints there.
+- **Probes not yet run.** They need a second bridge linked to each account.
+- **Failure review**: `TestASendLandsOnceWhicheverBridgeSendsIt` walks every sequence
+  of up to three tries at two Matrix bridges (separate devices, so the homeserver's own
+  txn dedupe does not help), each answer kept or lost, with other people's messages, one
+  quoting the txn, and an own message of another send between tries, up to the first try
+  being the 50th newest event. Dropping the check, the `kith.txn`, or the own-sender
+  guard each failed it. The derived IDs' tests (`TestATxnIsOneMetaIDOnEveryBridge`,
+  `TestATxnGoesAtOneSentTimeOnEveryBridge`, the WhatsApp and Instagram ones) compare two
+  adapters; removing each derivation or memory failed them. Left: the Matrix check is a
+  race, so two bridges sending at once, or the first bridge's send landing after the
+  second's check, go twice; a first try pushed out of the latest 50 events; an
+  encrypted room whose key has not reached the second bridge yet; on Signal two
+  sends minted in one millisecond by one account (as before, when it was the send time).
+
 ### Step 5, feat: the proxy fails over
 
 - The `[[bridge]]` list filled from the roster (call 4), and the client half of
