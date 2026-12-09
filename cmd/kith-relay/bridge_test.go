@@ -110,6 +110,10 @@ func (l *messageLog) ChangesAfter(_ context.Context, after int64, limit int) (st
 	return "one", slices.Clone(l.changes[after:end]), nil
 }
 
+func (l *messageLog) ChangeSince(context.Context, time.Time) (string, int64, bool, error) {
+	return "one", 0, false, nil
+}
+
 func (l *messageLog) RoomsOf(_ context.Context, event domain.EventID) ([]domain.RoomID, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

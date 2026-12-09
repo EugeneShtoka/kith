@@ -103,9 +103,6 @@ type Adapter struct {
 	run     context.Context //nolint:containedctx // events arrive with no context: their work lives as long as Start's
 	started bool
 	stopped bool
-	// sent maps a send's TxnID to its WhatsApp message ID, so a retry reuses the ID
-	// and WhatsApp dedupes it.
-	sent map[string]types.MessageID
 	// retries are the attachments asked of the phone again, by message (mediaretry.go).
 	retries map[types.MessageID]*retry
 	// quietUntil is, by account digits, when its phone is asked again after it did not
@@ -130,7 +127,6 @@ func New(cache *db.Cache, store *Store, accounts []Account, log *slog.Logger) *A
 		cache: cache, store: store, accounts: slices.Clone(accounts), log: log.With("network", "whatsapp"),
 		clients:    map[string]*whatsmeow.Client{},
 		pairing:    map[string]bool{},
-		sent:       map[string]types.MessageID{},
 		retries:    map[types.MessageID]*retry{},
 		quietUntil: map[string]time.Time{},
 		heard:      map[domain.RoomID]time.Time{},
