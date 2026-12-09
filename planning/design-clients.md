@@ -188,8 +188,23 @@ sees no other.
 ## Heartbeat per network
 
 Proposed 2026-11-18 for open question 6, and decided 2026-11-19 as proposed. LinkedIn's
-window and Messenger's and Instagram's are measured on live accounts when Phase 3 builds
-the heartbeat.
+window and Messenger's and Instagram's were left to be measured on live accounts once
+Phase 3 built the heartbeat.
+
+Measured 2026-12-02 to 12-09 from kithd's hourly `alive gaps` lines (the longest gap
+between two alive signals while online, in each hour), on two machines with their own
+connections, 23 of the 24 hours of the day covered:
+
+| network | hours | longest gap in an hour | window |
+| --- | --- | --- | --- |
+| LinkedIn | 67 | 15 s in 49, 16 s in 14, 17 s in 4 | 90 s proposed (was 3 min) |
+| Slack | 65 | 30 s in every one | 90 s |
+
+LinkedIn's `Heartbeat` is pushed by the server about every 15 s whether or not anything
+happens, so a quiet account is not quiet on it, and 90 s is five times the longest gap
+seen. Messenger and Instagram cannot be measured this way: messagix and instameow report
+the connection's state, not each keep-alive answered, so there is no gap to log. They stay
+at 90 s.
 
 A heartbeat says, for each account a bridge holds, two things: its connection to the
 network is **alive**, and it has **caught up** since connecting. Neither can be read from
@@ -203,9 +218,9 @@ its own evidence, some of which kith already handles:
 | Signal | the helper's websocket keep-alive answered, as the helper reports it to kithd (it beats every 2 s) | `QueueEmpty` after connecting | the helper's beat to kithd, not the server's | 90 s |
 | Telegram | an MTProto ping answered | `getDifference` after connecting returned with no gap left | gaps filled by `getDifference`, in order | 3 min |
 | Slack | the RTM websocket's ping answered | the RTM connection's hello, then the history fetched since the last event | `rtm.ManageConnection` | 90 s |
-| LinkedIn | a realtime `Heartbeat` event (linkedingo's `Heartbeat` handler) | the sync-token listing after connecting returned | `RealtimeConnect`; #601's retry for a missing conversation | 3 min, to be measured |
+| LinkedIn | a realtime `Heartbeat` event (linkedingo's `Heartbeat` handler) | the sync-token listing after connecting returned | `RealtimeConnect`; #601's retry for a missing conversation | 90 s (proposed; was 3 min) |
 | Google Messages | the long poll open and pinged; the phone answering is separate (`PhoneNotResponding`, `PhoneRespondingAgain`) | the long poll open and the phone answering | both phone events handled | 3 min |
-| Messenger, Instagram | messagix's socket keep-alive answered | the first sync after connecting | connection state only | 90 s, to be measured |
+| Messenger, Instagram | messagix's socket keep-alive answered | the first sync after connecting | connection state only | 90 s, cannot be measured |
 
 What follows from the table:
 

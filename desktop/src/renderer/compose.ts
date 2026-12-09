@@ -944,8 +944,9 @@ export class Composer {
       threadRoot: c.replyTo === "" && c.editing === "" ? this.around.thread(room) || c.threadRoot : c.threadRoot,
       edits: c.editing,
       plain: (out?.plain ?? false) || !(this.around.settings()?.markdown ?? true),
-      // One ID per message: sent again, it is the same message (domain.Draft.TxnID).
-      txnId: `kith-${crypto.randomUUID()}`,
+      // One ID per message: sent again, at any bridge, it is the same message
+      // (domain.Draft.TxnID); its time is the one some networks date the message by.
+      txnId: `kith-${String(Date.now())}-${crypto.randomUUID()}`,
     });
     try {
       await call(backend.send, { roomId: room, draft });

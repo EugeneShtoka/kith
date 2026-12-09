@@ -40,6 +40,18 @@ func TestARetryIsTheSameMessage(t *testing.T) {
 	if one, two := a.otid(""), a.otid(""); one == two {
 		t.Error("two sends without a TxnID shared an ID")
 	}
+
+	// Another bridge sending the same txn sends the same message; a txn too old to
+	// derive from is still the same message on a retry here.
+	txn := domain.NewTxnID()
+	here, elsewhere := a.otid(txn), New(nil, newSecrets(), nil, nil).otid(txn)
+	if here != elsewhere {
+		t.Errorf("one txn went as %s here and %s on another bridge", here, elsewhere)
+	}
+	stale := "kith-1000-0a1b"
+	if first := a.otid(stale); a.otid(stale) != first {
+		t.Error("a retry of a stale txn went as a new message")
+	}
 }
 
 // With the account not connected, nothing is sent or cached, and the scheduler hears
