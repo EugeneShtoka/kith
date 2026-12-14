@@ -55,11 +55,11 @@ type spellBackend struct {
 	sent      []domain.Draft
 }
 
-func (b *spellBackend) Send(_ context.Context, _ domain.RoomID, draft domain.Draft) error {
+func (b *spellBackend) Send(_ context.Context, _ domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.sent = append(b.sent, draft)
-	return nil
+	return "", nil
 }
 
 func (b *spellBackend) posted() []domain.Draft {

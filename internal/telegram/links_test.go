@@ -92,7 +92,7 @@ func TestALinkToSomebodyNewIsAChatToWriteIn(t *testing.T) {
 	if hash, ok, _ := st.GetUserAccessHash(ctx, 42, ezra.ID); !ok || hash != ezra.AccessHash {
 		t.Errorf("Ezra's hash = (%d, %v), want it kept", hash, ok)
 	}
-	if err := a.Send(ctx, want.ID, domain.Draft{Body: "hi", TxnID: "t1"}); err != nil {
+	if _, err := a.Send(ctx, want.ID, domain.Draft{Body: "hi", TxnID: "t1"}); err != nil {
 		t.Fatalf("the first message to Ezra: %v", err)
 	}
 	mu.Lock()

@@ -473,9 +473,9 @@ func (r *Remote) MessageHistory(ctx context.Context, roomID domain.RoomID, event
 	return pc.ProtoToRevisions(resp.GetRevisions()), pc.ProtoToDeletion(resp.GetDeletion()), err
 }
 
-func (r *Remote) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
-	_, err := call(ctx, "send", r.c.Send, &v1.SendRequest{RoomId: string(roomID), Draft: pc.DraftToProto(draft)})
-	return err
+func (r *Remote) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
+	resp, err := call(ctx, "send", r.c.Send, &v1.SendRequest{RoomId: string(roomID), Draft: pc.DraftToProto(draft)})
+	return domain.EventID(resp.GetEventId()), err
 }
 
 func (r *Remote) SendTyping(ctx context.Context, roomID domain.RoomID, typing bool, timeout time.Duration) error {
@@ -504,14 +504,14 @@ const (
 // SendFile sends the bytes of the file at path, on this machine, which kithd may not
 // share: StartUpload, then PutUpload chunk by chunk, each retried where it was cut off,
 // then SendFile naming the upload.
-func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	id, err := r.upload(ctx, path)
 	if err != nil {
-		return fmt.Errorf("send file: %w", err)
+		return "", fmt.Errorf("send file: %w", err)
 	}
-	_, err = call(ctx, "send file", r.c.SendFile,
+	resp, err := call(ctx, "send file", r.c.SendFile,
 		&v1.SendFileRequest{RoomId: string(roomID), UploadId: id, Name: name, Caption: caption})
-	return err
+	return domain.EventID(resp.GetEventId()), err
 }
 
 // SavePicture keeps the image at path, on this machine, as an identity's picture: it is

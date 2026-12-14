@@ -110,9 +110,9 @@ func (r *recording) FetchEvent(_ context.Context, roomID domain.RoomID, eventID 
 	return r.page.Messages[0], r.failWith
 }
 
-func (r *recording) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (r *recording) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	r.gotRoom, r.gotDraft = roomID, draft
-	return r.failWith
+	return "", r.failWith
 }
 
 func (r *recording) CachedUnread(context.Context) ([]domain.Unread, error) {
@@ -373,7 +373,7 @@ func TestSendCarriesTheWholeDraft(t *testing.T) {
 		ThreadRoot: mx + "$root:example.org",
 	}
 
-	if err := r.Send(context.Background(), mx+"!a:example.org", want); err != nil {
+	if _, err := r.Send(context.Background(), mx+"!a:example.org", want); err != nil {
 		t.Fatalf("Send() error = %v", err)
 	}
 	if b.gotRoom != mx+"!a:example.org" {
@@ -643,7 +643,7 @@ func TestEveryRolePropagatesFailure(t *testing.T) {
 			_, err := r.FetchEvent(ctx, mx+"!a:example.org", mx+"$m:example.org")
 			return err
 		},
-		"Send":              func() error { return r.Send(ctx, mx+"!a:example.org", domain.Draft{Body: "hi"}) },
+		"Send":              func() error { _, err := r.Send(ctx, mx+"!a:example.org", domain.Draft{Body: "hi"}); return err },
 		"CachedUnread":      func() error { _, err := r.CachedUnread(ctx); return err },
 		"CachedReactions":   func() error { _, err := r.CachedReactions(ctx, mx+"!a:example.org"); return err },
 		"SendReaction":      func() error { return r.SendReaction(ctx, mx+"!a:example.org", mx+"$m:example.org", "👍") },

@@ -61,9 +61,9 @@ func TestOnlyAChannelsAdminsPost(t *testing.T) {
 	weather, mine := roomID(home.Digits, newsletter("1201")), roomID(home.Digits, newsletter("1202"))
 	unknown := roomID(home.Digits, newsletter("1299"))
 	for name, err := range map[string]error{
-		"Send as a follower":     a.Send(ctx, weather, domain.Draft{Body: "hi"}),
-		"SendFile as a follower": a.SendFile(ctx, weather, "/nonexistent", "nonexistent", ""),
-		"Send in an unknown one": a.Send(ctx, unknown, domain.Draft{Body: "hi"}),
+		"Send as a follower":     func() error { _, err := a.Send(ctx, weather, domain.Draft{Body: "hi"}); return err }(),
+		"SendFile as a follower": func() error { _, err := a.SendFile(ctx, weather, "/nonexistent", "nonexistent", ""); return err }(),
+		"Send in an unknown one": func() error { _, err := a.Send(ctx, unknown, domain.Draft{Body: "hi"}); return err }(),
 	} {
 		if !errors.Is(err, api.ErrNoPower) {
 			t.Errorf("%s = %v, want ErrNoPower", name, err)

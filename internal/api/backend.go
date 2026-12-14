@@ -166,15 +166,16 @@ type Timeline interface {
 	// Redact deletes a message, checking the redact level for others' messages. The
 	// change arrives on the sync stream.
 	Redact(ctx context.Context, roomID domain.RoomID, eventID domain.EventID, reason string) error
-	// Send posts a message; the draft carries text, mentions, reply and thread.
-	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error
+	// Send posts a message; the draft carries text, mentions, reply and thread. The ID is
+	// the sent message's, or empty where the network names it only later (or on an edit).
+	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
 	// SendTyping sets or clears the typing notice for timeout.
 	SendTyping(ctx context.Context, roomID domain.RoomID, typing bool, timeout time.Duration) error
 	// SendFile uploads (encrypting where needed) and posts a file under name (its own,
 	// or a neutral one: domain.SentName). path is on the caller's machine: a client's
 	// Remote sends kithd the bytes, which a network adapter reads from kithd's staged
-	// copy. Empty caption uses the name.
-	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error
+	// copy. Empty caption uses the name. The ID is the sent message's, as Send's is.
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
 }
 
 // Unread is per-room unread state, as a cache read and a live stream.

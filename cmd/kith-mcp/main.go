@@ -249,8 +249,8 @@ type reader interface {
 // writer is everything this binary can change: it adds, and edits the account's own
 // messages; nothing here can delete.
 type writer interface {
-	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error
-	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error
+	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
 	Schedule(ctx context.Context, msg domain.ScheduledMessage) (string, error)
 	ScheduleFile(ctx context.Context, msg domain.ScheduledMessage, path string) (string, error)
 	Drafts(ctx context.Context) ([]domain.StoredDraft, error)

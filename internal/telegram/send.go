@@ -19,13 +19,13 @@ import (
 // Send posts a text message with entities, mentions and reply. The random ID comes
 // from the draft's transaction, so Telegram dedups a resend. The message is cached
 // and streamed here; the answer goes through the updates manager to keep pts in step.
-func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	ch, err := a.chatOf(ctx, roomID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.edit(ctx, ch, roomID, draft)
+		return "", a.edit(ctx, ch, roomID, draft)
 	}
 	text, entities, format := outgoing(draft, a.userHash(ctx, ch.conn))
 	req := &tg.MessagesSendMessageRequest{Peer: ch.peer, Message: text, RandomID: randomID(draft.TxnID)}
@@ -37,14 +37,14 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	}
 	res, err := ch.conn.client.API().MessagesSendMessage(ctx, req)
 	if err != nil {
-		return fmt.Errorf("telegram: send to %s: %w", roomID, err)
+		return "", fmt.Errorf("telegram: send to %s: %w", roomID, err)
 	}
 	id, date := sentAs(res, req.RandomID)
 	if ch.conn.live != nil {
 		_ = ch.conn.live.manager.Handle(ctx, res) // its position moves past what was sent
 	}
 	if id == 0 {
-		return nil // sent; it arrives through the updates
+		return "", nil // sent; it arrives through the updates
 	}
 	sent := domain.Message{
 		ID: inRoom(roomID, id), RoomID: roomID, Sender: personID(ch.conn.user),
@@ -53,7 +53,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	if _, ok := messageNumber(roomID, draft.ReplyTo); ok {
 		sent.ReplyTo = draft.ReplyTo
 	}
-	return a.arrived(ctx, ch.conn.account, ch.conn.user, sent)
+	return sent.ID, a.arrived(ctx, ch.conn.account, ch.conn.user, sent)
 }
 
 // userHash is a user's access hash on c, from a listing or an update.

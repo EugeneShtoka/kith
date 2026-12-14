@@ -31,40 +31,40 @@ type recordingSender struct {
 
 type sentFile struct{ data, name string }
 
-func (r *recordingSender) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (r *recordingSender) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.fail != nil {
-		return r.fail
+		return "", r.fail
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	r.rooms = append(r.rooms, roomID)
 	r.sent = append(r.sent, domain.Draft{Body: caption})
 	r.files = append(r.files, sentFile{data: string(data), name: name})
-	return nil
+	return "", nil
 }
 
 // noFiles makes a sender or queue of messages only.
 type noFiles struct{}
 
-func (noFiles) SendFile(context.Context, domain.RoomID, string, string, string) error {
-	return errors.New("sends no files")
+func (noFiles) SendFile(context.Context, domain.RoomID, string, string, string) (domain.EventID, error) {
+	return "", errors.New("sends no files")
 }
 
 func (noFiles) Keep(string) (string, error) { return "", errors.New("keeps no files") }
 
-func (r *recordingSender) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (r *recordingSender) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.fail != nil {
-		return r.fail
+		return "", r.fail
 	}
 	r.rooms = append(r.rooms, roomID)
 	r.sent = append(r.sent, draft)
-	return nil
+	return "", nil
 }
 
 func (r *recordingSender) count() int {
@@ -520,10 +520,10 @@ type blockingSender struct {
 	release chan struct{}
 }
 
-func (b *blockingSender) Send(context.Context, domain.RoomID, domain.Draft) error {
+func (b *blockingSender) Send(context.Context, domain.RoomID, domain.Draft) (domain.EventID, error) {
 	b.once.Do(func() { close(b.entered) })
 	<-b.release
-	return nil
+	return "", nil
 }
 
 // gatedQueue's first Save parks until released, to order two writers.
@@ -799,7 +799,7 @@ type heldSender struct {
 	release chan struct{}
 }
 
-func (h *heldSender) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (h *heldSender) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	close(h.began)
 	<-h.release
 	return h.recordingSender.Send(ctx, roomID, draft)

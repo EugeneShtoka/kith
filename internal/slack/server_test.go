@@ -161,7 +161,7 @@ func TestSendPostsAndKeepsTheMessage(t *testing.T) {
 	}
 
 	dana := domain.Mention{UserID: "slack:T1.U2", Name: "@Dana"}
-	if err := a.Send(ctx, room, domain.Draft{Body: "**hi** @Dana", Mentions: []domain.Mention{dana}}); err != nil {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "**hi** @Dana", Mentions: []domain.Mention{dana}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.calls("chat.postMessage")[0]; got["text"] != "*hi* <@U2>" || got["channel"] != "C1" || got["thread_ts"] != "" {
@@ -175,7 +175,7 @@ func TestSendPostsAndKeepsTheMessage(t *testing.T) {
 		t.Error("the sent message is not cached")
 	}
 
-	if err := a.Send(ctx, room, domain.Draft{Body: "answer", ReplyTo: "slack:T1/C1/2.0"}); err != nil {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "answer", ReplyTo: "slack:T1/C1/2.0"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.calls("chat.postMessage")[1]["thread_ts"]; got != "1.0" {
@@ -184,7 +184,7 @@ func TestSendPostsAndKeepsTheMessage(t *testing.T) {
 	if reply := <-a.Messages(); reply.ThreadRoot != "slack:T1/C1/1.0" {
 		t.Errorf("reply's thread = %q", reply.ThreadRoot)
 	}
-	if err := a.Send(ctx, room, domain.Draft{Body: "x", Edits: "slack:T1/C1/5.0"}); err == nil {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "x", Edits: "slack:T1/C1/5.0"}); err == nil {
 		t.Error("an edit was sent as a new message")
 	}
 }
@@ -428,7 +428,7 @@ func TestReactingEditingAndDeleting(t *testing.T) {
 		t.Errorf("after taking it back: %+v", rs)
 	}
 
-	if err := a.Send(ctx, room, domain.Draft{Body: "**second**", Edits: target}); err != nil {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "**second**", Edits: target}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.calls("chat.update"); len(got) != 1 || got[0]["text"] != "*second*" || got[0]["ts"] != "5.0" {

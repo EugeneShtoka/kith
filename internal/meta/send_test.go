@@ -61,25 +61,25 @@ func TestSendsThatCannotGo(t *testing.T) {
 	ctx := context.Background()
 	a, c, _, _ := cachedAdapter(t)
 	room := roomID(me, dana)
-	if err := a.Send(ctx, room, domain.Draft{Body: "hi", Edits: "x"}); !errors.Is(err, errNotCached) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "hi", Edits: "x"}); !errors.Is(err, errNotCached) {
 		t.Errorf("an edit = %v", err)
 	}
-	if err := a.Send(ctx, room, domain.Draft{Body: "  "}); !errors.Is(err, errEmptyMessage) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "  "}); !errors.Is(err, errEmptyMessage) {
 		t.Errorf("nothing = %v", err)
 	}
-	if err := a.Send(ctx, "!room:matrix", domain.Draft{Body: "hi"}); !errors.Is(err, errNotAThread) {
+	if _, err := a.Send(ctx, "!room:matrix", domain.Draft{Body: "hi"}); !errors.Is(err, errNotAThread) {
 		t.Errorf("not Messenger = %v", err)
 	}
-	if err := a.Send(ctx, roomID(999, dana), domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := a.Send(ctx, roomID(999, dana), domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("an account not connected = %v", err)
 	}
 	// The connection exists but has no client yet (still loading): not connected.
-	if err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("before the connection loads = %v", err)
 	}
 	// An encrypted chat before the encrypted connection is up.
 	a.take(ctx, c, encryptedThread())
-	if err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, errNoEncrypted) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, errNoEncrypted) {
 		t.Errorf("an encrypted chat before its connection = %v", err)
 	}
 	if _, _, err := replyParts(&domain.Message{ID: "$matrix", Sender: "@x:y"}); !errors.Is(err, errUnknownTarget) {

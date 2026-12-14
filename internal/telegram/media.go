@@ -182,18 +182,18 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 
 // SendFile uploads and sends a file with a Markdown caption: images as photos, the
 // rest as documents (Telegram renders audio/video by MIME type).
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	ch, err := a.chatOf(ctx, roomID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own file, picked by them to send
 	if err != nil {
-		return fmt.Errorf("telegram: read %s: %w", path, err)
+		return "", fmt.Errorf("telegram: read %s: %w", path, err)
 	}
 	file, err := uploader.NewUploader(ch.conn.client.API()).FromBytes(ctx, name, data)
 	if err != nil {
-		return fmt.Errorf("telegram: upload %s: %w", name, err)
+		return "", fmt.Errorf("telegram: upload %s: %w", name, err)
 	}
 	text, entities, _ := outgoing(domain.Draft{Body: caption}, a.userHash(ctx, ch.conn))
 	req := &tg.MessagesSendMediaRequest{Peer: ch.peer, Media: inputMedia(file, name, data), Message: text, RandomID: randomID("")}
@@ -202,7 +202,7 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 	}
 	res, err := ch.conn.client.API().MessagesSendMedia(ctx, req)
 	if err != nil {
-		return fmt.Errorf("telegram: send %s to %s: %w", name, roomID, err)
+		return "", fmt.Errorf("telegram: send %s to %s: %w", name, roomID, err)
 	}
 	if ch.conn.live != nil {
 		_ = ch.conn.live.manager.Handle(ctx, res)
@@ -213,10 +213,10 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 			continue
 		}
 		if sent, ok := incoming(ch.conn.user, m, peerEntities(res)); ok && sent.RoomID == roomID {
-			return a.arrived(ctx, ch.conn.account, ch.conn.user, sent)
+			return sent.ID, a.arrived(ctx, ch.conn.account, ch.conn.user, sent)
 		}
 	}
-	return nil // sent; it arrives through the updates
+	return "", nil // sent; it arrives through the updates
 }
 
 // inputMedia is a photo for images Telegram renders, else a named, typed document.

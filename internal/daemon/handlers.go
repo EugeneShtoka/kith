@@ -247,7 +247,8 @@ func (s *server) FetchEventSource(ctx context.Context, r *req[v1.FetchEventSourc
 }
 
 func (s *server) Send(ctx context.Context, r *req[v1.SendRequest]) (*resp[v1.SendResponse], error) {
-	return reply(&v1.SendResponse{}, s.Backend.Send(ctx, roomID(r.Msg.GetRoomId()), pc.ProtoToDraft(r.Msg.GetDraft())))
+	id, err := s.Backend.Send(ctx, roomID(r.Msg.GetRoomId()), pc.ProtoToDraft(r.Msg.GetDraft()))
+	return reply(&v1.SendResponse{EventId: string(id)}, err)
 }
 
 func (s *server) Redact(ctx context.Context, r *req[v1.RedactRequest]) (*resp[v1.RedactResponse], error) {
@@ -284,7 +285,8 @@ func (s *server) SendFile(ctx context.Context, r *req[v1.SendFileRequest]) (*res
 	}
 	defer done()
 	name := cmp.Or(r.Msg.GetName(), own)
-	return reply(&v1.SendFileResponse{}, s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption()))
+	id, err := s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption())
+	return reply(&v1.SendFileResponse{EventId: string(id)}, err)
 }
 
 // SavePicture keeps a complete upload's staged file as a picture, and removes the file.

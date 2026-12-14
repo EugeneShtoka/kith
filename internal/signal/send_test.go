@@ -44,7 +44,8 @@ func connected(t *testing.T, events ...*signalv1.EventsResponse) *rig {
 func TestASentMessageIsCachedAsOwn(t *testing.T) {
 	r := connected(t, msg(dana, dana, 1700000000100, "hi"))
 	ctx := context.Background()
-	if err := r.a.Send(ctx, direct(dana), domain.Draft{Body: "hello back"}); err != nil {
+	sentAs, err := r.a.Send(ctx, direct(dana), domain.Draft{Body: "hello back"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	sends := r.sends()
@@ -57,6 +58,9 @@ func TestASentMessageIsCachedAsOwn(t *testing.T) {
 	}
 	own := msgs[1]
 	want := domain.EventID("signal:" + me + "/" + dana + "/" + me + "." + strconv.FormatUint(sends[0].GetSent(), 10))
+	if sentAs != want {
+		t.Errorf("Send named %q, want %q", sentAs, want)
+	}
 	if own.ID != want || own.Sender != "signal:"+me || own.Body != "hello back" {
 		t.Errorf("own = %+v, want ID %s", own, want)
 	}
@@ -72,7 +76,7 @@ func TestAReplyQuotesItsTargetAndGroupsAreNamedAsSignalNamesThem(t *testing.T) {
 	ctx := context.Background()
 	gid := domain.RoomID("signal:" + me + "/" + base64.RawURLEncoding.EncodeToString([]byte{0xfb, 0xff, 0x01, 0x02, 0x03, 0x04, 0x05}))
 	target := domain.EventID(string(gid) + "/" + dana + ".1700000000100")
-	if err := r.a.Send(ctx, gid, domain.Draft{Body: "yes", ReplyTo: target}); err != nil {
+	if _, err := r.a.Send(ctx, gid, domain.Draft{Body: "yes", ReplyTo: target}); err != nil {
 		t.Fatal(err)
 	}
 	sends := r.sends()
@@ -98,11 +102,11 @@ func TestARetryIsTheSameMessage(t *testing.T) {
 	r := connected(t)
 	ctx := context.Background()
 	draft := domain.Draft{Body: "again", TxnID: "t1"}
-	if err := r.a.Send(ctx, direct(dana), draft); err == nil {
+	if _, err := r.a.Send(ctx, direct(dana), draft); err == nil {
 		t.Fatal("the first send did not fail")
 	}
 	time.Sleep(5 * time.Millisecond)
-	if err := r.a.Send(ctx, direct(dana), draft); err != nil {
+	if _, err := r.a.Send(ctx, direct(dana), draft); err != nil {
 		t.Fatal(err)
 	}
 	sends := r.sends()
@@ -112,7 +116,7 @@ func TestARetryIsTheSameMessage(t *testing.T) {
 	if msgs := r.messages(direct(dana)); len(msgs) != 1 {
 		t.Errorf("cached %d messages", len(msgs))
 	}
-	if err := r.a.Send(ctx, direct(dana), domain.Draft{Body: "next", TxnID: "t2"}); err != nil {
+	if _, err := r.a.Send(ctx, direct(dana), domain.Draft{Body: "next", TxnID: "t2"}); err != nil {
 		t.Fatal(err)
 	}
 	if sends = r.sends(); sends[2].GetSent() == sends[1].GetSent() {
@@ -125,11 +129,11 @@ func TestARetryIsTheSameMessage(t *testing.T) {
 func TestASendWithoutAConnectionFails(t *testing.T) {
 	r := newRigPlaying(t, "ok", "", me, nil) // linked in kithd, not in the helper's store
 	r.until("unlinked", r.phase(signal.Unlinked, ""))
-	err := r.a.Send(context.Background(), direct(dana), domain.Draft{Body: "lost"})
+	_, err := r.a.Send(context.Background(), direct(dana), domain.Draft{Body: "lost"})
 	if !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("send = %v, want ErrNetworkOff", err)
 	}
-	if err := r.a.Send(context.Background(), "signal:nope", domain.Draft{Body: "x"}); err == nil {
+	if _, err := r.a.Send(context.Background(), "signal:nope", domain.Draft{Body: "x"}); err == nil {
 		t.Error("a send to no chat succeeded")
 	}
 	if len(r.sends()) != 0 || len(r.messages(direct(dana))) != 0 {

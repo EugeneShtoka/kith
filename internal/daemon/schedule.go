@@ -18,8 +18,8 @@ import (
 // because nothing else may be running when a message comes due, and it keeps the
 // queue single-writer.
 type Sender interface {
-	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error
-	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error
+	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
 }
 
 // Queue is the durable store, declared here so the wire package clients link does not
@@ -362,9 +362,9 @@ func (s *Scheduler) sendAll(ctx context.Context, sending []domain.ScheduledMessa
 		}
 		var err error
 		if msg.KeptFile != "" {
-			err = s.sender.SendFile(ctx, msg.RoomID, msg.KeptFile, msg.FileName, msg.Body)
+			_, err = s.sender.SendFile(ctx, msg.RoomID, msg.KeptFile, msg.FileName, msg.Body)
 		} else {
-			err = s.sender.Send(ctx, msg.RoomID, domain.Draft{
+			_, err = s.sender.Send(ctx, msg.RoomID, domain.Draft{
 				Body:       msg.Body,
 				Emote:      msg.Emote,
 				ThreadRoot: msg.ThreadRoot,

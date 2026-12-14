@@ -155,29 +155,29 @@ func fileMedia(name string, data []byte) string {
 
 // SendFile uploads a file and hands the phone a message carrying it, with caption as
 // its text. In an SMS chat it goes as MMS.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	self, conversation, ok := conversationOf(room)
 	if !ok {
-		return fmt.Errorf("%w: %s", errNotAConversation, room)
+		return "", fmt.Errorf("%w: %s", errNotAConversation, room)
 	}
 	c, client, err := a.connected(self)
 	if err != nil {
-		return err
+		return "", err
 	}
 	via, ok := c.route(conversation)
 	if !ok {
-		return errNotListed
+		return "", errNotListed
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("gmessages: read %s: %w", path, err)
+		return "", fmt.Errorf("gmessages: read %s: %w", path, err)
 	}
 	if info.Size() > mediaMost {
-		return errFileTooLarge
+		return "", errFileTooLarge
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // the file the person chose to send
 	if err != nil {
-		return fmt.Errorf("gmessages: read %s: %w", path, err)
+		return "", fmt.Errorf("gmessages: read %s: %w", path, err)
 	}
 	var media *gmproto.MediaContent
 	err = a.guard("uploading a file", func() (err error) {
@@ -185,7 +185,7 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
-		return fmt.Errorf("gmessages: upload %s: %w", name, err)
+		return "", fmt.Errorf("gmessages: upload %s: %w", name, err)
 	}
 	if mediaType(media.GetMimeType()) == domain.MediaImage {
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
@@ -206,5 +206,5 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 		},
 		SIMPayload: via.sim, TmpID: tmp, ForceRCS: via.forceRCS,
 	}
-	return a.hand(ctx, client, tmp, req)
+	return "", a.hand(ctx, client, tmp, req)
 }

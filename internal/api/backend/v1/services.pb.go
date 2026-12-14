@@ -4723,7 +4723,9 @@ func (x *SendRequest) GetDraft() *Draft {
 }
 
 type SendResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// event_id is the sent message's; empty where the network names it only later.
+	EventId       string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4756,6 +4758,13 @@ func (x *SendResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use SendResponse.ProtoReflect.Descriptor instead.
 func (*SendResponse) Descriptor() ([]byte, []int) {
 	return file_backend_v1_services_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *SendResponse) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
 }
 
 // StartUpload begins a file's upload: kithd keeps the bytes PutUpload brings until
@@ -5027,7 +5036,9 @@ func (x *SendFileRequest) GetName() string {
 }
 
 type SendFileResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// event_id is the sent message's; empty where the network names it only later.
+	EventId       string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5060,6 +5071,13 @@ func (x *SendFileResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use SendFileResponse.ProtoReflect.Descriptor instead.
 func (*SendFileResponse) Descriptor() ([]byte, []int) {
 	return file_backend_v1_services_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *SendFileResponse) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
 }
 
 type SendTypingRequest struct {
@@ -22105,8 +22123,9 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x04page\x18\x01 \x01(\v2\x18.backend.v1.TimelinePageR\x04page\"O\n" +
 	"\vSendRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12'\n" +
-	"\x05draft\x18\x02 \x01(\v2\x11.backend.v1.DraftR\x05draft\"\x0e\n" +
-	"\fSendResponse\"<\n" +
+	"\x05draft\x18\x02 \x01(\v2\x11.backend.v1.DraftR\x05draft\")\n" +
+	"\fSendResponse\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\"<\n" +
 	"\x12StartUploadRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\x03R\x04size\"2\n" +
@@ -22121,8 +22140,9 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\tupload_id\x18\x02 \x01(\tR\buploadId\x12\x18\n" +
 	"\acaption\x18\x03 \x01(\tR\acaption\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\"\x12\n" +
-	"\x10SendFileResponse\"c\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\"-\n" +
+	"\x10SendFileResponse\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\"c\n" +
 	"\x11SendTypingRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x16\n" +
 	"\x06typing\x18\x02 \x01(\bR\x06typing\x12\x1d\n" +

@@ -1419,10 +1419,10 @@ type recordingReply struct {
 	called   bool
 }
 
-func (r *recordingReply) Send(_ context.Context, room domain.RoomID, draft domain.Draft) error {
+func (r *recordingReply) Send(_ context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	r.room, r.target, r.body, r.called = room, draft.ReplyTo, draft.Body, true
 	r.mentions = draft.LiveMentions()
-	return nil
+	return "", nil
 }
 
 func TestReplyFlowTargetsSelectedMessage(t *testing.T) {

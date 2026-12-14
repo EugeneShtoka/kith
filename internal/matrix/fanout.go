@@ -592,14 +592,12 @@ func (m *Adapter) Redact(ctx context.Context, roomID domain.RoomID, eventID doma
 	return err
 }
 
-func (m *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
-	_, err := onRoom(m, roomID, func(r *runner) (struct{}, error) { return struct{}{}, r.Send(ctx, roomID, draft) })
-	return err
+func (m *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
+	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.Send(ctx, roomID, draft) })
 }
 
-func (m *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
-	_, err := onRoom(m, roomID, func(r *runner) (struct{}, error) { return struct{}{}, r.SendFile(ctx, roomID, path, name, caption) })
-	return err
+func (m *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.SendFile(ctx, roomID, path, name, caption) })
 }
 
 func (m *Adapter) SendReaction(ctx context.Context, roomID domain.RoomID, target domain.EventID, key string) error {

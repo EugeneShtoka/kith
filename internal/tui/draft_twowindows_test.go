@@ -158,10 +158,10 @@ func (d *windowDrafts) RebaseDraft(ctx context.Context, draft, base domain.Store
 	return stored, added, err
 }
 
-func (d *windowDrafts) Send(_ context.Context, room domain.RoomID, draft domain.Draft) error {
+func (d *windowDrafts) Send(_ context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	d.world.note("    %s sends %q in %s", d.who, draft.Body, room)
 	d.world.sent = append(d.world.sent, draft.Body)
-	return nil
+	return "", nil
 }
 
 func newTwoWindows(t *testing.T, stored domain.StoredDraft) *twoWindows {

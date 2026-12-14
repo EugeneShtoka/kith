@@ -45,24 +45,24 @@ func (a *Adapter) connected(self string) (*conn, *libgm.Client, error) {
 
 // Send hands draft to the phone to send in a conversation. A retry of one the phone
 // already has is not handed over again.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	self, conversation, ok := conversationOf(room)
 	if !ok {
-		return fmt.Errorf("%w: %s", errNotAConversation, room)
+		return "", fmt.Errorf("%w: %s", errNotAConversation, room)
 	}
 	if draft.Edits != "" {
-		return errNoEdit
+		return "", errNoEdit
 	}
 	c, client, err := a.connected(self)
 	if err != nil {
-		return err
+		return "", err
 	}
 	tmp := tmpFor(draft.TxnID)
 	req, err := c.request(conversation, tmp, draft)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return a.hand(ctx, client, tmp, req)
+	return "", a.hand(ctx, client, tmp, req)
 }
 
 // hand gives the phone req, sent as tmp, unless the phone already has it.

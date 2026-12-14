@@ -128,10 +128,10 @@ type threadBackend struct {
 	fetch  domain.Message
 }
 
-func (b *threadBackend) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (b *threadBackend) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	b.rooms = append(b.rooms, roomID)
 	b.sent = append(b.sent, draft)
-	return nil
+	return "", nil
 }
 
 func (b *threadBackend) FetchEvent(_ context.Context, _ domain.RoomID, eventID domain.EventID) (domain.Message, error) {

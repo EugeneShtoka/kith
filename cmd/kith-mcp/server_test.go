@@ -59,6 +59,9 @@ type fake struct {
 	sendErr  error
 	queueErr error
 	sent     []domain.Draft
+	// sentAs is the ID a send or file send names; empty, as on a network that names
+	// the message only once it echoes back.
+	sentAs domain.EventID
 	// filesSent is each file sent: its bytes as sent, under its name, with its caption.
 	filesSent []sentFile
 	queued    []domain.ScheduledMessage
@@ -85,13 +88,13 @@ func (f *fake) LoadImage(_ context.Context, _ domain.RoomID, event domain.EventI
 	return data, nil
 }
 
-func (f *fake) Send(_ context.Context, room domain.RoomID, draft domain.Draft) error {
+func (f *fake) Send(_ context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	if f.sendErr != nil {
-		return f.sendErr
+		return "", f.sendErr
 	}
 	draft.Body = string(room) + " " + draft.Body
 	f.sent = append(f.sent, draft)
-	return nil
+	return f.sentAs, nil
 }
 
 type sentFile struct {
@@ -100,16 +103,16 @@ type sentFile struct {
 	name, caption, path string
 }
 
-func (f *fake) SendFile(_ context.Context, room domain.RoomID, path, name, caption string) error {
+func (f *fake) SendFile(_ context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	if f.sendErr != nil {
-		return f.sendErr
+		return "", f.sendErr
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	f.filesSent = append(f.filesSent, sentFile{room: room, data: data, name: name, caption: caption, path: path})
-	return nil
+	return f.sentAs, nil
 }
 
 // ScheduleFile queues msg with the bytes of the file at path, read now: the copy is

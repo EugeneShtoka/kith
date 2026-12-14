@@ -173,8 +173,8 @@ func TestTalkingNeedsLinkedIn(t *testing.T) {
 	}, nil)
 	target := msgID(group, "m1")
 	for name, err := range map[string]error{
-		"send":   a.Send(ctx, room, domain.Draft{Body: "hello"}),
-		"edit":   a.Send(ctx, room, domain.Draft{Body: "fixed", Edits: target}),
+		"send":   func() error { _, err := a.Send(ctx, room, domain.Draft{Body: "hello"}); return err }(),
+		"edit":   func() error { _, err := a.Send(ctx, room, domain.Draft{Body: "fixed", Edits: target}); return err }(),
 		"delete": a.Redact(ctx, room, target, ""),
 		"react":  a.SendReaction(ctx, room, target, "👍"),
 		"typing": a.SendTyping(ctx, room, true, time.Second),
@@ -186,18 +186,18 @@ func TestTalkingNeedsLinkedIn(t *testing.T) {
 	if err := a.SendTyping(ctx, room, false, 0); err != nil {
 		t.Errorf("stopping typing needs nothing: %v", err)
 	}
-	if err := a.Send(ctx, "!r:example.org", domain.Draft{Body: "x"}); !errors.Is(err, errNotAConversation) {
+	if _, err := a.Send(ctx, "!r:example.org", domain.Draft{Body: "x"}); !errors.Is(err, errNotAConversation) {
 		t.Errorf("a Matrix room = %v", err)
 	}
 	c.client = &linkedingo.Client{} // connected, as far as the checks go: they come first
-	if err := a.Send(ctx, room, domain.Draft{Body: "  "}); !errors.Is(err, errEmptyMessage) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "  "}); !errors.Is(err, errEmptyMessage) {
 		t.Errorf("an empty message = %v", err)
 	}
 	for name, err := range map[string]error{
-		"edit of a Matrix event": a.Send(ctx, room, domain.Draft{Body: "x", Edits: "$e:x"}),
+		"edit of a Matrix event": func() error { _, err := a.Send(ctx, room, domain.Draft{Body: "x", Edits: "$e:x"}); return err }(),
 		"delete of one":          a.Redact(ctx, room, "$e:x", ""),
 		"reaction to one":        a.SendReaction(ctx, room, "$e:x", "👍"),
-		"reply to one":           a.Send(ctx, room, domain.Draft{Body: "x", ReplyTo: "$e:x"}),
+		"reply to one":           func() error { _, err := a.Send(ctx, room, domain.Draft{Body: "x", ReplyTo: "$e:x"}); return err }(),
 	} {
 		if !errors.Is(err, errNotAMessage) {
 			t.Errorf("%s = %v", name, err)

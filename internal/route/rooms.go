@@ -182,8 +182,8 @@ func (r *Router) Redact(ctx context.Context, roomID domain.RoomID, eventID domai
 }
 
 // Send posts a message.
-func (r *Router) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
-	return doOnRoom(r, roomID, "sending", func(c Sender) error { return c.Send(ctx, roomID, draft) })
+func (r *Router) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
+	return onRoom(r, roomID, "sending", func(c Sender) (domain.EventID, error) { return c.Send(ctx, roomID, draft) })
 }
 
 // SendTyping sets or clears the typing notice.
@@ -192,8 +192,8 @@ func (r *Router) SendTyping(ctx context.Context, roomID domain.RoomID, typing bo
 }
 
 // SendFile posts a file.
-func (r *Router) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
-	return doOnRoom(r, roomID, "files", func(c Uploader) error { return c.SendFile(ctx, roomID, path, name, caption) })
+func (r *Router) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+	return onRoom(r, roomID, "files", func(c Uploader) (domain.EventID, error) { return c.SendFile(ctx, roomID, path, name, caption) })
 }
 
 // PollVoters is who chose what in a message's poll.
