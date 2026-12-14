@@ -81,6 +81,8 @@ cmd/kith-relay        → the desktop window's link to the daemon: forwards Back
         │              pinned mutual TLS, and answers DeviceService (desktop/, Electron)
 cmd/kith-proxy        → a joined machine's one link to its bridge: forwards BackendService
         │              for every client there that finds its socket answering
+cmd/kith-gio          → the desktop window drawn by Gio, to replace the Electron one: a
+        │              client of the daemon's socket through daemon.Remote (cgo, gio tag)
         │
 internal/tui        → presentation (Bubble Tea models, overlays, pickers)
         │              talks to the world through the api.Backend interface
