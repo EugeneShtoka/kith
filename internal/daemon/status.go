@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/human"
 )
@@ -107,6 +108,8 @@ type State struct {
 	expectSet bool
 	expected  map[string]bool
 	networks  []NetworkStatus
+	// configured is every account the config names, by key; nil until UseConfig.
+	configured map[string]bool
 	// heard is what each account's evidence left beyond its NetworkStatus, by key.
 	heard map[string]*evidence
 	log   *slog.Logger
@@ -144,6 +147,37 @@ func (s *State) UseLogger(log *slog.Logger) {
 	}
 }
 
+// UseConfig takes the accounts cfg names: it drops every other account's row, and
+// reports from them are ignored from then on, so an account removed from the config
+// (or renamed) stops showing as stuck, even when its runner reports once more while
+// stopping. Call it before the networks take cfg, so an added account's first report
+// counts. It says whether any row was dropped.
+func (s *State) UseConfig(cfg config.Config) (dropped bool) {
+	configured := map[string]bool{}
+	for _, n := range cfg.Networks() {
+		for _, name := range n.AccountNames() {
+			configured[NetworkStatus{Network: n.Network(), Account: name}.key()] = true
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.configured = configured
+	s.networks = slices.DeleteFunc(s.networks, func(n NetworkStatus) bool {
+		if configured[n.key()] {
+			return false
+		}
+		delete(s.heard, n.key())
+		dropped = true
+		return true
+	})
+	for key := range s.expected {
+		if !configured[key] {
+			delete(s.expected, key)
+		}
+	}
+	return dropped
+}
+
 // Expect names the accounts the daemon starts with a session; it is ready once each
 // has gone online, logged out or failed. Call once, before serving.
 func (s *State) Expect(accounts ...NetworkStatus) {
@@ -157,10 +191,14 @@ func (s *State) Expect(accounts ...NetworkStatus) {
 
 // Report records an account's phase at t and returns the phase it had: connecting for
 // an account Expect named and nothing reported yet, zero for one never seen. Going
-// online counts as a sync; any phase but connecting settles what Expect waits for.
+// online counts as a sync; any phase but connecting settles what Expect waits for. An
+// account the config does not name (UseConfig) is not recorded.
 func (s *State) Report(n NetworkStatus, t time.Time) (was Phase) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.configured != nil && !s.configured[n.key()] {
+		return was
+	}
 	i := slices.IndexFunc(s.networks, func(have NetworkStatus) bool { return have.key() == n.key() })
 	switch {
 	case i >= 0:
