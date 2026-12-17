@@ -225,7 +225,7 @@ func TestChangesMadeHereGoToTelegram(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := a.Send(ctx, room, domain.Draft{Body: "fixed", Edits: "telegram:42/7/5"}); err != nil {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "fixed", Edits: "telegram:42/7/5"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := cachedBodies(t, cache, room); !slices.Equal(got, []string{"fixed"}) {

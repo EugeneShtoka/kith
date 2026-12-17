@@ -172,7 +172,7 @@ func TestEditsThatCannotGo(t *testing.T) {
 		{"plain, still loading", "mid.$mine", errNotConnected},
 		{"encrypted, not connected", "777", errNoEncrypted},
 	} {
-		if err := a.Send(ctx, room, domain.Draft{Body: "changed", Edits: eventID(me, dana, tc.target)}); !errors.Is(err, tc.want) {
+		if _, err := a.Send(ctx, room, domain.Draft{Body: "changed", Edits: eventID(me, dana, tc.target)}); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)
 		}
 	}

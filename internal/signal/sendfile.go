@@ -28,27 +28,27 @@ var errFileTooLarge = fmt.Errorf("signal: a file is at most %d MiB", fileMost>>2
 // SendFile sends the file at path under name, with caption as its text: uploaded
 // through the helper, then sent as a message carrying it (and the chat's timer), and
 // cached as the account's own.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	self, chat, group, err := a.chatTo(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	h, err := a.sender(self)
 	if err != nil {
-		return err
+		return "", err
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // the file the person chose to send
 	if err != nil {
-		return fmt.Errorf("signal: read %s: %w", path, err)
+		return "", fmt.Errorf("signal: read %s: %w", path, err)
 	}
 	if len(data) > fileMost {
-		return errFileTooLarge
+		return "", errFileTooLarge
 	}
 	up := uploadOf(name, data)
 	up.Account = self
 	uploaded, err := h.client.Upload(ctx, connect.NewRequest(up))
 	if err != nil {
-		return fmt.Errorf("signal: upload %s: %w", name, err)
+		return "", fmt.Errorf("signal: upload %s: %w", name, err)
 	}
 	file := uploaded.Msg.GetAttachment()
 	sent := a.sentAt("")
@@ -58,9 +58,9 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 	}
 	req.Timer, req.TimerVersion = a.timerOf(ctx, room)
 	if _, err := h.client.Send(ctx, connect.NewRequest(req)); err != nil {
-		return fmt.Errorf("signal: send %s to %s: %w", name, room, err)
+		return "", fmt.Errorf("signal: send %s to %s: %w", name, room, err)
 	}
-	return a.takeMessage(ctx, self, &signalv1.Message{
+	return eventID(self, chat, group, self, sent), a.takeMessage(ctx, self, &signalv1.Message{
 		Chat: chat, Group: group, Sender: self, Sent: sent, Received: sent, Body: req.GetBody(),
 		Attachments: req.GetAttachments(), Timer: req.GetTimer(), TimerVersion: req.GetTimerVersion(),
 	})

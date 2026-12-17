@@ -124,7 +124,7 @@ type (
 	}
 	// Sender posts a message into a room.
 	Sender interface {
-		Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error
+		Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
 	}
 	// Typist says one is typing.
 	Typist interface {
@@ -132,7 +132,7 @@ type (
 	}
 	// Uploader posts a file.
 	Uploader interface {
-		SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error
+		SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
 	}
 	// Reactor reacts to a message.
 	Reactor interface {

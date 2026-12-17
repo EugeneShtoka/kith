@@ -34,17 +34,17 @@ type sendingBackend struct {
 	sent []domain.Draft
 }
 
-func (b *sendingBackend) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (b *sendingBackend) Send(_ context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	b.roomID = roomID
 	b.sent = append(b.sent, draft)
-	return b.err
+	return "", b.err
 }
 
-func (b *sendingBackend) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (b *sendingBackend) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	b.roomID, b.path, b.name, b.caption = roomID, path, name, caption
 	// What the daemon would read: a copy made for the send is gone once it returns.
 	b.bytes, _ = os.ReadFile(path)
-	return b.err
+	return "", b.err
 }
 
 func (b *sendingBackend) LoadImage(context.Context, domain.RoomID, domain.EventID) ([]byte, error) {

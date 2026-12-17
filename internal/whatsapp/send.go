@@ -20,21 +20,21 @@ import (
 // repeated with the same TxnID, on this bridge or another, goes with the same message
 // ID, so WhatsApp dedupes it. WhatsApp does
 // not echo own messages, so the sent one is cached and streamed here.
-func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	if err := a.mayPost(roomID); err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.edit(ctx, roomID, draft)
+		return "", a.edit(ctx, roomID, draft)
 	}
 	id := domain.ParseID(string(roomID))
 	chat, err := types.ParseJID(id.Native)
 	if err != nil {
-		return fmt.Errorf("whatsapp: %s is not a chat: %w", roomID, err)
+		return "", fmt.Errorf("whatsapp: %s is not a chat: %w", roomID, err)
 	}
 	account, client, ok := a.clientFor(id.Account)
 	if !ok {
-		return fmt.Errorf("%w: WhatsApp account %s is not linked or not connected", api.ErrNetworkOff, id.Account)
+		return "", fmt.Errorf("%w: WhatsApp account %s is not linked or not connected", api.ErrNetworkOff, id.Account)
 	}
 
 	text, mentioned := composed(draft)
@@ -43,7 +43,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	msgID := messageIDFor(client, draft.TxnID)
 	resp, err := client.SendMessage(ctx, chat, message, whatsmeow.SendRequestExtra{ID: msgID})
 	if err != nil {
-		return fmt.Errorf("whatsapp: send to %s: %w", roomID, err)
+		return "", fmt.Errorf("whatsapp: send to %s: %w", roomID, err)
 	}
 
 	own := selfOf(client)
@@ -63,7 +63,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	a.cacheSent(ctx, account, client, chat, sent)
 	a.keepExpiry(ctx, sent, timerOf(message))
 	emit(a, a.messages, sent)
-	return nil
+	return sent.ID, nil
 }
 
 func (a *Adapter) clientFor(digits string) (Account, *whatsmeow.Client, bool) {

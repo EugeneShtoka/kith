@@ -177,7 +177,7 @@ func TestSendRefusesWhatItCannot(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	a, _, _ := offline(t, Account{Name: "home", Digits: ownDigits})
-	if err := a.Send(ctx, danaChat, domain.Draft{Body: "x"}); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := a.Send(ctx, danaChat, domain.Draft{Body: "x"}); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("sending with nothing connected = %v, want ErrNetworkOff", err)
 	}
 }

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/EugeneShtoka/kith/internal/agent"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
@@ -31,6 +34,41 @@ func TestEachMessageCarriesItsLink(t *testing.T) {
 		}
 		if got, _ := msgs[0].(map[string]any)["link"].(string); got != tc.want {
 			t.Errorf("kith links %v: link = %q, want %q", tc.kith, got, tc.want)
+		}
+	}
+}
+
+// A message or file that was sent answers with its ID and the link read_room gives it;
+// one its network has not named yet answers with neither.
+func TestASentMessageLinksToIt(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(file, []byte("notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range []map[string]any{
+		{"room": "Standup", "text": "on my way"},
+		{"room": "Standup", "file": file},
+	} {
+		f := twoRooms()
+		out := call(t, newWriter(t, f, shareAll, []string{"space:Work"}), "send_message", args)
+		if out["action"] != agent.Sent || out["event"] != nil || out["url"] != nil {
+			t.Errorf("%v with no ID yet: action, event, url = %v, %v, %v, want sent and neither", args, out["action"], out["event"], out["url"])
+		}
+
+		f = twoRooms()
+		f.sentAs = mx + "$3"
+		s := newWriter(t, f, shareAll, []string{"space:Work"})
+		out = call(t, s, "send_message", args)
+		f.messages[mx+"!open:x"] = []domain.Message{{ID: f.sentAs, RoomID: mx + "!open:x", Sender: "matrix:@me:x", Body: "on my way", Timestamp: time.Now()}}
+		msgs, _ := call(t, s, "read_room", map[string]any{"room": "Standup"})["messages"].([]any)
+		if len(msgs) != 1 {
+			t.Fatalf("read_room gave %d messages, want 1", len(msgs))
+		}
+		read, _ := msgs[0].(map[string]any)["link"].(string)
+		if out["action"] != agent.Sent || out["event"] != string(f.sentAs) || out["url"] != read || read == "" {
+			t.Errorf("%v: action, event, url = %v, %v, %v, want sent, %s and read_room's %q", args, out["action"], out["event"], out["url"], f.sentAs, read)
 		}
 	}
 }

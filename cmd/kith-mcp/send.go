@@ -215,7 +215,7 @@ func (s *server) editBy(ctx context.Context, decision writeChoice, room domain.R
 	if !decision.send {
 		return s.draftEdit(ctx, room, text, msg, mentions, decision.reason)
 	}
-	if err := s.backend.Send(ctx, room.ID, domain.Draft{Body: text, Mentions: mentions, Edits: msg.ID}); err != nil {
+	if _, err := s.backend.Send(ctx, room.ID, domain.Draft{Body: text, Mentions: mentions, Edits: msg.ID}); err != nil {
 		s.log.Warn("edit failed", "room", room.ID, "err", err)
 		return nil, errors.New("the network did not take the edit, so the message is as it was. Tell them, or try again")
 	}
@@ -481,14 +481,20 @@ func (s *server) hoursNameAPlace() bool {
 func (s *server) sendNow(ctx context.Context, room domain.Room, text string, target aim) (any, error) {
 	draft := domain.Draft{Body: text, Mentions: target.mentions, TxnID: domain.NewTxnID(),
 		ThreadRoot: target.thread, ReplyTo: target.replyTo}
+	var sent domain.EventID
 	var sendErr error
 	if target.file != "" {
-		sendErr = s.backend.SendFile(ctx, room.ID, target.file, target.name, target.caption)
+		sent, sendErr = s.backend.SendFile(ctx, room.ID, target.file, target.name, target.caption)
 	} else {
-		sendErr = s.backend.Send(ctx, room.ID, draft)
+		sent, sendErr = s.backend.Send(ctx, room.ID, draft)
 	}
 	if sendErr == nil {
-		return s.wrote(room, agent.Sent, text, time.Time{}, "")
+		out, err := s.wrote(room, agent.Sent, text, time.Time{}, "")
+		// None where the network names the message only once it echoes back.
+		if answer, ok := out.(map[string]any); ok && sent != "" {
+			answer["event"], answer["url"] = sent, s.link(room, sent)
+		}
+		return out, err
 	}
 	// The daemon's error stays in the log; the assistant gets what happened, not internals.
 	s.log.Warn("send failed; queueing", "room", room.ID, "err", sendErr)

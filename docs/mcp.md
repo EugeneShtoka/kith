@@ -110,7 +110,7 @@ A `thread` or `reply_to` must be a message of that room's cached history, or not
 
 | `action` | What happened |
 | --- | --- |
-| `sent` | Posted to the room |
+| `sent` | Posted to the room. The answer carries the message's `event` ID and its `url`, the link `read_room` gives, when the network names the message as it goes out; Google Messages, and Slack for a file, name it only later, and then the answer has neither |
 | `queued` | The homeserver refused it for now; the daemon is retrying it |
 | `drafted` | Left in that room's composer for you to send, or not |
 | `edited` | One of your messages was replaced |

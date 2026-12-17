@@ -56,23 +56,23 @@ func (a *Adapter) ask(ctx context.Context, what string, fn func(context.Context)
 }
 
 // Send sends a draft: a new message (a reply when it is one) or, with Edits, an edit.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	c, client, thread, err := a.client(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if strings.TrimSpace(draft.Body) == "" {
-		return errEmptyMessage
+		return "", errEmptyMessage
 	}
 	body := linkedingo.SendMessageBody{Text: draft.Body, Attributes: mentionAttributes(draft.Body, draft.LiveMentions())}
 	if draft.Edits != "" {
-		return a.edit(ctx, c, client, room, draft.Edits, body)
+		return "", a.edit(ctx, c, client, room, draft.Edits, body)
 	}
 	var render []linkedingo.SendRenderContent
 	if draft.ReplyTo != "" {
 		reply, rerr := a.replyTo(ctx, room, draft.ReplyTo)
 		if rerr != nil {
-			return rerr
+			return "", rerr
 		}
 		render = append(render, linkedingo.SendRenderContent{RepliedMessageContent: reply})
 	}
@@ -86,14 +86,16 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
-		return fmt.Errorf("linkedin: send: %w", err)
+		return "", fmt.Errorf("linkedin: send: %w", err)
 	}
 	c.applying.Lock()
 	defer c.applying.Unlock()
-	if msg, ok := c.inbox.message(thread, &sent.Data); ok {
-		a.store(ctx, c, change{live: []domain.Message{msg}})
+	msg, ok := c.inbox.message(thread, &sent.Data)
+	if !ok {
+		return "", nil
 	}
-	return nil
+	a.store(ctx, c, change{live: []domain.Message{msg}})
+	return msg.ID, nil
 }
 
 // replyTo is a cached message as LinkedIn quotes it in a reply.

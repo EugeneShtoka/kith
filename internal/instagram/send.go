@@ -64,13 +64,13 @@ func (a *Adapter) forgetTxn(txn string) {
 
 // Send sends draft to a thread, then caches it under the ID Instagram gave it (its
 // echo, if it comes, is the same message). An edit replaces one of the account's.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	c, client, chat, err := a.sender(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.edit(ctx, c, client, chat, draft)
+		return "", a.edit(ctx, c, client, chat, draft)
 	}
 	req := &slidetypes.SendTextRequest{
 		IGThreadIGID: &chat, OfflineThreadingID: a.otid(draft.TxnID),
@@ -84,14 +84,14 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 	}
 	resp, err := client.SendMessage(ctx, req)
 	if err != nil {
-		return fmt.Errorf("instagram: send to %s: %w", room, err)
+		return "", fmt.Errorf("instagram: send to %s: %w", room, err)
 	}
 	a.forgetTxn(draft.TxnID)
 	sent := resp.GetMessage()
 	if sent.ID == "" {
-		return nil // its echo brings it
+		return "", nil // its echo brings it
 	}
-	return a.keepSent(ctx, c, chat, sent, domain.Message{Body: draft.Body, ReplyTo: replyTo})
+	return eventID(c.self, chat, sent.ID), a.keepSent(ctx, c, chat, sent, domain.Message{Body: draft.Body, ReplyTo: replyTo})
 }
 
 // keepSent caches msg, sent as Instagram named it, as the account's, reading its thread.

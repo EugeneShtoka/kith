@@ -195,7 +195,7 @@ func TestADraftInAThreadIsPostedInIt(t *testing.T) {
 	f.on("chat.postMessage", func(map[string]string) any { return map[string]any{"ok": true, "channel": "C1", "ts": "50.0"} })
 	a, _ := connectedTo(t, client)
 	room := roomID("T1", "C1")
-	if err := a.Send(context.Background(), room, domain.Draft{Body: "in it", ThreadRoot: "slack:T1/C1/10.0"}); err != nil {
+	if _, err := a.Send(context.Background(), room, domain.Draft{Body: "in it", ThreadRoot: "slack:T1/C1/10.0"}); err != nil {
 		t.Fatal(err)
 	}
 	if calls := f.calls("chat.postMessage"); len(calls) != 1 || calls[0]["thread_ts"] != "10.0" {

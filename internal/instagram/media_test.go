@@ -239,7 +239,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	f.data["IGDirectMediaSendMutation"] = `{"xig_direct_media_send_with_slide_messaging_response":{"id":"m5","timestamp_ms":"` +
 		fmt.Sprint(t0.Add(5*time.Minute).UnixMilli()) + `"}}`
 	f.data[sendText] = sent("m6", 6*time.Minute)
-	if err := r.a.SendFile(ctx, room, path, "beach.png", " the beach "); err != nil {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", " the beach "); err != nil {
 		t.Fatal(err)
 	}
 	up := f.called("upload")
@@ -261,7 +261,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	}
 
 	f.data["upload"] = `{"payload":{"metadata":[{"filename":"beach.png"}]}}`
-	if err := r.a.SendFile(ctx, room, path, "beach.png", ""); !errors.Is(err, errUploadNoID) {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", ""); !errors.Is(err, errUploadNoID) {
 		t.Errorf("an upload naming no file: %v", err)
 	}
 	if n := len(f.called("IGDirectMediaSendMutation")); n != 1 {
@@ -271,7 +271,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	r.c.mu.Lock()
 	r.c.client = nil
 	r.c.mu.Unlock()
-	if err := r.a.SendFile(ctx, room, path, "beach.png", ""); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", ""); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("not connected: %v", err)
 	}
 }

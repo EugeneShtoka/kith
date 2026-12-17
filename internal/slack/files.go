@@ -164,30 +164,30 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 
 // SendFile uploads a file with caption as its message. The upload answers with the file,
 // not the message, so the message arrives via Slack's live echo.
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	w, channel, err := a.conversation(roomID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	file, err := os.Open(path) // #nosec G304 -- the file the person chose to send
 	if err != nil {
-		return fmt.Errorf("slack: open %s: %w", path, err)
+		return "", fmt.Errorf("slack: open %s: %w", path, err)
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil {
-		return fmt.Errorf("slack: read %s: %w", path, err)
+		return "", fmt.Errorf("slack: read %s: %w", path, err)
 	}
 	if info.Size() == 0 {
-		return fmt.Errorf("slack: %s is empty, and Slack takes no empty files", filepath.Base(path))
+		return "", fmt.Errorf("slack: %s is empty, and Slack takes no empty files", filepath.Base(path))
 	}
 	if _, err := w.client.UploadFileContext(ctx, slackgo.UploadFileParameters{
 		Reader: file, Filename: name, FileSize: int(info.Size()),
 		Channel: channel, InitialComment: caption,
 	}); err != nil {
-		return fmt.Errorf("slack: send %s to %s: %w", filepath.Base(path), roomID, err)
+		return "", fmt.Errorf("slack: send %s to %s: %w", filepath.Base(path), roomID, err)
 	}
-	return nil
+	return "", nil // Slack names the file, not the message it posts
 }
 
 // refetchFileMessages rereads cached messages that name their extra files in the text,

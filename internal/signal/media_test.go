@@ -91,7 +91,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	if err := os.WriteFile(path, pngOf(t, 40, 30), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.a.SendFile(ctx, room, path, "beach.png", " the beach "); err != nil {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", " the beach "); err != nil {
 		t.Fatal(err)
 	}
 	ups := r.uploads()
@@ -114,7 +114,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	}
 
 	gid := domain.RoomID("signal:" + other + "/" + base64.RawURLEncoding.EncodeToString([]byte{1}))
-	if err := r.a.SendFile(ctx, gid, path, "beach.png", ""); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := r.a.SendFile(ctx, gid, path, "beach.png", ""); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("an account not connected: %v", err)
 	}
 	if n := len(r.uploads()); n != 1 {

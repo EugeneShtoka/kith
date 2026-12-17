@@ -30,7 +30,7 @@ type scriptedSender struct {
 	during    map[string]func()
 }
 
-func (s *scriptedSender) Send(_ context.Context, _ domain.RoomID, draft domain.Draft) error {
+func (s *scriptedSender) Send(_ context.Context, _ domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	s.mu.Lock()
 	during := s.during[draft.Body]
 	delete(s.during, draft.Body)
@@ -47,11 +47,11 @@ func (s *scriptedSender) Send(_ context.Context, _ domain.RoomID, draft domain.D
 	}
 	switch answer {
 	case "temp":
-		return errors.New("homeserver unreachable")
+		return "", errors.New("homeserver unreachable")
 	case "refused":
-		return fmt.Errorf("matrix: send message: %w: M_TOO_LARGE", api.ErrRefused)
+		return "", fmt.Errorf("matrix: send message: %w: M_TOO_LARGE", api.ErrRefused)
 	case "no-power":
-		return fmt.Errorf("%w: only admins post here", api.ErrNoPower)
+		return "", fmt.Errorf("%w: only admins post here", api.ErrNoPower)
 	}
 	if draft.TxnID == "" || !s.delivered[draft.TxnID] {
 		s.sent[draft.Body]++
@@ -60,9 +60,9 @@ func (s *scriptedSender) Send(_ context.Context, _ domain.RoomID, draft domain.D
 		s.delivered[draft.TxnID] = true
 	}
 	if answer == "lost" {
-		return errors.New("context deadline exceeded")
+		return "", errors.New("context deadline exceeded")
 	}
-	return nil
+	return "", nil
 }
 
 // A send the network refused for good is not retried: it stays queued, marked with

@@ -155,6 +155,7 @@ func TestASendLandsOnceWhicheverBridgeSendsIt(t *testing.T) {
 			srv := s.serve(t)
 			bridges := []*InProc{bridgeOn(t, srv, "device-a"), bridgeOn(t, srv, "device-b")}
 			txn := domain.NewTxnID()
+			var named []domain.EventID // what each answered try named
 			for i, step := range steps {
 				s.mu.Lock()
 				if i > 0 {
@@ -166,7 +167,10 @@ func TestASendLandsOnceWhicheverBridgeSendsIt(t *testing.T) {
 				s.add(t, "@dana:x", map[string]any{"msgtype": "m.text", "body": "quoting", txnKey: txn})
 				s.lose = step.lost
 				s.mu.Unlock()
-				err := bridges[step.bridge].Send(context.Background(), onceRoom, domain.Draft{Body: "the plan", TxnID: txn})
+				sent, err := bridges[step.bridge].Send(context.Background(), onceRoom, domain.Draft{Body: "the plan", TxnID: txn})
+				if err == nil {
+					named = append(named, sent)
+				}
 				s.mu.Lock()
 				s.lose = false // a try that found the send already there asked nothing
 				s.mu.Unlock()
@@ -177,6 +181,16 @@ func TestASendLandsOnceWhicheverBridgeSendsIt(t *testing.T) {
 			// The stranger's quotes carry the txn too; ours is the one more.
 			if got := s.carrying(txn) - len(steps); got != 1 {
 				t.Errorf("%s: the send landed %d times", name, got)
+			}
+			// Every try answered, the one that found it there too, names the event that landed.
+			var landed domain.EventID
+			for _, ev := range s.txns {
+				landed = testIDs.eventOf(ev)
+			}
+			for i, sent := range named {
+				if sent != landed {
+					t.Errorf("%s: answered try %d named %q, want %q", name, i, sent, landed)
+				}
 			}
 		}
 	}

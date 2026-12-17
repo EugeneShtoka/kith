@@ -16,17 +16,17 @@ import (
 // device does not come back to it. A send repeated with the same TxnID, on this bridge or
 // another, goes at the same sent time, which is the message's ID, so Signal's clients
 // take it once.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	self, chat, group, err := a.chatTo(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	h, err := a.sender(self)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.editOwn(ctx, room, self, chat, group, h, draft)
+		return "", a.editOwn(ctx, room, self, chat, group, h, draft)
 	}
 	sent := a.sentAt(draft.TxnID)
 	body, mentions, styles := outgoing(draft)
@@ -36,10 +36,10 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 		req.Quote = a.quote(ctx, room, draft.ReplyTo)
 	}
 	if _, err := h.client.Send(ctx, connect.NewRequest(req)); err != nil {
-		return fmt.Errorf("signal: send to %s: %w", room, err)
+		return "", fmt.Errorf("signal: send to %s: %w", room, err)
 	}
 	a.forgetTxn(draft.TxnID)
-	return a.takeMessage(ctx, self, &signalv1.Message{
+	return eventID(self, chat, group, self, sent), a.takeMessage(ctx, self, &signalv1.Message{
 		Chat: chat, Group: group, Sender: self, Sent: sent, Received: sent, Body: body, Mentions: mentions, Styles: styles, Quote: req.GetQuote(),
 		Timer: req.GetTimer(), TimerVersion: req.GetTimerVersion(),
 	})

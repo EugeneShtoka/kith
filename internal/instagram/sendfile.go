@@ -32,17 +32,17 @@ var (
 )
 
 // SendFile sends the file at path under name, then caption.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	c, client, chat, err := a.sender(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // the file the person chose to send
 	if err != nil {
-		return fmt.Errorf("instagram: read %s: %w", path, err)
+		return "", fmt.Errorf("instagram: read %s: %w", path, err)
 	}
 	if len(data) > mediaMost {
-		return errFileTooLarge
+		return "", errFileTooLarge
 	}
 	media := fileMediaOf(name, data)
 	thread, _ := strconv.ParseInt(chat, 10, 64) // the upload names its thread as its referrer
@@ -50,27 +50,31 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 		Filename: media.Name, MimeType: media.Mime, MediaData: data, IsVoiceClip: media.Type == domain.MediaAudio,
 	})
 	if err != nil {
-		return fmt.Errorf("instagram: upload %s: %w", media.Name, err)
+		return "", fmt.Errorf("instagram: upload %s: %w", media.Name, err)
 	}
 	id := up.Payload.RealMetadata.GetFbId()
 	if id == 0 {
-		return errUploadNoID
+		return "", errUploadNoID
 	}
 	resp, err := client.SendMedia(ctx, &slidetypes.SendMediaRequest{
 		AttachmentFBID: strconv.FormatInt(id, 10), ThreadID: chat, OfflineThreadingID: a.otid(""),
 	})
 	if err != nil {
-		return fmt.Errorf("instagram: send %s: %w", media.Name, err)
+		return "", fmt.Errorf("instagram: send %s: %w", media.Name, err)
 	}
+	var sentID domain.EventID
 	if sent := resp.GetMessage(); sent.ID != "" {
+		sentID = eventID(c.self, chat, sent.ID)
 		if err := a.keepSent(ctx, c, chat, sent, domain.Message{Media: media}); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if caption = strings.TrimSpace(caption); caption != "" {
-		return a.Send(ctx, room, domain.Draft{Body: caption})
+		if _, err := a.Send(ctx, room, domain.Draft{Body: caption}); err != nil {
+			return "", err
+		}
 	}
-	return nil
+	return sentID, nil
 }
 
 // fileMediaOf is a file sent as name: its kind and type from its contents (then its

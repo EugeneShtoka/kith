@@ -612,7 +612,7 @@ type gatedSend struct {
 	release chan struct{}
 }
 
-func (g gatedSend) Send(ctx context.Context, room domain.RoomID, d domain.Draft) error {
+func (g gatedSend) Send(ctx context.Context, room domain.RoomID, d domain.Draft) (domain.EventID, error) {
 	g.arrived <- struct{}{}
 	<-g.release
 	return g.fake.Send(ctx, room, d)

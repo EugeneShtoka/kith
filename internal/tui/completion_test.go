@@ -35,9 +35,9 @@ func (b *memberBackend) RefreshMembers(context.Context, domain.RoomID) ([]domain
 	return b.members, nil
 }
 
-func (b *memberBackend) Send(_ context.Context, _ domain.RoomID, draft domain.Draft) error {
+func (b *memberBackend) Send(_ context.Context, _ domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	b.sent = append(b.sent, draft)
-	return b.sendFail
+	return "", b.sendFail
 }
 
 // composing returns a model in insert mode in a room with members.

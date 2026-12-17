@@ -64,7 +64,7 @@ func TestEveryFileOfAMessageLoads(t *testing.T) {
 	if err := a.Redact(ctx, room, row, ""); err == nil {
 		t.Error("deleting a file's row was sent: it would delete the whole message")
 	}
-	if err := a.Send(ctx, room, domain.Draft{Body: "x", Edits: row}); err == nil {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "x", Edits: row}); err == nil {
 		t.Error("editing a file's row was sent: it would put the file's name in the message")
 	}
 	if n := len(f.calls("chat.delete")) + len(f.calls("chat.update")); n != 0 {

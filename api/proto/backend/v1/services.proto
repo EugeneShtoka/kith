@@ -523,7 +523,10 @@ message SendRequest {
   Draft draft = 2;
 }
 
-message SendResponse {}
+message SendResponse {
+  // event_id is the sent message's; empty where the network names it only later.
+  string event_id = 1;
+}
 
 // StartUpload begins a file's upload: kithd keeps the bytes PutUpload brings until
 // SendFile posts them. name is the file's own; size is every byte it will bring.
@@ -557,7 +560,10 @@ message SendFileRequest {
   string name = 4;
 }
 
-message SendFileResponse {}
+message SendFileResponse {
+  // event_id is the sent message's; empty where the network names it only later.
+  string event_id = 1;
+}
 
 message SendTypingRequest {
   string room_id = 1;

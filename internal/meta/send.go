@@ -38,24 +38,24 @@ var (
 )
 
 // Send sends a draft's text, as a reply when it is one, or as an edit of your message.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	self, thread, ok := threadOf(room)
 	if !ok {
-		return fmt.Errorf("%w: %s", errNotAThread, room)
+		return "", fmt.Errorf("%w: %s", errNotAThread, room)
 	}
 	body := draft.Body
 	if draft.Emote {
 		body = "/me " + body
 	}
 	if strings.TrimSpace(body) == "" {
-		return errEmptyMessage
+		return "", errEmptyMessage
 	}
 	c := a.connOf(self)
 	if c == nil {
-		return errNotConnected
+		return "", errNotConnected
 	}
 	if draft.Edits != "" {
-		return a.sendEdit(ctx, c, room, thread, draft.Edits, body)
+		return "", a.sendEdit(ctx, c, room, thread, draft.Edits, body)
 	}
 	c.applying.Lock()
 	t := c.inbox.threads[thread]
@@ -75,13 +75,13 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 		sent, err = a.sendPlain(ctx, c, thread, request, body, reply, draft.TxnID)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if a.cache != nil {
 		a.cacheMessages(ctx, c, map[domain.RoomID][]domain.Message{room: {sent}}, []domain.Message{sent}, map[domain.RoomID]bool{})
 		a.recount(ctx, room)
 	}
-	return nil
+	return sent.ID, nil
 }
 
 // replyParts is a cached reply target's Meta message ID and sender.
