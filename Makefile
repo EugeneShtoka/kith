@@ -3,7 +3,7 @@
 	test lint fmt fmt-check fix vuln secrets pin-check unit-check arch-check mod-check release-check \
 	proto-check docs-check nix-check hooks check coverage coverage-check tools pins-outdated \
 	compile cross ci-parity ensure-tools vet script-check quick test-quick test-model arch-quick \
-	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check desktop-check
+	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check build-gio gio-check desktop-check
 
 # goolm = mautrix's pure-Go E2EE (no libolm/cgo). Also set in .golangci.yml,
 # .goreleaser.yaml and the CI env. With cgo on (the race detector), mautrix's
@@ -110,6 +110,19 @@ signal-check:
 	@set -e; $(SIGNAL_LIB); \
 	$(SIGNAL_CGO) $(TEST_ENV) go test -race -count=1 $(SIGNAL_TAGS) ./cmd/kith-signal/... ./internal/signalhelper/...; \
 	$(SIGNAL_CGO) $(GOLANGCI) run --allow-serial-runners --build-tags=goolm,signal ./cmd/kith-signal/... ./internal/signalhelper/...
+
+# ── The Gio window ───────────────────────────────────────────────────────────
+# kith-gio links Gio, which needs cgo and the Wayland, X11 and GL headers (CONTRIBUTING.md,
+# Prerequisites). Without the gio tag it builds a stand-in that says so, which is what
+# compile, cross and test see; gio-check is the gate that compiles the window.
+GIO_TAGS := -tags=goolm,gio
+
+build-gio:
+	CGO_ENABLED=1 go build $(BUILDVCS) $(GIO_TAGS) -o kith-gio ./cmd/kith-gio/
+
+gio-check:
+	CGO_ENABLED=1 $(TEST_ENV) go test -race -count=1 -timeout 30m $(GIO_TAGS) ./cmd/kith-gio/...
+	CGO_ENABLED=1 $(GOLANGCI) run --allow-serial-runners --build-tags=goolm,gio ./cmd/kith-gio/...
 
 # ── Run from source ──────────────────────────────────────────────────────────
 # Spawns a detached daemon if none runs — the *installed* one, if present.
@@ -383,7 +396,7 @@ quick: mod-check compile test-quick lint fmt-check secrets pin-check unit-check 
 # Every CI gate, with CI's tools (ci-parity-check.sh holds the two lists equal).
 # Non-mutating. CHECK_STRICT=1 also fails what would be skipped here.
 check: mod-check compile test test-model coverage-gate cross lint fmt-check vuln secrets pin-check unit-check \
-	arch-check ci-parity script-check release-check proto-check docs-check desktop-check nix-check
+	arch-check ci-parity script-check release-check proto-check docs-check desktop-check nix-check gio-check
 
 # ── Deploy ───────────────────────────────────────────────────────────────────
 # Default install is per-user ($HOME/.local/bin); `make deploy PREFIX=/usr/local`

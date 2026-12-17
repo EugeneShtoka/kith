@@ -234,6 +234,33 @@ jobs:
       - name: Lint and format check (gofmt/goimports)
         run: make lint fmt-check
 
+  # The Gio window (cmd/kith-gio): built with cgo and the gio tag, which no other gate
+  # compiles. Its system packages are Gio's list for Ubuntu (gioui.org/doc/install/linux).
+  # apt-get update first: the runner's cached metadata can name retracted versions.
+  gio:
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Gio's build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libwayland-dev libx11-dev \
+            libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev \
+            libxcursor-dev libvulkan-dev
+
+      - name: Test and lint the window with the gio tag
+        run: make gio-check
+
   # govulncheck is a go.mod tool; npm audit covers markdownlint's lock and the desktop's
   # runtime tree.
   vuln:
@@ -364,7 +391,7 @@ jobs:
     # release-builds are not here: they run on tags alone, and a release needs this
     # whole workflow to pass.
     if: always()
-    needs: [changes, build-and-test, test, coverage, repo-checks, release-config, lint, vuln, secrets, proto, docs, desktop]
+    needs: [changes, build-and-test, test, coverage, repo-checks, release-config, lint, gio, vuln, secrets, proto, docs, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

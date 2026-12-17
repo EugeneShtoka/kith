@@ -15,11 +15,16 @@ and submit changes. For how the code is laid out, read
 - **Node.js 24 with npm** (`desktop/.nvmrc`), for `docs-check` (markdownlint), `vuln`
   (npm audit of markdownlint's lock and the desktop's), `proto-check` (protoc-gen-es) and
   `desktop-check` (the Electron window in `desktop/`).
+- **A C compiler and Gio's Wayland, X11 and GL headers** for `gio-check` and `make
+  build-gio` (the Gio window in `cmd/kith-gio`, built with cgo). Ubuntu: `gcc pkg-config
+  libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev
+  libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev`; other systems in
+  [cmd/kith-gio/README.md](cmd/kith-gio/README.md#build-and-run).
 - **An account on a network kith speaks** (Matrix, WhatsApp, Telegram or Slack) to
   run the client end to end. Use a test account if you can: the client's
   diagnostics drive a real session.
 - **Linux with a user systemd** for `make deploy`. Building and testing need nothing
-  beyond Go.
+  beyond Go, the Gio window aside.
 
 You install nothing else. The tools the gates run are pinned in one place, and CI
 installs them the same way:
@@ -155,6 +160,7 @@ calls a tool directly instead of through its target. In order:
 | `proto-check` | `buf lint`, then both templates (`buf.gen.yaml`, Go; `buf.gen.ts.yaml`, the desktop's TypeScript) generate into a scratch dir that matches `internal/api` and `desktop/src/gen` file for file; protoc-gen-es and the desktop's `@bufbuild/protobuf` are one version |
 | `docs-check` | markdownlint over `*.md`, `docs/**/*.md`, `.github/**/*.md` and `planning/*.md` |
 | `desktop-check` | `desktop/`, from its lock with no install scripts: `tsc` (strict), ESLint (with the layer rules), Prettier, vitest, `electron-forge package` with the `kith-relay` it bundles and a check of what the package holds (`scripts/desktop-package-check.sh`: the relay, the fuses, the modes), and `npm audit` of the runtime tree (`scripts/desktop-check.sh`) |
+| `gio-check` | the Gio window (`cmd/kith-gio`), which only the `gio` tag and cgo build: `go test -race` and golangci-lint (depguard included) with that tag |
 
 Nothing is skipped for want of a tool. The one gate that can be skipped is the history
 secret scan, when the tree is not the root of its own git repository; `CHECK_STRICT=1`
