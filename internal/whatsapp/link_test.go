@@ -2,6 +2,7 @@ package whatsapp
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types/events"
 )
 
@@ -83,5 +85,41 @@ func TestAnAccountReportsItsLink(t *testing.T) {
 		if !strings.HasPrefix(got[i], want[i]) {
 			t.Errorf("report %d = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// A renamed account (same number) drops the old name's client and reports under the
+// new name, without a restart.
+func TestARenamedAccountReportsItsNewName(t *testing.T) {
+	t.Parallel()
+	a, _, store := offline(t, Account{Name: "bg", Digits: ownDigits})
+	l := &links{}
+	a.OnStatus(l.add)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Start(ctx) }()
+	defer func() { cancel(); <-done }()
+	for deadline := time.Now().Add(5 * time.Second); len(l.all()) == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("Start reported nothing")
+		}
+	}
+	old := whatsmeow.NewClient(store.container.NewDevice(), newLogger(slog.New(slog.DiscardHandler), "test"))
+	a.mu.Lock()
+	a.clients[ownDigits] = old
+	a.mu.Unlock()
+
+	a.useAccounts(ctx, []Account{{Name: "BG", Digits: ownDigits}})
+
+	got := l.all()[1:]
+	if len(got) != 2 || !strings.HasPrefix(got[0], "bg unlinked no longer in the config") ||
+		!strings.HasPrefix(got[1], "BG unlinked ") || !strings.Contains(got[1], "kith login whatsapp BG") {
+		t.Errorf("reports = %q, want bg gone and BG reported", got)
+	}
+	a.mu.Lock()
+	kept := a.clients[ownDigits] == old
+	a.mu.Unlock()
+	if kept {
+		t.Error("the old name's client still runs")
 	}
 }
