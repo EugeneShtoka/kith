@@ -1801,7 +1801,7 @@ func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 		return
 	}
 	if err == nil {
-		err = u.backend.SendFile(ctx, room, path, filepath.Base(path), "")
+		_, err = u.backend.SendFile(ctx, room, path, filepath.Base(path), "")
 	}
 	u.mu.Lock()
 	u.sendError = ""
@@ -1841,7 +1841,7 @@ func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID)
 }
 
 func (u *ui) send(ctx context.Context, room domain.RoomID, draft domain.Draft) {
-	err := u.backend.Send(ctx, room, draft)
+	_, err := u.backend.Send(ctx, room, draft)
 	u.mu.Lock()
 	u.sendError = ""
 	if err != nil {
