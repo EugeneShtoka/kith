@@ -589,7 +589,7 @@ func serve(
 	defer scheduler.Stop()
 	logins := backend.logins(ctx, log, w.languages)
 	log.Info("serving", "socket", lock.Socket(), "version", buildinfo.String("kithd"))
-	reload := reloader(log, file, relevel, cutoff, backend, w.notifications, w.names, w.paired, w.backupWarning)
+	reload := reloader(log, file, relevel, cutoff, backend, w.state, w.streams, w.notifications, w.names, w.paired, w.backupWarning)
 	cfgFile := watchConfig(ctx, log, file, w.paired, w.notifications.ConfigSays, backend.checkConfig, reload)
 	err = daemon.Serve(ctx, ln, &daemon.Daemon{
 		Backend:       backend,
@@ -742,6 +742,8 @@ func reloader(
 	relevel func(string),
 	cutoff *atomic.Int64,
 	backend served,
+	state *daemon.State,
+	streams *daemon.Streams,
 	notifications *daemon.Notifications,
 	names *daemon.Names,
 	paired *daemon.Devices,
@@ -765,6 +767,9 @@ func reloader(
 		cutoff.Store(int64(reloaded.Schedule.Cutoff()))
 		configure(log, backend, reloaded, backend.storage) // as at start: [spell], [assist], …
 		backend.defaults.use(reloaded)
+		if state.UseConfig(reloaded) { // a removed account's row goes before its runner stops
+			streams.AccountsChanged()
+		}
 		for _, n := range backend.networks {
 			n.UseConfig(ctx, reloaded)
 		}
@@ -852,6 +857,7 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 	// Readiness is "what the daemon started with has synced", not "socket open": a cold
 	// cache looks like no rooms.
 	state := heartbeat(log, backend, streams, notifications)
+	state.UseConfig(cfg)
 	for _, n := range backend.networks {
 		n.OnStatus(func(s domain.AccountStatus) {
 			backend.ForgetMe() // who you are on it may have changed with it

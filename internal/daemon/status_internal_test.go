@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
@@ -317,4 +319,89 @@ func TestStateLogsTheLongestAliveGapEachHour(t *testing.T) {
 	if got := logged.String(); !strings.Contains(got, "alive gaps") || !strings.Contains(got, "longest=1m10s") {
 		t.Errorf("the hour's line = %q, want the longest gap 1m10s", got)
 	}
+}
+
+// Every sequence of up to four steps (an account reporting, the config naming a set of
+// accounts) from a daemon expecting home and old, measured against a model: rows are
+// exactly the configured accounts' latest reports, a report from an account the config
+// no longer names never brings its row back, and readiness stops waiting for it.
+func TestStateKeepsOnlyTheConfiguredAccounts(t *testing.T) {
+	t.Parallel()
+	whatsapp := func(names ...string) config.Config {
+		cfg := config.Config{}
+		for i, name := range names {
+			cfg.WhatsApp.Accounts = append(cfg.WhatsApp.Accounts, config.WhatsAppAccount{Name: name, Phone: fmt.Sprintf("+1 555 000 000%d", i)})
+		}
+		return cfg
+	}
+	type step struct {
+		report string // the account reporting, or "" for the config
+		phase  Phase
+		cfg    []string
+	}
+	steps := []step{
+		{report: "home", phase: PhaseOnline}, {report: "home", phase: PhaseFailed},
+		{report: "old", phase: PhaseOnline}, {report: "old", phase: PhaseLoggedOut},
+		{report: "new", phase: PhaseOnline},
+		{cfg: []string{"home", "old"}}, {cfg: []string{"home", "new"}},
+	}
+	row := func(account string) NetworkStatus {
+		return NetworkStatus{Network: string(domain.ProtocolWhatsApp), Account: account}
+	}
+	var run func(seq []int)
+	run = func(seq []int) {
+		s := NewState()
+		s.Expect(row("home"), row("old"))
+		latest := map[string]Phase{}
+		waiting := map[string]bool{"home": true, "old": true}
+		var configured map[string]bool // nil: no config yet, every account counts
+		at := time.Unix(1_700_000_000, 0)
+		for _, i := range seq {
+			at = at.Add(time.Second)
+			st := steps[i]
+			if st.report == "" {
+				s.UseConfig(whatsapp(st.cfg...))
+				configured = map[string]bool{}
+				for _, name := range st.cfg {
+					configured[name] = true
+				}
+				for name := range latest {
+					if !configured[name] {
+						delete(latest, name)
+					}
+				}
+				for name := range waiting {
+					if !configured[name] {
+						delete(waiting, name)
+					}
+				}
+				continue
+			}
+			r := row(st.report)
+			r.Phase = st.phase
+			s.Report(r, at)
+			if configured == nil || configured[st.report] {
+				latest[st.report] = st.phase
+				delete(waiting, st.report)
+			}
+		}
+		rows := s.Networks(t.Context(), at)
+		got := map[string]Phase{}
+		for _, r := range rows {
+			got[r.Account] = r.Phase
+		}
+		if !maps.Equal(got, latest) {
+			t.Errorf("steps %v: rows %v, want %v", seq, got, latest)
+		}
+		if ready, _, _ := s.Snapshot(); ready != (len(waiting) == 0) {
+			t.Errorf("steps %v: ready = %t, still waiting for %v", seq, ready, waiting)
+		}
+		if len(seq) == 4 {
+			return
+		}
+		for i := range steps {
+			run(append(slices.Clone(seq), i))
+		}
+	}
+	run(nil)
 }
