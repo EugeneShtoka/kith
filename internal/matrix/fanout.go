@@ -596,8 +596,8 @@ func (m *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.Send(ctx, roomID, draft) })
 }
 
-func (m *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
-	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.SendFile(ctx, roomID, path, name, caption) })
+func (m *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
+	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.SendFile(ctx, roomID, path, name, caption, txn) })
 }
 
 func (m *Adapter) SendReaction(ctx context.Context, roomID domain.RoomID, target domain.EventID, key string) error {

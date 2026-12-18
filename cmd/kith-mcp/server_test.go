@@ -103,7 +103,7 @@ type sentFile struct {
 	name, caption, path string
 }
 
-func (f *fake) SendFile(_ context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (f *fake) SendFile(_ context.Context, room domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	if f.sendErr != nil {
 		return "", f.sendErr
 	}

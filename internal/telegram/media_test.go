@@ -93,7 +93,8 @@ func TestAnAttachmentIsDownloadedByAFreshReference(t *testing.T) {
 	}
 }
 
-// Sent images go as photos, other files as named documents, cached as Telegram answers.
+// Sent images go as photos, other files as named documents, cached as Telegram answers;
+// a file sent with a txn goes with its random ID, so Telegram takes a retry once.
 func TestAFileSentGoesAsWhatItIs(t *testing.T) {
 	t.Parallel()
 	f := newFakeTelegram(t)
@@ -104,6 +105,7 @@ func TestAFileSentGoesAsWhatItIs(t *testing.T) {
 	})
 	var mu sync.Mutex
 	var sent []tg.InputMediaClass
+	var randoms []int64
 	next := 20
 	d.HandleFunc(tg.MessagesSendMediaRequestTypeID, func(s *tgtest.Server, r *tgtest.Request) error {
 		var req tg.MessagesSendMediaRequest
@@ -112,6 +114,7 @@ func TestAFileSentGoesAsWhatItIs(t *testing.T) {
 		}
 		mu.Lock()
 		sent = append(sent, req.Media)
+		randoms = append(randoms, req.RandomID)
 		next++
 		id := next
 		mu.Unlock()
@@ -135,10 +138,10 @@ func TestAFileSentGoesAsWhatItIs(t *testing.T) {
 		}
 	}
 	ctx, room := t.Context(), domain.RoomID("telegram:42/7")
-	if _, err := a.SendFile(ctx, room, filepath.Join(dir, "dot.png"), "dot.png", "**look**"); err != nil {
+	if _, err := a.SendFile(ctx, room, filepath.Join(dir, "dot.png"), "dot.png", "**look**", "t1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SendFile(ctx, room, filepath.Join(dir, "notes.txt"), "notes.txt", ""); err != nil {
+	if _, err := a.SendFile(ctx, room, filepath.Join(dir, "notes.txt"), "notes.txt", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -147,6 +150,9 @@ func TestAFileSentGoesAsWhatItIs(t *testing.T) {
 	mu.Unlock()
 	if !isPhoto || photo.File == nil {
 		t.Errorf("the image went as %T", sent[0])
+	}
+	if randoms[0] != randomID("t1") {
+		t.Errorf("the image went with random ID %d, not its txn's: a retry would post it twice", randoms[0])
 	}
 	if !isFile || file.MimeType != "text/plain" || len(file.Attributes) != 1 {
 		t.Errorf("the file went as %+v", sent[1])

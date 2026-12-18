@@ -4972,7 +4972,10 @@ type SendFileRequest struct {
 	Caption string `protobuf:"bytes,3,opt,name=caption,proto3" json:"caption,omitempty"`
 	// name is what the file is sent as (domain.SentName where names are anonymized);
 	// empty sends it under its own.
-	Name          string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	// txn_id identifies the send, so sending it twice delivers it once; empty sends it
+	// as a new message.
+	TxnId         string `protobuf:"bytes,5,opt,name=txn_id,json=txnId,proto3" json:"txn_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5031,6 +5034,13 @@ func (x *SendFileRequest) GetCaption() string {
 func (x *SendFileRequest) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *SendFileRequest) GetTxnId() string {
+	if x != nil {
+		return x.TxnId
 	}
 	return ""
 }
@@ -22188,12 +22198,13 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\"\x13\n" +
-	"\x11PutUploadResponse\"u\n" +
+	"\x11PutUploadResponse\"\x8c\x01\n" +
 	"\x0fSendFileRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\tupload_id\x18\x02 \x01(\tR\buploadId\x12\x18\n" +
 	"\acaption\x18\x03 \x01(\tR\acaption\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\"-\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x15\n" +
+	"\x06txn_id\x18\x05 \x01(\tR\x05txnId\"-\n" +
 	"\x10SendFileResponse\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\"c\n" +
 	"\x11SendTypingRequest\x12\x17\n" +

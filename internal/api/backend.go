@@ -174,8 +174,10 @@ type Timeline interface {
 	// SendFile uploads (encrypting where needed) and posts a file under name (its own,
 	// or a neutral one: domain.SentName). path is on the caller's machine: a client's
 	// Remote sends kithd the bytes, which a network adapter reads from kithd's staged
-	// copy. Empty caption uses the name. The ID is the sent message's, as Send's is.
-	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
+	// copy. Empty caption uses the name. txn, as a draft's TxnID, makes a retry go once
+	// (Slack's excepted); empty sends a new message. The ID is the sent message's, as
+	// Send's is.
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error)
 }
 
 // Unread is per-room unread state, as a cache read and a live stream.

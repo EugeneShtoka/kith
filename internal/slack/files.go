@@ -163,8 +163,9 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 }
 
 // SendFile uploads a file with caption as its message. The upload answers with the file,
-// not the message, so the message arrives via Slack's live echo.
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+// not the message, so the message arrives via Slack's live echo. txn goes unused: Slack's
+// upload takes no retry key, so a retry after a lost answer posts the file again.
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	w, channel, err := a.conversation(roomID)
 	if err != nil {
 		return "", err

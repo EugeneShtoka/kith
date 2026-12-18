@@ -253,8 +253,12 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   milliseconds above 22 bits of its FNV hash (`domain.TxnEpochID`). Both still remember
   each unfinished send's value, so a retry here past the 5 min keeps it.
   **Messenger**: the plain thread's `otid` and the encrypted chat's message ID are
-  `TxnEpochID` too, which also fixes a retry on one bridge going twice; past the 5 min
-  it mints a new one (no map).
+  `TxnEpochID` too, which also fixes a retry on one bridge going twice; like Instagram it
+  remembers each unfinished send's, so a queued send retried past the 5 min keeps it.
+- **Files** carry the txn too (`SendFile`'s `txn`, `SendFileRequest.txn_id`): the queue
+  and kith-mcp pass theirs, and each network's file send takes its ID from it as its text
+  send does (Instagram's caption, a message of its own, from the txn plus `-caption`).
+  Slack's upload takes no retry key, so a retried Slack file can still post twice.
 - **Matrix**: the content carries `kith.txn`; before sending, the bridge reads the
   room's latest 50 events and sends nothing if one of its own carries the txn.
 - **Edits** are left as they were: one applied twice sets the same text.

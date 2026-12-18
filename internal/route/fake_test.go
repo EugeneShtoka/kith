@@ -237,7 +237,7 @@ func (f *fake) SendTyping(_ context.Context, room domain.RoomID, _ bool, _ time.
 	return f.touch(room)
 }
 
-func (f *fake) SendFile(_ context.Context, room domain.RoomID, _, _, _ string) (domain.EventID, error) {
+func (f *fake) SendFile(_ context.Context, room domain.RoomID, _, _, _, _ string) (domain.EventID, error) {
 	return "", f.touch(room)
 }
 

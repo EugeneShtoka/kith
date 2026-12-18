@@ -250,7 +250,7 @@ type reader interface {
 // messages; nothing here can delete.
 type writer interface {
 	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
-	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error)
 	Schedule(ctx context.Context, msg domain.ScheduledMessage) (string, error)
 	ScheduleFile(ctx context.Context, msg domain.ScheduledMessage, path string) (string, error)
 	Drafts(ctx context.Context) ([]domain.StoredDraft, error)

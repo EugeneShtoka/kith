@@ -39,18 +39,29 @@ func TestSentID(t *testing.T) {
 }
 
 // A send tried again with its txn, here or at another bridge, goes as the same
-// message (Meta's otid); without one, or with a txn too old to derive from, as a new one.
+// message (Meta's otid), and a retry here keeps it once the txn is too old to derive
+// from; without one, or once sent, as a new one.
 func TestARetryIsTheSameMessage(t *testing.T) {
 	t.Parallel()
+	a, elsewhere := New(nil, nil, nil, nil, nil), New(nil, nil, nil, nil, nil)
 	txn := domain.NewTxnID()
-	if first, again := otidFor(txn), otidFor(txn); first != again {
-		t.Errorf("a retry went as %d, the first try as %d", again, first)
+	if here, there := a.otidFor(txn), elsewhere.otidFor(txn); here != there {
+		t.Errorf("one txn went as %d here and %d on another bridge", here, there)
 	}
-	if otidFor(txn) == otidFor(domain.NewTxnID()) {
+	if a.otidFor(txn) == a.otidFor(domain.NewTxnID()) {
 		t.Error("two messages went as one")
 	}
-	if one, two := otidFor(""), otidFor(""); one == two {
+	if one, two := a.otidFor(""), a.otidFor(""); one == two {
 		t.Error("two sends without a txn went as one")
+	}
+	stale := "kith-1000-0a1b"
+	first := a.otidFor(stale)
+	if again := a.otidFor(stale); again != first {
+		t.Errorf("a retry of a stale txn went as %d, the first try as %d", again, first)
+	}
+	a.forgetTxn(stale)
+	if a.otidFor(stale) == first {
+		t.Error("a new message went with a sent one's ID")
 	}
 }
 

@@ -192,8 +192,8 @@ func (r *Router) SendTyping(ctx context.Context, roomID domain.RoomID, typing bo
 }
 
 // SendFile posts a file.
-func (r *Router) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
-	return onRoom(r, roomID, "files", func(c Uploader) (domain.EventID, error) { return c.SendFile(ctx, roomID, path, name, caption) })
+func (r *Router) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
+	return onRoom(r, roomID, "files", func(c Uploader) (domain.EventID, error) { return c.SendFile(ctx, roomID, path, name, caption, txn) })
 }
 
 // PollVoters is who chose what in a message's poll.

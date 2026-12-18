@@ -81,6 +81,9 @@ type Adapter struct {
 	// signIns counts each account's sign-ins, so a connection begun on an older session
 	// never replaces a newer one (see adopt).
 	signIns map[string]int
+	// txns is each unfinished send's otid, by its TxnID: a retry goes as the same
+	// message (send.go).
+	txns    map[string]int64
 	started bool
 	stopped bool
 	// run is Start's context; an account added later connects under it.
@@ -119,6 +122,7 @@ func New(cache *db.Cache, secrets Secrets, store *Store, accounts []Account, log
 		cache: cache, secrets: secrets, devices: store, accounts: slices.Clone(accounts), log: log.With("network", "messenger"),
 		conns:     map[string]*conn{},
 		signIns:   map[string]int{},
+		txns:      map[string]int64{},
 		messages:  make(chan domain.Message, streamBuffer),
 		activity:  make(chan domain.Activity, streamBuffer),
 		unread:    make(chan domain.Unread, streamBuffer),

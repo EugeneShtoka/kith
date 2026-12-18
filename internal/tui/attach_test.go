@@ -40,7 +40,7 @@ func (b *sendingBackend) Send(_ context.Context, roomID domain.RoomID, draft dom
 	return "", b.err
 }
 
-func (b *sendingBackend) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (b *sendingBackend) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	b.roomID, b.path, b.name, b.caption = roomID, path, name, caption
 	// What the daemon would read: a copy made for the send is gone once it returns.
 	b.bytes, _ = os.ReadFile(path)

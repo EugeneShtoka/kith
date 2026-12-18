@@ -2,6 +2,7 @@ package linkedin
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -127,7 +128,7 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 // SendFile uploads a file and sends it with caption as its text: a video as a video,
 // audio as a voice message, anything else (a photo too, as LinkedIn's web client and
 // the bridge send them) as a file. The answer is the whole message, kept at once.
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	c, client, thread, err := a.client(roomID)
 	if err != nil {
 		return "", err
@@ -152,7 +153,7 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 	var sent *linkedingo.MessageSentResponse
 	err = a.ask(ctx, "sending a file", func(ctx context.Context) (err error) {
 		sent, err = client.SendMessage(ctx, conversationURN(c.profile, thread),
-			linkedingo.SendMessageBody{Text: caption}, []linkedingo.SendRenderContent{render(urn, name, mimeType, len(data))}, newToken(), "")
+			linkedingo.SendMessageBody{Text: caption}, []linkedingo.SendRenderContent{render(urn, name, mimeType, len(data))}, cmp.Or(txn, newToken()), "")
 		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {

@@ -175,7 +175,7 @@ func download(ctx context.Context, client *whatsmeow.Client, eventID domain.Even
 
 // SendFile uploads and sends a file with an optional caption: image, video or audio
 // by type, else a named document.
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	if err := a.mayPost(roomID); err != nil {
 		return "", err
 	}
@@ -199,7 +199,7 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 	}
 	withUpload(message, up)
 	a.withTimer(ctx, roomID, message)
-	resp, err := client.SendMessage(ctx, chat, message)
+	resp, err := client.SendMessage(ctx, chat, message, whatsmeow.SendRequestExtra{ID: messageIDFor(client, txn)})
 	if err != nil {
 		return "", fmt.Errorf("whatsapp: send %s to %s: %w", filepath.Base(path), roomID, err)
 	}

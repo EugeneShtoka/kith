@@ -93,7 +93,7 @@ func (Nop) BlockedPeople(context.Context) (map[domain.Protocol][]string, error) 
 func (Nop) Send(context.Context, domain.RoomID, domain.Draft) (domain.EventID, error) {
 	return "", nil
 }
-func (Nop) SendFile(context.Context, domain.RoomID, string, string, string) (domain.EventID, error) {
+func (Nop) SendFile(context.Context, domain.RoomID, string, string, string, string) (domain.EventID, error) {
 	return "", nil
 }
 func (Nop) CachedUnread(context.Context) ([]domain.Unread, error) { return nil, nil }

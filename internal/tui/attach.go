@@ -193,7 +193,7 @@ func (m Model) sendFileCmd(roomID domain.RoomID, path, name, caption string) tea
 			sent.kept = what == media.Kept
 			path = clean
 		}
-		_, sent.err = backend.SendFile(ctx, roomID, path, name, caption)
+		_, sent.err = backend.SendFile(ctx, roomID, path, name, caption, "")
 		return sent
 	}
 }

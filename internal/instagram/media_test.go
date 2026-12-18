@@ -239,7 +239,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	f.data["IGDirectMediaSendMutation"] = `{"xig_direct_media_send_with_slide_messaging_response":{"id":"m5","timestamp_ms":"` +
 		fmt.Sprint(t0.Add(5*time.Minute).UnixMilli()) + `"}}`
 	f.data[sendText] = sent("m6", 6*time.Minute)
-	if _, err := r.a.SendFile(ctx, room, path, "beach.png", " the beach "); err != nil {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", " the beach ", ""); err != nil {
 		t.Fatal(err)
 	}
 	up := f.called("upload")
@@ -260,18 +260,36 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 		t.Errorf("caption sent as %v", texts)
 	}
 
+	// Retried with its txn (one too old to derive from, as a scheduled send's) after the
+	// caption was refused, the file and the caption each go as the same message again.
+	const txn = "kith-1000-0a1b"
+	f.refuse[sendText] = true
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", "the beach", txn); err == nil {
+		t.Fatal("a refused caption succeeded")
+	}
+	f.refuse[sendText] = false
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", "the beach", txn); err != nil {
+		t.Fatal(err)
+	}
+	files, texts := f.called("IGDirectMediaSendMutation"), f.called(sendText)
+	file, fileAgain := field(files[1], "offline_threading_id"), field(files[2], "offline_threading_id")
+	caption, captionAgain := field(texts[1], "offline_threading_id"), field(texts[2], "offline_threading_id")
+	if file != fileAgain || caption != captionAgain || file == caption {
+		t.Errorf("file sent as %s then %s, caption as %s then %s: want each the same, and apart", file, fileAgain, caption, captionAgain)
+	}
+
 	f.data["upload"] = `{"payload":{"metadata":[{"filename":"beach.png"}]}}`
-	if _, err := r.a.SendFile(ctx, room, path, "beach.png", ""); !errors.Is(err, errUploadNoID) {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", "", ""); !errors.Is(err, errUploadNoID) {
 		t.Errorf("an upload naming no file: %v", err)
 	}
-	if n := len(f.called("IGDirectMediaSendMutation")); n != 1 {
+	if n := len(f.called("IGDirectMediaSendMutation")); n != 3 {
 		t.Errorf("sent after an upload naming no file: %d sends", n)
 	}
 
 	r.c.mu.Lock()
 	r.c.client = nil
 	r.c.mu.Unlock()
-	if _, err := r.a.SendFile(ctx, room, path, "beach.png", ""); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", "", ""); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("not connected: %v", err)
 	}
 }

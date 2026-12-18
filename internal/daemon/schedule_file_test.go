@@ -42,7 +42,7 @@ func fileMessage(id string, at, now time.Time) domain.ScheduledMessage {
 }
 
 // A queued file outlives a restart (the uploads folder does not), goes out when due
-// with its name and caption, and is removed once sent.
+// with its name, caption and txn (so a retry goes once), and is removed once sent.
 func TestAQueuedFileWaitsAcrossARestartAndGoesOut(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
@@ -61,8 +61,8 @@ func TestAQueuedFileWaitsAcrossARestartAndGoesOut(t *testing.T) {
 	t.Cleanup(later.Stop)
 	later.startNow(context.Background())
 
-	if len(sender.files) != 1 || sender.files[0] != (sentFile{data: "pixels", name: "photo.jpg"}) || sender.sent[0].Body != "the view" {
-		t.Fatalf("files %+v, sent %+v: want the file under its name with its caption", sender.files, sender.sent)
+	if len(sender.files) != 1 || sender.files[0] != (sentFile{data: "pixels", name: "photo.jpg"}) || sender.sent[0].Body != "the view" || sender.sent[0].TxnID != "txn-f" {
+		t.Fatalf("files %+v, sent %+v: want the file under its name with its caption and txn", sender.files, sender.sent)
 	}
 	if left := kept(t, store); len(left) != 0 {
 		t.Errorf("kept %v after the send, want nothing", left)
