@@ -37,7 +37,7 @@ const (
 var reaches = map[string]profileReach{
 	// Lists, counts and searches over many rooms.
 	"Rooms": narrows, "RefreshRooms": narrows, "Spaces": narrows, "RefreshSpaces": narrows, "Rail": narrows,
-	"LastMessages": narrows, "TagVerdicts": narrows, "CachedUnread": narrows, "UnreadStream": narrows,
+	"LastMessages": narrows, "LatestMessages": narrows, "TagVerdicts": narrows, "CachedUnread": narrows, "UnreadStream": narrows,
 	"CachedInvites": narrows, "Invites": narrows, "SearchMessages": narrows, "SearchSenders": narrows,
 	"RoomsWith": narrows, "MessagesFrom": narrows, "Drafts": narrows, "ScheduledMessages": narrows,
 	"NotificationStream": narrows, "PreviewChatImport": narrows,

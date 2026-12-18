@@ -61,6 +61,9 @@ const (
 	// BackendServiceLastMessagesProcedure is the fully-qualified name of the BackendService's
 	// LastMessages RPC.
 	BackendServiceLastMessagesProcedure = "/backend.v1.BackendService/LastMessages"
+	// BackendServiceLatestMessagesProcedure is the fully-qualified name of the BackendService's
+	// LatestMessages RPC.
+	BackendServiceLatestMessagesProcedure = "/backend.v1.BackendService/LatestMessages"
 	// BackendServiceTagVerdictsProcedure is the fully-qualified name of the BackendService's
 	// TagVerdicts RPC.
 	BackendServiceTagVerdictsProcedure = "/backend.v1.BackendService/TagVerdicts"
@@ -541,6 +544,9 @@ type BackendServiceClient interface {
 	// LastMessages is when each room last had a message, for ordering the list by
 	// activity.
 	LastMessages(context.Context, *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error)
+	// LatestMessages is the named rooms' newest cached messages, as the timeline shows
+	// them, for a room list's previews.
+	LatestMessages(context.Context, *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error)
 	// TagVerdicts lists every room a filter moved into a tag, and every release, with
 	// the rule and the filter.
 	TagVerdicts(context.Context, *connect.Request[v1.TagVerdictsRequest]) (*connect.Response[v1.TagVerdictsResponse], error)
@@ -1067,6 +1073,12 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+BackendServiceLastMessagesProcedure,
 			connect.WithSchema(backendServiceMethods.ByName("LastMessages")),
+			connect.WithClientOptions(opts...),
+		),
+		latestMessages: connect.NewClient[v1.LatestMessagesRequest, v1.LatestMessagesResponse](
+			httpClient,
+			baseURL+BackendServiceLatestMessagesProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("LatestMessages")),
 			connect.WithClientOptions(opts...),
 		),
 		tagVerdicts: connect.NewClient[v1.TagVerdictsRequest, v1.TagVerdictsResponse](
@@ -2056,6 +2068,7 @@ type backendServiceClient struct {
 	starredIn             *connect.Client[v1.StarredInRequest, v1.StarredInResponse]
 	canonicalParent       *connect.Client[v1.CanonicalParentRequest, v1.CanonicalParentResponse]
 	lastMessages          *connect.Client[v1.LastMessagesRequest, v1.LastMessagesResponse]
+	latestMessages        *connect.Client[v1.LatestMessagesRequest, v1.LatestMessagesResponse]
 	tagVerdicts           *connect.Client[v1.TagVerdictsRequest, v1.TagVerdictsResponse]
 	markTag               *connect.Client[v1.MarkTagRequest, v1.MarkTagResponse]
 	retagVerdicts         *connect.Client[v1.RetagVerdictsRequest, v1.RetagVerdictsResponse]
@@ -2268,6 +2281,11 @@ func (c *backendServiceClient) CanonicalParent(ctx context.Context, req *connect
 // LastMessages calls backend.v1.BackendService.LastMessages.
 func (c *backendServiceClient) LastMessages(ctx context.Context, req *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error) {
 	return c.lastMessages.CallUnary(ctx, req)
+}
+
+// LatestMessages calls backend.v1.BackendService.LatestMessages.
+func (c *backendServiceClient) LatestMessages(ctx context.Context, req *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error) {
+	return c.latestMessages.CallUnary(ctx, req)
 }
 
 // TagVerdicts calls backend.v1.BackendService.TagVerdicts.
@@ -3109,6 +3127,9 @@ type BackendServiceHandler interface {
 	// LastMessages is when each room last had a message, for ordering the list by
 	// activity.
 	LastMessages(context.Context, *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error)
+	// LatestMessages is the named rooms' newest cached messages, as the timeline shows
+	// them, for a room list's previews.
+	LatestMessages(context.Context, *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error)
 	// TagVerdicts lists every room a filter moved into a tag, and every release, with
 	// the rule and the filter.
 	TagVerdicts(context.Context, *connect.Request[v1.TagVerdictsRequest]) (*connect.Response[v1.TagVerdictsResponse], error)
@@ -3631,6 +3652,12 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		BackendServiceLastMessagesProcedure,
 		svc.LastMessages,
 		connect.WithSchema(backendServiceMethods.ByName("LastMessages")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceLatestMessagesHandler := connect.NewUnaryHandler(
+		BackendServiceLatestMessagesProcedure,
+		svc.LatestMessages,
+		connect.WithSchema(backendServiceMethods.ByName("LatestMessages")),
 		connect.WithHandlerOptions(opts...),
 	)
 	backendServiceTagVerdictsHandler := connect.NewUnaryHandler(
@@ -4627,6 +4654,8 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceCanonicalParentHandler.ServeHTTP(w, r)
 		case BackendServiceLastMessagesProcedure:
 			backendServiceLastMessagesHandler.ServeHTTP(w, r)
+		case BackendServiceLatestMessagesProcedure:
+			backendServiceLatestMessagesHandler.ServeHTTP(w, r)
 		case BackendServiceTagVerdictsProcedure:
 			backendServiceTagVerdictsHandler.ServeHTTP(w, r)
 		case BackendServiceMarkTagProcedure:
@@ -4998,6 +5027,10 @@ func (UnimplementedBackendServiceHandler) CanonicalParent(context.Context, *conn
 
 func (UnimplementedBackendServiceHandler) LastMessages(context.Context, *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.LastMessages is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) LatestMessages(context.Context, *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.LatestMessages is not implemented"))
 }
 
 func (UnimplementedBackendServiceHandler) TagVerdicts(context.Context, *connect.Request[v1.TagVerdictsRequest]) (*connect.Response[v1.TagVerdictsResponse], error) {

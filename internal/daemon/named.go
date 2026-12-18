@@ -102,7 +102,8 @@ var namedFields = map[protoreflect.FullName]nameKind{
 	"backend.v1.CancelScheduledRequest.id": aQueued, "backend.v1.RetryScheduledRequest.id": aQueued,
 
 	"backend.v1.SearchMessagesRequest.room_ids": narrowed, "backend.v1.SearchSendersRequest.room_ids": narrowed,
-	"backend.v1.RoomsWithRequest.room_ids": narrowed, "backend.v1.MessagesFromRequest.room_ids": narrowed,
+	"backend.v1.LatestMessagesRequest.room_ids": narrowed,
+	"backend.v1.RoomsWithRequest.room_ids":      narrowed, "backend.v1.MessagesFromRequest.room_ids": narrowed,
 
 	// What a message says, and who it names: text, a person, an emoji, a reason.
 	"backend.v1.Draft.body": notARoom, "backend.v1.Draft.txn_id": notARoom, "backend.v1.Mention.user_id": notARoom,

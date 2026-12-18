@@ -1,0 +1,298 @@
+//go:build gio
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"log"
+	"strings"
+	"time"
+
+	"gioui.org/font"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"github.com/EugeneShtoka/kith/internal/domain"
+)
+
+// A window narrower than narrowWidth is laid out for a phone, one pane at a time: the
+// room list under a bar naming the place, with the places along the bottom; or the open
+// room alone, which back (the ← or Android's back) leaves for the list.
+const narrowWidth = 600 // dp
+
+// phone is the narrow layout's own state.
+type phone struct {
+	roomShown bool // the open room fills the window, not the list
+	filtering bool // the Go to field is shown over the list
+	find      widget.Clickable
+	leave     widget.Clickable // the room header's ←
+	places    layout.List
+	// latest is each room's newest message, the rows' previews; asked once, then kept
+	// by the messages stream.
+	latest map[domain.RoomID]domain.Message
+	asked  bool
+}
+
+// layoutPhone is the window when narrow: the open room, or the list with its bars.
+func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
+	u.phoneBack(gtx)
+	if !u.phone.asked && u.rooms != nil {
+		u.phone.asked = true
+		go u.loadLatest(ctx, u.rooms)
+	}
+	if u.phone.roomShown && u.current != "" {
+		u.topHeight = 0
+		return u.layoutRoom(ctx, gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			dims := u.layoutPhoneBar(gtx)
+			u.topHeight = dims.Size.Y
+			return dims
+		}),
+		layout.Flexed(1, func(gtx C) D {
+			fill(gtx, u.pal.surface)
+			return u.layoutRooms(ctx, gtx)
+		}),
+		layout.Rigid(u.layoutPlaceBar),
+	)
+}
+
+// phoneBack takes back, the room header's ← or Android's: it closes the open thread,
+// else the room, else the Go to field. With none of them, back is left to Android.
+func (u *ui) phoneBack(gtx C) {
+	back := u.phone.leave.Clicked(gtx)
+	if u.phone.roomShown || u.phone.filtering {
+		for {
+			ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
+			if !ok {
+				break
+			}
+			if e, ok := ev.(key.Event); ok && e.State == key.Press {
+				back = true
+			}
+		}
+	}
+	if !back {
+		return
+	}
+	switch {
+	case u.phone.roomShown && u.timeline.thread != "":
+		u.leaveThread()
+	case u.phone.roomShown:
+		u.phone.roomShown = false
+	default:
+		u.phone.filtering = false
+		u.filter.SetText("")
+	}
+}
+
+// loadLatest reads rooms' newest messages, the rows' previews.
+func (u *ui) loadLatest(ctx context.Context, rooms []domain.Room) {
+	ids := make([]domain.RoomID, len(rooms))
+	for i := range rooms {
+		ids[i] = rooms[i].ID
+	}
+	latest, err := u.backend.LatestMessages(ctx, ids)
+	if err != nil {
+		log.Printf("latest messages: %v", err)
+		return
+	}
+	u.mu.Lock()
+	for id := range latest {
+		u.keepLatest(id, latest[id])
+	}
+	u.mu.Unlock()
+	u.w.Invalidate()
+}
+
+// keepLatest makes m room's preview unless a newer message is already kept; the same
+// message again (an edit) replaces it.
+func (u *ui) keepLatest(room domain.RoomID, m domain.Message) {
+	if m.ThreadRoot != "" && m.ThreadRoot != m.ID {
+		return // a thread's reply: the list previews the room's own timeline
+	}
+	if u.phone.latest == nil {
+		u.phone.latest = map[domain.RoomID]domain.Message{}
+	}
+	if kept, ok := u.phone.latest[room]; ok && kept.ID != m.ID && kept.Timestamp.After(m.Timestamp) {
+		return
+	}
+	u.phone.latest[room] = m
+}
+
+// layoutPhoneBar is the list's top bar: the place's name and the Go to field's toggle.
+func (u *ui) layoutPhoneBar(gtx C) D {
+	if u.phone.find.Clicked(gtx) {
+		u.phone.filtering = !u.phone.filtering
+		if u.phone.filtering {
+			u.focus = &u.filter
+		} else {
+			u.filter.SetText("")
+		}
+	}
+	title := "Rooms"
+	if r := &u.rail; r.sel < len(r.rows) {
+		title = r.rows[r.sel].Label
+	}
+	fill(gtx, u.pal.bar)
+	return layout.Inset{Left: unit.Dp(16), Right: unit.Dp(8), Top: unit.Dp(10), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D {
+				l := material.H6(u.th, title)
+				l.Font.Weight, l.MaxLines, l.Color = font.Bold, 1, u.pal.text
+				return l.Layout(gtx)
+			}),
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.phone.find, "Find", true, u.phone.filtering) }),
+		)
+	})
+}
+
+// layoutPlaceBar is the rail along the bottom: each place's name and unread count, the
+// one shown underlined.
+func (u *ui) layoutPlaceBar(gtx C) D {
+	r := &u.rail
+	if len(r.rows) < 2 {
+		return D{}
+	}
+	if len(r.btns) != len(r.rows) {
+		r.btns = make([]widget.Clickable, len(r.rows))
+	}
+	u.phone.places.Axis = layout.Horizontal
+	fill(gtx, u.pal.bar)
+	return u.phone.places.Layout(gtx, len(r.rows), func(gtx C, i int) D {
+		if r.btns[i].Clicked(gtx) {
+			r.sel = i
+			u.roomList.Position = layout.Position{}
+		}
+		count, mentions := u.rowUnread(i)
+		return r.btns[i].Layout(gtx, func(gtx C) D {
+			return layout.Inset{Left: unit.Dp(14), Right: unit.Dp(14), Top: unit.Dp(14), Bottom: unit.Dp(14)}.Layout(gtx, func(gtx C) D {
+				dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						l := material.Body1(u.th, r.rows[i].Label)
+						l.MaxLines, l.Color = 1, u.pal.muted
+						if i == r.sel {
+							l.Font.Weight, l.Color = font.Bold, u.pal.text
+						}
+						return l.Layout(gtx)
+					}),
+					layout.Rigid(func(gtx C) D {
+						if count == 0 {
+							return D{}
+						}
+						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
+							return u.badge(gtx, fmt.Sprint(count), mentions > 0)
+						})
+					}),
+				)
+				if i == r.sel {
+					line := image.Rect(0, dims.Size.Y+gtx.Dp(6), dims.Size.X, dims.Size.Y+gtx.Dp(9))
+					paint.FillShape(gtx.Ops, u.pal.text, clip.Rect(line).Op())
+				}
+				return dims
+			})
+		})
+	})
+}
+
+// layoutPhoneRoomRow is a room's row on a phone: its face, its name and when it last
+// spoke, and its newest message under them with the unread count.
+func (u *ui) layoutPhoneRoomRow(ctx context.Context, gtx C, btn *widget.Clickable, room domain.Room) D {
+	n := u.unread[room.ID]
+	unread := n.HasUnread(u.local)
+	latest, hasLatest := u.phone.latest[room.ID]
+	return btn.Layout(gtx, func(gtx C) D {
+		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(10), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Flex{}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return u.layoutFace(ctx, gtx, face{room: room.ID}, room.Picture, string(room.ID), u.roomName(room), 48)
+				}),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
+				layout.Flexed(1, func(gtx C) D {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx C) D {
+							return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+								layout.Flexed(1, func(gtx C) D {
+									l := material.Body1(u.th, u.roomName(room))
+									l.MaxLines, l.Font.Weight = 1, font.Bold
+									return l.Layout(gtx)
+								}),
+								layout.Rigid(func(gtx C) D {
+									if !u.last[room.ID].IsZero() {
+										l := material.Caption(u.th, "  "+shortTime(u.last[room.ID], time.Now()))
+										l.Color = u.pal.muted
+										return l.Layout(gtx)
+									}
+									return D{}
+								}),
+							)
+						}),
+						layout.Rigid(func(gtx C) D {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Flexed(1, func(gtx C) D {
+									if !hasLatest {
+										return D{}
+									}
+									l := material.Body2(u.th, u.preview(room, latest))
+									l.MaxLines, l.Color = 2, u.pal.muted
+									if unread {
+										l.Color = u.pal.text
+									}
+									return l.Layout(gtx)
+								}),
+								layout.Rigid(func(gtx C) D {
+									return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.layoutRoomUnread(gtx, n) })
+								}),
+							)
+						}),
+					)
+				}),
+			)
+		})
+	})
+}
+
+// preview is m as a room's row shows it: on one line, after "You: " when it is yours,
+// or its sender's name in a group.
+func (u *ui) preview(room domain.Room, m domain.Message) string {
+	if m.Redacted {
+		return "Message deleted"
+	}
+	body := strings.Join(strings.Fields(m.NotifyBody()), " ")
+	switch {
+	case u.selves[m.Sender]:
+		return "You: " + body
+	case !room.IsDirect && m.SenderName != "":
+		return m.SenderName + ": " + body
+	}
+	return body
+}
+
+// shortTime is when a room last spoke, as a phone's list says it: the time today,
+// "Yesterday", the weekday within a week, else the date (with the year when not this
+// one's).
+func shortTime(t, now time.Time) string {
+	t = t.In(now.Location())
+	day := func(x time.Time) time.Time { return time.Date(x.Year(), x.Month(), x.Day(), 0, 0, 0, 0, x.Location()) }
+	switch days := int(day(now).Sub(day(t)).Hours() / 24); {
+	case days <= 0:
+		return t.Format("15:04")
+	case days == 1:
+		return "Yesterday"
+	case days < 7:
+		return t.Format("Mon")
+	case t.Year() == now.Year():
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
+}

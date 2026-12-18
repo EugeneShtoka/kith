@@ -159,6 +159,8 @@ type ui struct {
 	ran         *commandRan          // what one came to, to put where it goes next frame
 	asking      *pollForm            // the poll form, nil when closed
 	pollBtn     widget.Clickable
+	narrow      bool  // laid out for a phone (phone.go), as of the last frame
+	phone       phone // that layout's state
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -282,8 +284,11 @@ func (u *ui) loadRooms(ctx context.Context, room domain.RoomID, play domain.Even
 		u.followLink(ctx, link)
 		return
 	}
-	if room == "" && len(rooms) > 0 {
-		room = rooms[0].ID
+	u.mu.Lock()
+	narrow := u.narrow
+	u.mu.Unlock()
+	if room == "" && len(rooms) > 0 && !narrow {
+		room = rooms[0].ID // a phone starts at the list: opening one would mark it read
 	}
 	if room == "" {
 		return
@@ -371,7 +376,10 @@ func (u *ui) open(ctx context.Context, room domain.RoomID) {
 		u.present(room)
 		u.expanded = "" // left: its threads are capped again
 	}
-	u.focus = &u.composer
+	u.phone.roomShown = true
+	if !u.narrow {
+		u.focus = &u.composer // a phone's keyboard comes up only when you tap the field
+	}
 	u.timeline = timeline{
 		room: room, loading: true, slots: map[string]int{}, threads: map[domain.EventID][]domain.Thread{},
 		unreadFrom: u.unread[room].ReadEvent,
@@ -526,6 +534,7 @@ func (u *ui) follow(ctx context.Context) {
 			}
 			u.mu.Lock()
 			u.bump(m.RoomID, m.Timestamp)
+			u.keepLatest(m.RoomID, m)
 			u.mu.Unlock()
 			u.merge(ctx, m.RoomID, []domain.Message{m})
 			if m.ThreadRoot != "" && m.ThreadRoot != m.ID {
@@ -711,19 +720,26 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	if u.err != "" {
 		return layout.UniformInset(unit.Dp(16)).Layout(gtx, material.Body1(u.th, u.err).Layout)
 	}
+	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
 	u.leftWidth = gtx.Dp(300) + gtx.Dp(1)
 	if u.railShown {
 		u.leftWidth += gtx.Dp(railWidth) + gtx.Dp(1)
 	}
-	panes := u.panes(ctx)
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			dims := u.layoutToolbar(ctx, gtx)
-			u.topHeight = dims.Size.Y
-			return dims
-		}),
-		layout.Flexed(1, func(gtx C) D { return layout.Flex{}.Layout(gtx, panes...) }),
-	)
+	var dims D
+	if u.narrow {
+		u.leftWidth = 0
+		dims = u.layoutPhone(ctx, gtx)
+	} else {
+		panes := u.panes(ctx)
+		dims = layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				bar := u.layoutToolbar(ctx, gtx)
+				u.topHeight = bar.Size.Y
+				return bar
+			}),
+			layout.Flexed(1, func(gtx C) D { return layout.Flex{}.Layout(gtx, panes...) }),
+		)
+	}
 	u.layoutCards(ctx, gtx)
 	if u.ran != nil {
 		u.landCommand(ctx, gtx)
@@ -948,6 +964,9 @@ func (u *ui) layoutRooms(ctx context.Context, gtx C) D {
 	})
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
+			if u.narrow && !u.phone.filtering {
+				return D{}
+			}
 			return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx C) D {
 				return u.field(gtx, u.editor(&u.filter, "Go to a room or place (Ctrl+K)").Layout)
 			})
@@ -1120,6 +1139,9 @@ func (u *ui) layoutRoomRow(ctx context.Context, gtx C, btn *widget.Clickable, i 
 	if u.foldBtns[i].Clicked(gtx) {
 		u.foldThreads(room.ID)
 	}
+	if u.narrow {
+		return u.layoutPhoneRoomRow(ctx, gtx, btn, room)
+	}
 	n := u.unread[room.ID]
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx C) D { return u.layoutFold(gtx, i, threads > 0) }),
@@ -1288,8 +1310,11 @@ func (u *ui) layoutRoom(ctx context.Context, gtx C) D {
 					}),
 				)
 			}
-			if u.timeline.thread == "" {
+			switch {
+			case u.timeline.thread == "":
 				return main(gtx)
+			case u.narrow:
+				return u.layoutThread(ctx, gtx) // no room beside it: back returns to the room
 			}
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, main),
@@ -1319,6 +1344,14 @@ func (u *ui) layoutHeader(ctx context.Context, gtx C) D {
 	dims := layout.Inset{Left: unit.Dp(14), Right: unit.Dp(14), Top: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				if !u.narrow {
+					return D{}
+				}
+				return layout.Inset{Right: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
+					return u.button(gtx, &u.phone.leave, "←", true, false)
+				})
+			}),
 			layout.Rigid(func(gtx C) D {
 				return u.layoutFace(ctx, gtx, face{room: room.ID}, room.Picture, string(room.ID), u.roomName(room), 26)
 			}),

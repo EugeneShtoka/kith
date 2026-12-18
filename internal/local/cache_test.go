@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/EugeneShtoka/kith/internal/db"
 	"github.com/EugeneShtoka/kith/internal/domain"
@@ -50,6 +51,32 @@ func TestRecordEmojiFeedsTheRanking(t *testing.T) {
 	}
 }
 
+// Each named room's latest message is its newest cached one; a room with none cached,
+// or one kith does not know, is left out.
+func TestLatestMessagesIsEachRoomsNewest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	b := backendWithCache(t, "matrix:@me:example.org")
+	talk, quiet := domain.RoomID(mx+"!talk:x"), domain.RoomID(mx+"!quiet:x")
+	if err := b.cache.SaveRooms(ctx, mxRooms, []domain.Room{{ID: talk, Name: "Talk"}, {ID: quiet, Name: "Quiet"}}); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Unix(1_700_000_000, 0)
+	if err := b.cache.SaveMessages(ctx, talk, []domain.Message{
+		{ID: mx + "$new", RoomID: talk, Sender: "matrix:@dana:x", Body: "see you then", Timestamp: at.Add(time.Minute)},
+		{ID: mx + "$old", RoomID: talk, Sender: "matrix:@dana:x", Body: "lunch?", Timestamp: at},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := b.LatestMessages(ctx, []domain.RoomID{talk, quiet, mx + "!unknown:x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[talk].Body != "see you then" {
+		t.Errorf("LatestMessages = %+v, want only Talk's newest", got)
+	}
+}
+
 // A service without a cache answers every read with nothing rather than failing.
 func TestCachelessReadsAnswerNothing(t *testing.T) {
 	t.Parallel()
@@ -59,6 +86,9 @@ func TestCachelessReadsAnswerNothing(t *testing.T) {
 
 	if got, err := b.CachedTimeline(ctx, mx+"!r:x"); err != nil || got != nil {
 		t.Errorf("CachedTimeline = (%v, %v), want nothing", got, err)
+	}
+	if got, err := b.LatestMessages(ctx, []domain.RoomID{mx + "!r:x"}); err != nil || got != nil {
+		t.Errorf("LatestMessages = (%v, %v), want nothing", got, err)
 	}
 	if got, err := b.CachedReactions(ctx, mx+"!r:x"); err != nil || got != nil {
 		t.Errorf("CachedReactions = (%v, %v), want nothing", got, err)

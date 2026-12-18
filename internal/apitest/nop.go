@@ -196,8 +196,11 @@ func (Nop) ImportRoomKeys(context.Context, domain.RoomOwner, string, []byte) (in
 func (Nop) SearchSenders(context.Context, domain.RoomSet, int) ([]domain.Member, error) {
 	return nil, nil
 }
-func (Nop) Redact(context.Context, domain.RoomID, domain.EventID, string) error      { return nil }
-func (Nop) LastMessages(context.Context) (map[domain.RoomID]time.Time, error)        { return nil, nil }
+func (Nop) Redact(context.Context, domain.RoomID, domain.EventID, string) error { return nil }
+func (Nop) LastMessages(context.Context) (map[domain.RoomID]time.Time, error)   { return nil, nil }
+func (Nop) LatestMessages(context.Context, []domain.RoomID) (map[domain.RoomID]domain.Message, error) {
+	return nil, nil
+}
 func (Nop) SenderSlots(context.Context, domain.RoomID) (map[string]int, error)       { return nil, nil }
 func (Nop) SaveSenderSlots(context.Context, domain.RoomID, map[string]int) error     { return nil }
 func (Nop) SenderPictures(context.Context, domain.RoomID) (map[string]string, error) { return nil, nil }
