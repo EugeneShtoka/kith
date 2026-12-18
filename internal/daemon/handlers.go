@@ -285,7 +285,7 @@ func (s *server) SendFile(ctx context.Context, r *req[v1.SendFileRequest]) (*res
 	}
 	defer done()
 	name := cmp.Or(r.Msg.GetName(), own)
-	id, err := s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption())
+	id, err := s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption(), r.Msg.GetTxnId())
 	return reply(&v1.SendFileResponse{EventId: string(id)}, err)
 }
 

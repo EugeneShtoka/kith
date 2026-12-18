@@ -504,13 +504,13 @@ const (
 // SendFile sends the bytes of the file at path, on this machine, which kithd may not
 // share: StartUpload, then PutUpload chunk by chunk, each retried where it was cut off,
 // then SendFile naming the upload.
-func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	id, err := r.upload(ctx, path)
 	if err != nil {
 		return "", fmt.Errorf("send file: %w", err)
 	}
 	resp, err := call(ctx, "send file", r.c.SendFile,
-		&v1.SendFileRequest{RoomId: string(roomID), UploadId: id, Name: name, Caption: caption})
+		&v1.SendFileRequest{RoomId: string(roomID), UploadId: id, Name: name, Caption: caption, TxnId: txn})
 	return domain.EventID(resp.GetEventId()), err
 }
 

@@ -44,8 +44,8 @@ var (
 )
 
 // SendFile sends the file at path under name (its own, or a neutral one where names
-// are anonymized) with caption.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
+// are anonymized) with caption; a retry with the same txn goes as the same message.
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	self, thread, ok := threadOf(room)
 	if !ok {
 		return "", fmt.Errorf("%w: %s", errNotAThread, room)
@@ -69,13 +69,14 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 	var sent domain.Message
 	var source mediaSource
 	if encrypted {
-		sent, source, err = a.fileEncrypted(ctx, c, thread, group, data, media, strings.TrimSpace(caption))
+		sent, source, err = a.fileEncrypted(ctx, c, thread, group, data, media, strings.TrimSpace(caption), txn)
 	} else {
-		sent, err = a.filePlain(ctx, c, thread, request, data, media, strings.TrimSpace(caption))
+		sent, err = a.filePlain(ctx, c, thread, request, data, media, strings.TrimSpace(caption), txn)
 	}
 	if err != nil {
 		return "", err
 	}
+	a.forgetTxn(txn)
 	if a.cache != nil {
 		a.cacheMessages(ctx, c, map[domain.RoomID][]domain.Message{room: {sent}}, []domain.Message{sent}, map[domain.RoomID]bool{})
 		a.keepSource(ctx, sent, source) // a plain one's comes with Meta's echo
@@ -110,14 +111,14 @@ func fileMediaOf(name string, data []byte) *domain.Media {
 
 // filePlain uploads a file to Meta and sends it to a plain thread; request marks a
 // message request, which replying accepts.
-func (a *Adapter) filePlain(ctx context.Context, c *conn, thread int64, request bool, data []byte, media *domain.Media, caption string) (domain.Message, error) {
+func (a *Adapter) filePlain(ctx context.Context, c *conn, thread int64, request bool, data []byte, media *domain.Media, caption, txn string) (domain.Message, error) {
 	c.mu.Lock()
 	client := c.client
 	c.mu.Unlock()
 	if client == nil {
 		return domain.Message{}, errNotConnected
 	}
-	otid := methods.GenerateEpochID()
+	otid := a.otidFor(txn)
 	task := &socket.SendMessageTask{
 		ThreadId: thread, Otid: otid, Source: table.MESSENGER_INBOX_IN_THREAD, InitiatingSource: table.FACEBOOK_INBOX,
 		SendType: table.MEDIA, SyncGroup: 1, Text: caption,
@@ -163,7 +164,7 @@ func (a *Adapter) filePlain(ctx context.Context, c *conn, thread int64, request 
 
 // fileEncrypted encrypts and uploads a file over the encrypted connection and sends it
 // to an encrypted chat, returning the message and where its attachment is.
-func (a *Adapter) fileEncrypted(ctx context.Context, c *conn, thread int64, group bool, data []byte, media *domain.Media, caption string) (domain.Message, mediaSource, error) {
+func (a *Adapter) fileEncrypted(ctx context.Context, c *conn, thread int64, group bool, data []byte, media *domain.Media, caption, txn string) (domain.Message, mediaSource, error) {
 	c.mu.Lock()
 	wa := c.e2ee
 	c.mu.Unlock()
@@ -175,7 +176,7 @@ func (a *Adapter) fileEncrypted(ctx context.Context, c *conn, thread int64, grou
 		chat.Server = types.GroupServer
 	}
 	kind := uploadKind(media.Type)
-	id := strconv.FormatInt(methods.GenerateEpochID(), 10)
+	id := strconv.FormatInt(a.otidFor(txn), 10)
 	var source mediaSource
 	err := a.guard("sending an encrypted file", func() error {
 		up, err := wa.Upload(ctx, data, kind)

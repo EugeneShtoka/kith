@@ -32,7 +32,12 @@ import (
 const maxSniff = 512
 
 // SendFile uploads a file (encrypted where the room is) and posts it.
-func (b *InProc) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (b *InProc) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
+	if txn != "" {
+		if sent, ok := b.sentBefore(ctx, roomID, txn); ok {
+			return sent, nil
+		}
+	}
 	file, err := os.Open(path) // #nosec G304 -- the user's own path, over a 0600 socket
 	if err != nil {
 		return "", fmt.Errorf("matrix: open %s: %w", filepath.Base(path), err)
@@ -67,7 +72,14 @@ func (b *InProc) SendFile(ctx context.Context, roomID domain.RoomID, path, name,
 		if err := b.upload(ctx, roomID, file, info.Size(), &content); err != nil {
 			return err
 		}
-		resp, err := b.client.SendMessageEvent(ctx, b.ids.nativeRoom(roomID), event.EventMessage, &content)
+		// As Send: the txn dedupes a retry on this device, kith.txn one on another.
+		var payload any = &content
+		var opts []mautrix.ReqSendEvent
+		if txn != "" {
+			opts = append(opts, mautrix.ReqSendEvent{TransactionID: txn})
+			payload = &event.Content{Parsed: &content, Raw: map[string]any{txnKey: txn}}
+		}
+		resp, err := b.client.SendMessageEvent(ctx, b.ids.nativeRoom(roomID), event.EventMessage, payload, opts...)
 		if err != nil {
 			return fmt.Errorf("matrix: send %s: %w", name, err)
 		}

@@ -558,6 +558,9 @@ message SendFileRequest {
   // name is what the file is sent as (domain.SentName where names are anonymized);
   // empty sends it under its own.
   string name = 4;
+  // txn_id identifies the send, so sending it twice delivers it once; empty sends it
+  // as a new message.
+  string txn_id = 5;
 }
 
 message SendFileResponse {

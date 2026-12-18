@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -52,6 +54,8 @@ func (s *timelineServer) serve(t *testing.T) *httptest.Server {
 		case strings.Contains(path, "/state/m.room.encryption"):
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"not encrypted"}`))
+		case strings.HasSuffix(path, "/upload"):
+			_, _ = w.Write([]byte(`{"content_uri":"mxc://x/plan"}`))
 		case strings.HasSuffix(path, "/messages"):
 			var chunk []json.RawMessage
 			for i := len(s.events) - 1; i >= 0 && len(chunk) < 50; i-- {
@@ -119,10 +123,11 @@ type attempt struct {
 	lost   bool
 }
 
-// One send tried at either of two bridges of one account, in every order of up to three
-// tries, each answer kept or lost, with other people's messages (one of them carrying the
-// txn) and an own message of another send between the tries, lands once in the room, as
-// long as the first try is still among the room's latest txnLookback events.
+// One send, a message or a file, tried at either of two bridges of one account, in every
+// order of up to three tries, each answer kept or lost, with other people's messages (one
+// of them carrying the txn) and an own message of another send between the tries, lands
+// once in the room, as long as the first try is still among the room's latest
+// txnLookback events.
 func TestASendLandsOnceWhicheverBridgeSendsIt(t *testing.T) {
 	t.Parallel()
 	var kinds []attempt
@@ -143,53 +148,67 @@ func TestASendLandsOnceWhicheverBridgeSendsIt(t *testing.T) {
 		}
 	}
 	walk(nil)
-	for _, far := range []bool{false, true} {
-		for _, steps := range walks {
-			// far fills the gaps until the first try is the oldest of the latest events.
-			between := 0
-			if gaps := len(steps) - 1; far && gaps > 0 {
-				between = (txnLookback-1)/gaps - 2
-			}
-			name := fmt.Sprintf("%v far %v", steps, far)
-			s := &timelineServer{txns: map[string]string{}}
-			srv := s.serve(t)
-			bridges := []*InProc{bridgeOn(t, srv, "device-a"), bridgeOn(t, srv, "device-b")}
-			txn := domain.NewTxnID()
-			var named []domain.EventID // what each answered try named
-			for i, step := range steps {
-				s.mu.Lock()
-				if i > 0 {
-					for range between {
-						s.add(t, "@dana:x", map[string]any{"msgtype": "m.text", "body": "meanwhile"})
+	file := filepath.Join(t.TempDir(), "plan.txt")
+	if err := os.WriteFile(file, []byte("the plan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	send := map[string]func(*InProc, string) (domain.EventID, error){
+		"message": func(b *InProc, txn string) (domain.EventID, error) {
+			return b.Send(context.Background(), onceRoom, domain.Draft{Body: "the plan", TxnID: txn})
+		},
+		"file": func(b *InProc, txn string) (domain.EventID, error) {
+			return b.SendFile(context.Background(), onceRoom, file, "plan.txt", "", txn)
+		},
+	}
+	for kind, send := range send {
+		for _, far := range []bool{false, true} {
+			for _, steps := range walks {
+				// far fills the gaps until the first try is the oldest of the latest events.
+				between := 0
+				if gaps := len(steps) - 1; far && gaps > 0 {
+					between = (txnLookback-1)/gaps - 2
+				}
+				name := fmt.Sprintf("%s %v far %v", kind, steps, far)
+				s := &timelineServer{txns: map[string]string{}}
+				srv := s.serve(t)
+				bridges := []*InProc{bridgeOn(t, srv, "device-a"), bridgeOn(t, srv, "device-b")}
+				txn := domain.NewTxnID()
+				var named []domain.EventID // what each answered try named
+				for i, step := range steps {
+					s.mu.Lock()
+					if i > 0 {
+						for range between {
+							s.add(t, "@dana:x", map[string]any{"msgtype": "m.text", "body": "meanwhile"})
+						}
+						s.add(t, "@me:x", map[string]any{"msgtype": "m.text", "body": "another", txnKey: domain.NewTxnID()})
 					}
-					s.add(t, "@me:x", map[string]any{"msgtype": "m.text", "body": "another", txnKey: domain.NewTxnID()})
+					s.add(t, "@dana:x", map[string]any{"msgtype": "m.text", "body": "quoting", txnKey: txn})
+					s.lose = step.lost
+					s.mu.Unlock()
+					sent, err := send(bridges[step.bridge], txn)
+					if err == nil {
+						named = append(named, sent)
+					}
+					s.mu.Lock()
+					s.lose = false // a try that found the send already there asked nothing
+					s.mu.Unlock()
+					if !step.lost && err != nil {
+						t.Errorf("%s: try %d = %v", name, i, err)
+					}
 				}
-				s.add(t, "@dana:x", map[string]any{"msgtype": "m.text", "body": "quoting", txnKey: txn})
-				s.lose = step.lost
-				s.mu.Unlock()
-				sent, err := bridges[step.bridge].Send(context.Background(), onceRoom, domain.Draft{Body: "the plan", TxnID: txn})
-				if err == nil {
-					named = append(named, sent)
+				// The stranger's quotes carry the txn too; ours is the one more.
+				if got := s.carrying(txn) - len(steps); got != 1 {
+					t.Errorf("%s: the send landed %d times", name, got)
 				}
-				s.mu.Lock()
-				s.lose = false // a try that found the send already there asked nothing
-				s.mu.Unlock()
-				if !step.lost && err != nil {
-					t.Errorf("%s: try %d = %v", name, i, err)
+				// Every try answered, the one that found it there too, names the event that landed.
+				var landed domain.EventID
+				for _, ev := range s.txns {
+					landed = testIDs.eventOf(ev)
 				}
-			}
-			// The stranger's quotes carry the txn too; ours is the one more.
-			if got := s.carrying(txn) - len(steps); got != 1 {
-				t.Errorf("%s: the send landed %d times", name, got)
-			}
-			// Every try answered, the one that found it there too, names the event that landed.
-			var landed domain.EventID
-			for _, ev := range s.txns {
-				landed = testIDs.eventOf(ev)
-			}
-			for i, sent := range named {
-				if sent != landed {
-					t.Errorf("%s: answered try %d named %q, want %q", name, i, sent, landed)
+				for i, sent := range named {
+					if sent != landed {
+						t.Errorf("%s: answered try %d named %q, want %q", name, i, sent, landed)
+					}
 				}
 			}
 		}

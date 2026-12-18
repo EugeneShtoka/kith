@@ -30,10 +30,10 @@ const chunk = 1 << 20
 
 // posted is one file a backend was handed, as it read it then.
 type posted struct {
-	room          domain.RoomID
-	name, caption string
-	data          []byte
-	mode          fs.FileMode
+	room               domain.RoomID
+	name, caption, txn string
+	data               []byte
+	mode               fs.FileMode
 }
 
 // receiving is a backend that reads each file it is handed to post, and fails the
@@ -45,7 +45,7 @@ type receiving struct {
 	fail error
 }
 
-func (b *receiving) SendFile(_ context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (b *receiving) SendFile(_ context.Context, room domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err
@@ -56,13 +56,13 @@ func (b *receiving) SendFile(_ context.Context, room domain.RoomID, path, name, 
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.got = append(b.got, posted{room: room, name: name, caption: caption, data: data, mode: info.Mode().Perm()})
+	b.got = append(b.got, posted{room: room, name: name, caption: caption, txn: txn, data: data, mode: info.Mode().Perm()})
 	return "", b.fail
 }
 
 // SavePicture reads the staged file as SendFile does; a picture is named by its length.
 func (b *receiving) SavePicture(ctx context.Context, path string) (string, error) {
-	if _, err := b.SendFile(ctx, "", path, "picture", ""); err != nil {
+	if _, err := b.SendFile(ctx, "", path, "picture", "", ""); err != nil {
 		return "", err
 	}
 	got := b.posted()
@@ -115,7 +115,8 @@ func randomFile(t *testing.T, rng *rand.Rand, name string, size int) (string, []
 }
 
 // A file of several chunks and a ragged end reaches the backend byte for byte, as a
-// 0600 file under the name asked for (else its own), and is gone from kithd once sent.
+// 0600 file under the name asked for (else its own), with its txn, and is gone from
+// kithd once sent.
 func TestALargeFileArrivesIntact(t *testing.T) {
 	t.Parallel()
 	b := &receiving{}
@@ -124,10 +125,10 @@ func TestALargeFileArrivesIntact(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- reproducible
 	path, want := randomFile(t, rng, "holiday.mkv", 5*chunk+12345)
 
-	if _, err := r.SendFile(t.Context(), mx+"!a:x", path, "video.mkv", "look"); err != nil {
+	if _, err := r.SendFile(t.Context(), mx+"!a:x", path, "video.mkv", "look", "txn-1"); err != nil {
 		t.Fatalf("SendFile: %v", err)
 	}
-	if _, err := r.SendFile(t.Context(), mx+"!a:x", path, "", ""); err != nil {
+	if _, err := r.SendFile(t.Context(), mx+"!a:x", path, "", "", ""); err != nil {
 		t.Fatalf("SendFile under its own name: %v", err)
 	}
 	got := b.posted()
@@ -143,8 +144,8 @@ func TestALargeFileArrivesIntact(t *testing.T) {
 			t.Errorf("file %d posted as %q in %s, mode %v; want %q, 0600", i, p.name, p.room, p.mode, wantName)
 		}
 	}
-	if got[0].caption != "look" {
-		t.Errorf("caption %q", got[0].caption)
+	if got[0].caption != "look" || got[0].txn != "txn-1" {
+		t.Errorf("caption %q, txn %q", got[0].caption, got[0].txn)
 	}
 	if left := staged(t, staging); len(left) != 0 {
 		t.Errorf("staged after sending: %v", left)
@@ -225,7 +226,7 @@ func TestAnUploadCutOffResumesWhereItWas(t *testing.T) {
 			r := daemon.RemoteOver(&http.Client{Transport: cut})
 			path, want := randomFile(t, rng, "f.bin", rng.IntN(3*chunk+chunk/2)+1)
 
-			_, err := r.SendFile(t.Context(), mx+"!a:x", path, "", "")
+			_, err := r.SendFile(t.Context(), mx+"!a:x", path, "", "", "")
 			got := b.posted()
 			if hopeless {
 				if err == nil || len(got) != 0 {
@@ -362,7 +363,7 @@ func TestUploadsAtOnceKeepTheirOwnBytes(t *testing.T) {
 			r = h.client()
 		}
 		wg.Go(func() {
-			if _, err := r.SendFile(t.Context(), mx+"!a:x", path, "", ""); err != nil {
+			if _, err := r.SendFile(t.Context(), mx+"!a:x", path, "", "", ""); err != nil {
 				t.Errorf("SendFile %s: %v", filepath.Base(path), err)
 			}
 		})

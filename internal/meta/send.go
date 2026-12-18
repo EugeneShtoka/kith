@@ -77,6 +77,7 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 	if err != nil {
 		return "", err
 	}
+	a.forgetTxn(draft.TxnID)
 	if a.cache != nil {
 		a.cacheMessages(ctx, c, map[domain.RoomID][]domain.Message{room: {sent}}, []domain.Message{sent}, map[domain.RoomID]bool{})
 		a.recount(ctx, room)
@@ -103,7 +104,7 @@ func (a *Adapter) sendPlain(ctx context.Context, c *conn, thread int64, request 
 	if client == nil {
 		return domain.Message{}, errNotConnected
 	}
-	otid := otidFor(txn)
+	otid := a.otidFor(txn)
 	task := &socket.SendMessageTask{
 		ThreadId: thread, Otid: otid, Source: table.MESSENGER_INBOX_IN_THREAD, InitiatingSource: table.FACEBOOK_INBOX,
 		SendType: table.TEXT, SyncGroup: 1, Text: body,
@@ -144,16 +145,30 @@ func (a *Adapter) sendPlain(ctx context.Context, c *conn, thread int64, request 
 	return msg, nil
 }
 
-// otidFor is the ID a send of txn goes as, Meta's retry key: derived from txn, so a
-// retry on this bridge or another is the same message; a new one when txn has no fresh
-// time (domain.TxnTime).
-// shortcut: a retry past txn's freshness goes as a new message; remember each unfinished
-// send's ID, as Instagram does, if Messenger retries come that late.
-func otidFor(txn string) int64 {
-	if id, ok := domain.TxnEpochID(txn, time.Now()); ok {
+// otidFor is the ID a send of txn goes as, Meta's retry key: the one an earlier try
+// with txn chose, else derived from txn (so another bridge sending it sends the same
+// message), else a new one.
+func (a *Adapter) otidFor(txn string) int64 {
+	if txn == "" {
+		return methods.GenerateEpochID()
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if id, ok := a.txns[txn]; ok {
 		return id
 	}
-	return methods.GenerateEpochID()
+	id, ok := domain.TxnEpochID(txn, time.Now())
+	if !ok {
+		id = methods.GenerateEpochID()
+	}
+	a.txns[txn] = id
+	return id
+}
+
+func (a *Adapter) forgetTxn(txn string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.txns, txn)
 }
 
 // sentID is the ID Meta gave the message sent as otid, or why it refused it.
@@ -199,7 +214,7 @@ func (a *Adapter) sendEncrypted(ctx context.Context, c *conn, thread int64, grou
 		meta.QuotedMessage = &waMsgApplication.MessageApplication_Metadata_QuotedMessage{StanzaID: &mid, Participant: &participant}
 		msg.ReplyTo = reply.ID
 	}
-	id := strconv.FormatInt(otidFor(txn), 10)
+	id := strconv.FormatInt(a.otidFor(txn), 10)
 	var resp whatsmeow.SendResponse
 	err := a.guard("sending an encrypted message", func() error {
 		var err error

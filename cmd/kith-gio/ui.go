@@ -1801,7 +1801,7 @@ func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 		return
 	}
 	if err == nil {
-		_, err = u.backend.SendFile(ctx, room, path, filepath.Base(path), "")
+		_, err = u.backend.SendFile(ctx, room, path, filepath.Base(path), "", "")
 	}
 	u.mu.Lock()
 	u.sendError = ""

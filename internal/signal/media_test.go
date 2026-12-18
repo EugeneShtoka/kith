@@ -91,7 +91,7 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	if err := os.WriteFile(path, pngOf(t, 40, 30), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.a.SendFile(ctx, room, path, "beach.png", " the beach "); err != nil {
+	if _, err := r.a.SendFile(ctx, room, path, "beach.png", " the beach ", ""); err != nil {
 		t.Fatal(err)
 	}
 	ups := r.uploads()
@@ -114,11 +114,33 @@ func TestAFileIsUploadedThenSent(t *testing.T) {
 	}
 
 	gid := domain.RoomID("signal:" + other + "/" + base64.RawURLEncoding.EncodeToString([]byte{1}))
-	if _, err := r.a.SendFile(ctx, gid, path, "beach.png", ""); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := r.a.SendFile(ctx, gid, path, "beach.png", "", ""); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("an account not connected: %v", err)
 	}
 	if n := len(r.uploads()); n != 1 {
 		t.Errorf("uploaded without a connection: %d uploads", n)
+	}
+}
+
+// A file whose send failed and is tried again with its txn goes at the same sent time:
+// the same message to Signal's clients.
+func TestARetriedFileIsTheSameMessage(t *testing.T) {
+	t.Setenv("KITH_FAKE_SIGNAL_FAILS", "1")
+	r := connected(t)
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "IMG_0001.png")
+	if err := os.WriteFile(path, pngOf(t, 40, 30), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.a.SendFile(ctx, direct(dana), path, "beach.png", "the beach", "t1"); err == nil {
+		t.Fatal("the first send did not fail")
+	}
+	time.Sleep(5 * time.Millisecond)
+	if _, err := r.a.SendFile(ctx, direct(dana), path, "beach.png", "the beach", "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if sends := r.sends(); len(sends) != 2 || sends[0].GetSent() != sends[1].GetSent() {
+		t.Fatalf("sends = %v, want two at one time", sends)
 	}
 }
 

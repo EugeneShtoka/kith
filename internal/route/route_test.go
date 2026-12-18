@@ -42,7 +42,7 @@ func perRoomCalls(ctx context.Context, r *Router, room domain.RoomID) map[string
 	calls["Redact"] = r.Redact(ctx, room, mx+"$e", "")
 	_, calls["Send"] = r.Send(ctx, room, domain.Draft{Body: "hi"})
 	calls["SendTyping"] = r.SendTyping(ctx, room, true, time.Second)
-	_, calls["SendFile"] = r.SendFile(ctx, room, "/f", "f", "")
+	_, calls["SendFile"] = r.SendFile(ctx, room, "/f", "f", "", "")
 	calls["SendReaction"] = r.SendReaction(ctx, room, mx+"$e", "👍")
 	_, calls["LoadImage"] = r.LoadImage(ctx, room, mx+"$e")
 	_, calls["Members"] = r.Members(ctx, room, 0)

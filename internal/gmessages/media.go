@@ -155,7 +155,7 @@ func fileMedia(name string, data []byte) string {
 
 // SendFile uploads a file and hands the phone a message carrying it, with caption as
 // its text. In an SMS chat it goes as MMS.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	self, conversation, ok := conversationOf(room)
 	if !ok {
 		return "", fmt.Errorf("%w: %s", errNotAConversation, room)
@@ -192,7 +192,7 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 			media.Dimensions = &gmproto.Dimensions{Width: int64(cfg.Width), Height: int64(cfg.Height)}
 		}
 	}
-	tmp := tmpFor("")
+	tmp := tmpFor(txn)
 	parts := []*gmproto.MessageInfo{{Data: &gmproto.MessageInfo_MediaContent{MediaContent: media}}}
 	if caption = strings.TrimSpace(caption); caption != "" {
 		parts = append(parts, &gmproto.MessageInfo{Data: &gmproto.MessageInfo_MessageContent{

@@ -182,7 +182,7 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 
 // SendFile uploads and sends a file with a Markdown caption: images as photos, the
 // rest as documents (Telegram renders audio/video by MIME type).
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	ch, err := a.chatOf(ctx, roomID)
 	if err != nil {
 		return "", err
@@ -196,7 +196,7 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 		return "", fmt.Errorf("telegram: upload %s: %w", name, err)
 	}
 	text, entities, _ := outgoing(domain.Draft{Body: caption}, a.userHash(ctx, ch.conn))
-	req := &tg.MessagesSendMediaRequest{Peer: ch.peer, Media: inputMedia(file, name, data), Message: text, RandomID: randomID("")}
+	req := &tg.MessagesSendMediaRequest{Peer: ch.peer, Media: inputMedia(file, name, data), Message: text, RandomID: randomID(txn)}
 	if len(entities) > 0 {
 		req.SetEntities(entities)
 	}

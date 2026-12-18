@@ -31,8 +31,9 @@ var (
 	errUploadNoID   = errors.New("instagram: Instagram took the upload but named no file")
 )
 
-// SendFile sends the file at path under name, then caption.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
+// SendFile sends the file at path under name, then caption; a retry with the same txn
+// sends neither again.
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	c, client, chat, err := a.sender(room)
 	if err != nil {
 		return "", err
@@ -57,7 +58,7 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 		return "", errUploadNoID
 	}
 	resp, err := client.SendMedia(ctx, &slidetypes.SendMediaRequest{
-		AttachmentFBID: strconv.FormatInt(id, 10), ThreadID: chat, OfflineThreadingID: a.otid(""),
+		AttachmentFBID: strconv.FormatInt(id, 10), ThreadID: chat, OfflineThreadingID: a.otid(txn),
 	})
 	if err != nil {
 		return "", fmt.Errorf("instagram: send %s: %w", media.Name, err)
@@ -70,10 +71,15 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 		}
 	}
 	if caption = strings.TrimSpace(caption); caption != "" {
-		if _, err := a.Send(ctx, room, domain.Draft{Body: caption}); err != nil {
+		draft := domain.Draft{Body: caption}
+		if txn != "" {
+			draft.TxnID = txn + "-caption" // its own message, so its own retry key
+		}
+		if _, err := a.Send(ctx, room, draft); err != nil {
 			return "", err
 		}
 	}
+	a.forgetTxn(txn) // only now: a retry after the caption failed still skips the file
 	return sentID, nil
 }
 

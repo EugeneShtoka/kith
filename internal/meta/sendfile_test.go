@@ -140,7 +140,7 @@ func TestFilesThatCannotGo(t *testing.T) {
 		{"a file too large", roomID(me, eli), huge, errFileTooLarge},
 		{"another network's room", "!r:example.org", small, errNotAThread},
 	} {
-		if _, err := a.SendFile(ctx, tc.room, tc.path, filepath.Base(tc.path), "look"); !errors.Is(err, tc.want) {
+		if _, err := a.SendFile(ctx, tc.room, tc.path, filepath.Base(tc.path), "look", ""); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)
 		}
 	}

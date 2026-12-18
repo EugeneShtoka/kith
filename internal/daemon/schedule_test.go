@@ -31,7 +31,7 @@ type recordingSender struct {
 
 type sentFile struct{ data, name string }
 
-func (r *recordingSender) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+func (r *recordingSender) SendFile(_ context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.fail != nil {
@@ -42,7 +42,7 @@ func (r *recordingSender) SendFile(_ context.Context, roomID domain.RoomID, path
 		return "", err
 	}
 	r.rooms = append(r.rooms, roomID)
-	r.sent = append(r.sent, domain.Draft{Body: caption})
+	r.sent = append(r.sent, domain.Draft{Body: caption, TxnID: txn})
 	r.files = append(r.files, sentFile{data: string(data), name: name})
 	return "", nil
 }
@@ -50,7 +50,7 @@ func (r *recordingSender) SendFile(_ context.Context, roomID domain.RoomID, path
 // noFiles makes a sender or queue of messages only.
 type noFiles struct{}
 
-func (noFiles) SendFile(context.Context, domain.RoomID, string, string, string) (domain.EventID, error) {
+func (noFiles) SendFile(context.Context, domain.RoomID, string, string, string, string) (domain.EventID, error) {
 	return "", errors.New("sends no files")
 }
 

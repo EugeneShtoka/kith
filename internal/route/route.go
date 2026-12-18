@@ -132,7 +132,7 @@ type (
 	}
 	// Uploader posts a file.
 	Uploader interface {
-		SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
+		SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error)
 	}
 	// Reactor reacts to a message.
 	Reactor interface {

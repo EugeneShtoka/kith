@@ -484,7 +484,7 @@ func (s *server) sendNow(ctx context.Context, room domain.Room, text string, tar
 	var sent domain.EventID
 	var sendErr error
 	if target.file != "" {
-		sent, sendErr = s.backend.SendFile(ctx, room.ID, target.file, target.name, target.caption)
+		sent, sendErr = s.backend.SendFile(ctx, room.ID, target.file, target.name, target.caption, draft.TxnID)
 	} else {
 		sent, sendErr = s.backend.Send(ctx, room.ID, draft)
 	}
