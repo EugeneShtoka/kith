@@ -13836,7 +13836,13 @@ func (x *LinkedChat) GetEventId() string {
 }
 
 type NotificationStreamRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Replay first the notifications kithd published to the profile at or after this
+	// time less two minutes (published_ms of the last one shown; the slack covers another
+	// bridge's clock), then stream on. A notification may come twice: show it once, by
+	// its ID. kithd keeps a day of them, in memory: what a restart or an older time lost
+	// is not replayed. 0 replays nothing.
+	SinceUnixMs   int64 `protobuf:"varint,1,opt,name=since_unix_ms,json=sinceUnixMs,proto3" json:"since_unix_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13871,6 +13877,13 @@ func (*NotificationStreamRequest) Descriptor() ([]byte, []int) {
 	return file_backend_v1_services_proto_rawDescGZIP(), []int{257}
 }
 
+func (x *NotificationStreamRequest) GetSinceUnixMs() int64 {
+	if x != nil {
+		return x.SinceUnixMs
+	}
+	return 0
+}
+
 // Notification is one desktop notification kithd decided on, ready to show.
 type Notification struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -13903,7 +13916,9 @@ type Notification struct {
 	Code string `protobuf:"bytes,14,opt,name=code,proto3" json:"code,omitempty"`
 	// The kith link (kith:<room>[?event=<event>]) to the message or room it is about,
 	// which a click on the popup follows; "" for none.
-	Link          string `protobuf:"bytes,15,opt,name=link,proto3" json:"link,omitempty"`
+	Link string `protobuf:"bytes,15,opt,name=link,proto3" json:"link,omitempty"`
+	// When kithd published it, for NotificationStreamRequest.since_unix_ms.
+	PublishedMs   int64 `protobuf:"varint,16,opt,name=published_ms,json=publishedMs,proto3" json:"published_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14041,6 +14056,13 @@ func (x *Notification) GetLink() string {
 		return x.Link
 	}
 	return ""
+}
+
+func (x *Notification) GetPublishedMs() int64 {
+	if x != nil {
+		return x.PublishedMs
+	}
+	return 0
 }
 
 type NotificationStreamResponse struct {
@@ -22695,8 +22717,9 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\n" +
 	"LinkedChat\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
-	"\bevent_id\x18\x02 \x01(\tR\aeventId\"\x1b\n" +
-	"\x19NotificationStreamRequest\"\xe0\x02\n" +
+	"\bevent_id\x18\x02 \x01(\tR\aeventId\"?\n" +
+	"\x19NotificationStreamRequest\x12\"\n" +
+	"\rsince_unix_ms\x18\x01 \x01(\x03R\vsinceUnixMs\"\x83\x03\n" +
 	"\fNotification\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06sender\x18\x02 \x01(\tR\x06sender\x12\x1b\n" +
@@ -22713,7 +22736,8 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x06silent\x18\f \x01(\bR\x06silent\x12\x1a\n" +
 	"\breplaces\x18\r \x01(\tR\breplaces\x12\x12\n" +
 	"\x04code\x18\x0e \x01(\tR\x04code\x12\x12\n" +
-	"\x04link\x18\x0f \x01(\tR\x04link\"Z\n" +
+	"\x04link\x18\x0f \x01(\tR\x04link\x12!\n" +
+	"\fpublished_ms\x18\x10 \x01(\x03R\vpublishedMs\"Z\n" +
 	"\x1aNotificationStreamResponse\x12<\n" +
 	"\fnotification\x18\x01 \x01(\v2\x18.backend.v1.NotificationR\fnotification\"\x16\n" +
 	"\x14VerificationsRequest\"U\n" +

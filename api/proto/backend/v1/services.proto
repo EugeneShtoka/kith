@@ -1582,7 +1582,14 @@ message LinkedChat {
 
 // ── Notifications ──
 
-message NotificationStreamRequest {}
+message NotificationStreamRequest {
+  // Replay first the notifications kithd published to the profile at or after this
+  // time less two minutes (published_ms of the last one shown; the slack covers another
+  // bridge's clock), then stream on. A notification may come twice: show it once, by
+  // its ID. kithd keeps a day of them, in memory: what a restart or an older time lost
+  // is not replayed. 0 replays nothing.
+  int64 since_unix_ms = 1;
+}
 
 // Notification is one desktop notification kithd decided on, ready to show.
 message Notification {
@@ -1616,6 +1623,8 @@ message Notification {
   // The kith link (kith:<room>[?event=<event>]) to the message or room it is about,
   // which a click on the popup follows; "" for none.
   string link = 15;
+  // When kithd published it, for NotificationStreamRequest.since_unix_ms.
+  int64 published_ms = 16;
 }
 
 message NotificationStreamResponse {

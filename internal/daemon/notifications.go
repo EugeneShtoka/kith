@@ -102,7 +102,21 @@ type Notifications struct {
 	notices *hub[notice]
 	boot    string
 	count   atomic.Uint64
+	// recent is the last noticeKeep of notices, oldest first, at most noticeMax, for a
+	// stream that asks for what it missed (NotificationStreamRequest.since_unix_ms).
+	// shortcut: memory only, so a restart loses it; keep it in the cache if a woken
+	// phone is seen to miss notifications across kithd restarts.
+	recentMu sync.Mutex
+	recent   []notice
 }
+
+// How much of the published notices recent keeps, and the slack a replay reaches back
+// by for another bridge's clock.
+const (
+	noticeKeep  = 24 * time.Hour
+	noticeMax   = 2000
+	noticeSlack = 2 * time.Minute
+)
 
 // notice is one notification published to the topics (profile IDs) of every
 // profile holding its room.
@@ -110,7 +124,8 @@ type notice struct {
 	id     string
 	topics []string
 	alert  notify.Notification
-	code   string // a verification code to copy, announced by alert
+	code   string    // a verification code to copy, announced by alert
+	at     time.Time // when it was published
 }
 
 // UseArchiver gives the push_archive reconciler the function it calls to apply
@@ -781,7 +796,26 @@ func (n *Notifications) notify(id string, alert notify.Notification, code string
 	if id == "" {
 		id = fmt.Sprintf("%s-%d", n.boot, n.count.Add(1))
 	}
-	n.notices.broadcast(notice{id: id, topics: topics, alert: alert, code: code})
+	v := notice{id: id, topics: topics, alert: alert, code: code, at: time.Now()}
+	n.recentMu.Lock()
+	n.recent = append(n.recent, v)
+	drop := max(len(n.recent)-noticeMax, 0)
+	for drop < len(n.recent) && v.at.Sub(n.recent[drop].at) > noticeKeep {
+		drop++
+	}
+	n.recent = slices.Delete(n.recent, 0, drop)
+	n.recentMu.Unlock()
+	n.notices.broadcast(v)
+}
+
+// since is the notices kept that were published at or after t less noticeSlack,
+// oldest first.
+func (n *Notifications) since(t time.Time) []notice {
+	n.recentMu.Lock()
+	defer n.recentMu.Unlock()
+	from := t.Add(-noticeSlack)
+	i, _ := slices.BinarySearchFunc(n.recent, from, func(v notice, t time.Time) int { return v.at.Compare(t) })
+	return slices.Clone(n.recent[i:])
 }
 
 // decide is Deliver's trigger, with scope and clock as arguments.
