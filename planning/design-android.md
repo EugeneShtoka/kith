@@ -104,6 +104,11 @@ Two changes on kithd's side:
 
 ## Steps
 
+A try-out comes first ([docs/android.md](../docs/android.md)): kith-gio built for Android
+as it is, with a join screen that takes a `kith://pair` link (opened through the
+`kith` scheme or pasted) and dials the bridge as kith-notify does. Its device key is a
+file and its layout the desktop's; the steps below replace both.
+
 Each its own PR, with a failure review where CONTRIBUTING.md asks for one (the push sink
 and the cache do).
 

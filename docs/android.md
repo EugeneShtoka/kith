@@ -1,0 +1,47 @@
+# Trying kith on Android
+
+An early build of the Gio window (`kith-gio`) runs on an Android phone as a client of a
+kithd on another machine, joined the way `kith join` joins a laptop
+([remote.md](remote.md)). It is a try-out, not the Android app
+([planning/design-android.md](../planning/design-android.md)):
+
+- **The desktop's layout**, on a phone's screen: the room list and the timeline side by
+  side, made for a keyboard.
+- **No notifications**, and nothing read offline: the phone shows what the bridge
+  answers while it answers. A bridge out of reach when the app starts closes it.
+- **The device key is a file** in the app's private storage, not held by Keystore.
+- **Videos play as audio** or not at all; nothing else from the desktop's mpv works.
+
+## Build it
+
+On a machine with a JDK 17 and the Android SDK with an NDK:
+
+```sh
+export JAVA_HOME=~/.local/opt/jdk-17 ANDROID_HOME=~/.local/opt/android-sdk
+make apk            # kith.apk, for arm64 phones and x86_64 emulators
+```
+
+The first build makes a signing key in `~/.local/share/kith-android/debug.keystore`;
+later builds sign with it, so installing one updates the app in place.
+
+## Install it
+
+With USB debugging on and the phone plugged in, `adb install -r kith.apk`. Or copy
+`kith.apk` to the phone and open it, allowing installs from that app when Android asks.
+
+## Join a bridge
+
+The phone must reach an address the bridge listens on (`[remote] listen`): the same
+LAN, or Tailscale on the phone for a tailnet address.
+
+1. On a machine the bridge trusts, run `kith pair`. It prints a QR code and a
+   `kith join 'kith://pair?…'` line.
+2. Open the `kith://pair?…` link on the phone: scan the QR with a scanner that opens
+   links, or copy the link (without `kith join` and the quotes) to the phone and paste
+   it into the app's field, then tap **Join**. Over adb:
+   `adb shell am start -a android.intent.action.VIEW -d "'kith://pair?…'"`.
+3. The app shows six digits. Check that `kith pair` shows the same, and answer `y`.
+
+The app then opens the window, in the config's first profile, at the most recent room,
+which it marks read as the desktop does. `kith devices` lists the phone as `android`;
+`kith devices remove android` unpairs it. Clearing the app's data makes it a new device.

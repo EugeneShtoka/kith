@@ -6,6 +6,7 @@
 /kith-notify
 /kith-signal
 /kith-gio
+/kith.apk*
 /kith-proxy
 /kith-relay
 /kith-mailbox
