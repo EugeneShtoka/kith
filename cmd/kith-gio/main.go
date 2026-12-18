@@ -19,10 +19,12 @@ import (
 	"gioui.org/app"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"github.com/adrg/xdg"
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/keystore"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
@@ -35,20 +37,27 @@ func main() {
 	room := flag.String("room", "", "open this room instead of the most recent")
 	play := flag.String("play", "", "and play this message's attachment in it")
 	flag.Parse()
+	// Android sets HOME and the XDG folders to the app's storage only as main starts,
+	// after xdg read them.
+	xdg.Reload()
 
-	backend, local, pal, dev, devicePath, cmds, err := attach(*configPath, *profile)
-	if err != nil {
-		log.Fatal(err)
-	}
 	go func() {
 		w := new(app.Window)
 		w.Option(app.Title("kith (gio)"), app.Size(unit.Dp(1100), unit.Dp(760)))
+		backend, local, pal, dev, devicePath, cmds, err := attachJoining(w, *configPath, *profile)
+		if err != nil {
+			log.Fatal(err)
+		}
 		if err := run(w, backend, local, pal, dev, devicePath, cmds, *measure, domain.RoomID(*room), domain.EventID(*play)); err != nil {
 			log.Fatal(err)
 		}
 		os.Exit(0)
 	}()
-	app.Main()
+	for e := range app.Events { // app.Main, also yielding the links the app is asked to open
+		if u, ok := e.(app.URLEvent); ok {
+			askedToOpen(u.URL.String())
+		}
+	}
 }
 
 // attach reaches the local kithd's socket as kith-relay does, starting nothing, in
@@ -56,33 +65,37 @@ func main() {
 // local is whether badges count cached messages rather than notifications; pal is the
 // desktop's theme, as [gui.theme] sets it; dev is the device's settings ([keys],
 // [display]), read from devicePath; cmds is the commands folder.
-func attach(configPath, profile string) (backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, err error) {
+// attachJoining is attach, once joinFirst has joined a bridge where the window must.
+func attachJoining(w *app.Window, configPath, profile string) (*daemon.Remote, bool, palette, config.Device, string, commandsAt, error) {
 	path := configPath
 	if path == "" {
+		var err error
 		if path, err = config.Path(); err != nil {
 			return nil, false, palette{}, config.Device{}, "", commandsAt{}, fmt.Errorf("finding the config: %w", err)
 		}
 	}
-	cfg, err := config.Load(path)
-	if err == nil {
-		err = setup.Validate(cfg)
-	}
-	if err != nil {
-		return nil, false, palette{}, config.Device{}, "", commandsAt{}, fmt.Errorf("reading %s: %w", path, err)
-	}
-	storage, err := setup.StorageFor(cfg, path)
-	if err != nil {
+	if err := joinFirst(w, path); err != nil {
 		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
 	}
-	socket, err := daemon.SocketPath(storage)
+	return attach(path, profile)
+}
+
+func attach(path, profile string) (backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, err error) {
+	var cfg config.Config
+	var storage domain.Storage
+	b, joined, err := setup.JoinedBridge(path)
+	if err == nil && joined {
+		cfg, storage, backend, err = attachBridge(path, b)
+	} else if err == nil {
+		cfg, storage, backend, err = attachHere(path)
+	}
 	if err != nil {
-		return nil, false, palette{}, config.Device{}, "", commandsAt{}, fmt.Errorf("finding kithd's socket: %w", err)
+		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
 	}
 	source, err := setup.UnreadSource(cfg.Display.Unread)
 	if err != nil {
 		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
 	}
-	backend = daemon.NewRemote(socket)
 	devicePath = config.DevicePath(path)
 	dev, derr := config.LoadDevice(devicePath)
 	if derr == nil {
@@ -111,6 +124,59 @@ func attach(configPath, profile string) (backend *daemon.Remote, local bool, pal
 	return backend, source != config.UnreadNotifications, themeOf(cfg, dev), dev, devicePath, cmds, nil
 }
 
+// attachHere reads the config at path and dials this machine's kithd.
+func attachHere(path string) (config.Config, domain.Storage, *daemon.Remote, error) {
+	cfg, err := config.Load(path)
+	if err == nil {
+		err = setup.Validate(cfg)
+	}
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("reading %s: %w", path, err)
+	}
+	storage, err := setup.StorageFor(cfg, path)
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, err
+	}
+	socket, err := daemon.SocketPath(storage)
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("finding kithd's socket: %w", err)
+	}
+	return cfg, storage, daemon.NewRemote(socket), nil
+}
+
+// attachBridge dials the bridge b this machine joined, as kith-notify does (through
+// kith-proxy when it answers), and reads the bridge's config from it.
+// shortcut: one try, so a bridge out of reach at start ends the window; the offline
+// store and failover come with design-android.md steps 4 and 6.
+func attachBridge(path string, b config.Bridge) (config.Config, domain.Storage, *daemon.Remote, error) {
+	ctx := context.Background()
+	storage, allowFile, err := setup.ClientStorage(path)
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, err
+	}
+	cert, err := keystore.ClientCertificate(storage, allowFile || keyringless)
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
+	}
+	if b, err = daemon.FollowRotation(ctx, cert, config.DevicePath(path), b); err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("following bridge %s's new key: %w", b.Name, err)
+	}
+	dial, err := daemon.BridgeDialer(ctx, storage, cert, b)
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
+	}
+	backend := dial()
+	snap, err := backend.GetConfig(ctx)
+	if err == nil {
+		err = setup.Validate(snap.Config)
+	}
+	if err != nil {
+		backend.Stop()
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("the config of bridge %s: %w", b.Name, err)
+	}
+	return snap.Config, storage, backend, nil
+}
+
 func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, measure bool, room domain.RoomID, play domain.EventID) error {
 	ui := newUI(w, backend, local, pal, dev, devicePath)
 	ui.cmds = cmds
@@ -125,13 +191,11 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	var ops op.Ops
 	first := true
 	for {
-		switch e := w.Event().(type) {
+		ev := w.Event()
+		ui.takeView(ev)
+		switch e := ev.(type) {
 		case app.ConfigEvent:
 			ui.focusChanged(ctx, e.Config.Focused)
-		case app.X11ViewEvent:
-			ui.mu.Lock()
-			ui.view = e.Window
-			ui.mu.Unlock()
 		case app.DestroyEvent:
 			ui.mu.Lock()
 			ui.stopLocked()

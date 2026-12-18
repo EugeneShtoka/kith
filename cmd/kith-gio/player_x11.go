@@ -1,4 +1,4 @@
-//go:build gio
+//go:build gio && !android
 
 package main
 
@@ -11,7 +11,19 @@ import "C"
 import (
 	"errors"
 	"image"
+
+	"gioui.org/app"
+	"gioui.org/io/event"
 )
+
+// takeView keeps the Gio window's X11 ID, which a video's window is made a child of.
+func (u *ui) takeView(e event.Event) {
+	if v, ok := e.(app.X11ViewEvent); ok {
+		u.mu.Lock()
+		u.view = v.Window
+		u.mu.Unlock()
+	}
+}
 
 // child is the X window a video plays in (mpv --wid), a child of the Gio window, over an
 // X connection of its own: Gio's Display is not ours to use off its thread.
