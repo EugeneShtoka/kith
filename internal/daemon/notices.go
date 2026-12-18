@@ -24,8 +24,12 @@ type Notice struct {
 // profile is read per notification, so a reload that renames or removes it reaches an
 // open stream. It queues as much as the notifier itself does: a desktop slow to show
 // a burst must not lose any of it.
-func (s *server) NotificationStream(ctx context.Context, _ *req[v1.NotificationStreamRequest], st *connect.ServerStream[v1.NotificationStreamResponse]) error {
-	return serveStreamWith(ctx, s.Notifications.notices, notifierBuffer, st, func(v notice) *v1.NotificationStreamResponse {
+func (s *server) NotificationStream(ctx context.Context, r *req[v1.NotificationStreamRequest], st *connect.ServerStream[v1.NotificationStreamResponse]) error {
+	var replay func() []notice
+	if since := r.Msg.GetSinceUnixMs(); since > 0 {
+		replay = func() []notice { return s.Notifications.since(time.UnixMilli(since)) }
+	}
+	return serveStreamFrom(ctx, s.Notifications.notices, notifierBuffer, st, replay, func(v notice) *v1.NotificationStreamResponse {
 		if !slices.Contains(v.topics, profileID(s.requestProfile(ctx))) {
 			return nil
 		}
@@ -43,6 +47,7 @@ func noticeToProto(v notice) *v1.Notification {
 		Id: v.id, Sender: a.Sender, SenderId: a.SenderID, Room: a.Room, Space: a.Space,
 		Body: a.Body, Protocol: a.Protocol, SentMs: sent, Date: a.Date, Time: a.Time,
 		Rules: a.Rules, Silent: a.Silent, Replaces: a.Replaces, Code: v.code, Link: a.Link,
+		PublishedMs: v.at.UnixMilli(),
 	}
 }
 

@@ -314,12 +314,27 @@ func serveStream[T, R any](ctx context.Context, h *hub[T], stream *connect.Serve
 // serveStreamWith is serveStream queueing up to buffer values for a client that is
 // slow to read.
 func serveStreamWith[T, R any](ctx context.Context, h *hub[T], buffer int, stream *connect.ServerStream[R], frame func(T) *R) error {
+	return serveStreamFrom(ctx, h, buffer, stream, nil, frame)
+}
+
+// serveStreamFrom is serveStreamWith sending first what replay gives, read once the
+// stream is subscribed, so a value published meanwhile is sent at least once.
+func serveStreamFrom[T, R any](ctx context.Context, h *hub[T], buffer int, stream *connect.ServerStream[R], replay func() []T, frame func(T) *R) error {
 	id, ch := h.subscribeWith(buffer)
 	defer h.release(id)
 	// Send headers now: the client bounds its wait for them (answerTimeout), and a stream
 	// can be silent for hours.
 	if err := stream.Send(nil); err != nil {
 		return rpcErr(fmt.Errorf("open stream: %w", err))
+	}
+	if replay != nil {
+		for _, v := range replay() {
+			if out := frame(v); out != nil {
+				if err := stream.Send(out); err != nil {
+					return rpcErr(fmt.Errorf("send stream frame: %w", err))
+				}
+			}
+		}
 	}
 	for {
 		select {

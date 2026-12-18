@@ -983,3 +983,64 @@ func TestALinkNamesOnlyTheChatsOfTheWindowsProfile(t *testing.T) {
 		}
 	}
 }
+
+// A stream asking for what it missed gets the notifications its profile was published
+// before it opened, then the live ones; one asking for nothing gets only the live ones.
+// Nothing replayed reaches past the profile.
+func TestANotificationStreamReplaysWhatItsProfileMissed(t *testing.T) {
+	t.Parallel()
+	dm, group := domain.RoomID(mx+"!dm:x"), domain.RoomID(mx+"!group:x")
+	w := &profileWorld{Nop: nopWithChannels()}
+	w.set([]domain.Room{{ID: dm, IsDirect: true}, {ID: group}}, nil, nil)
+	cfg := notifsOn("all")
+	cfg.Profiles = []config.Profile{{Name: "direct", Include: []string{"dm"}}, {Name: "groups", Include: []string{"group"}}}
+	n, err := daemon.NewNotifications(asStarted(cfg), scopeOnly{w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := serve(t, w, func(d *daemon.Daemon) { d.Notifications = n })
+	n.Synced(domain.OwnerOf(dm), time.Now())
+	n.Synced(domain.OwnerOf(dm), time.Now()) // past the catch-up batch
+	deliver := func(room domain.RoomID, id string) {
+		m := msg(room, alice, id)
+		m.ID = domain.EventID(mx + "$" + id)
+		n.Deliver(t.Context(), m)
+	}
+	start := time.Now()
+	deliver(dm, "missed")
+	deliver(group, "elsewhere")
+
+	c := backendv1connect.NewBackendServiceClient(daemon.Dial(h.path), "http://kithd")
+	ctx, cancel := context.WithTimeout(t.Context(), settle) // a frame that never comes fails, not hangs
+	defer cancel()
+	open := func(since int64) *connect.ServerStreamForClient[v1.NotificationStreamResponse] {
+		r := connect.NewRequest(&v1.NotificationStreamRequest{SinceUnixMs: since})
+		r.Header().Set("Kith-Profile", "direct")
+		st, err := c.NotificationStream(ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.ResponseHeader() // subscribed
+		return st
+	}
+	replaying, live := open(start.UnixMilli()), open(0)
+	deliver(dm, "live")
+	for name, tc := range map[string]struct {
+		st   *connect.ServerStreamForClient[v1.NotificationStreamResponse]
+		want []string
+	}{"replaying": {replaying, []string{"missed", "live"}}, "live": {live, []string{"live"}}} {
+		var got []string
+		for range tc.want {
+			if !tc.st.Receive() {
+				t.Fatalf("%s: the stream ended: %v", name, tc.st.Err())
+			}
+			got = append(got, tc.st.Msg().GetNotification().GetBody())
+			if p := tc.st.Msg().GetNotification().GetPublishedMs(); p < start.UnixMilli() {
+				t.Errorf("%s: published_ms %d, before the test began", name, p)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s stream gave %v, want %v", name, got, tc.want)
+		}
+	}
+}
