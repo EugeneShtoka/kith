@@ -405,7 +405,8 @@ every client on a machine that reads a bridge elsewhere, through a proxy each of
 dials. Designed 2026-11-21: [design-desktop-cache.md](design-desktop-cache.md). Phase 3's
 failover is built into that proxy once it exists.
 
-**Phase 5 — Android client.** Kotlin app, woken by UnifiedPush: the push sink in
+**Phase 5 — Android client.** Go and a Gio window in a thin Kotlin shell
+([design-android.md](design-android.md)), woken by UnifiedPush: the push sink in
 `notify` POSTs encrypted wakes to each profile's endpoints. Local SQLite cache for
 offline reads. Dials a remote bridge (a home server, a VPS, or a laptop bridge in
 the mesh) over TLS; falls over per Phase 3. No offline writes.

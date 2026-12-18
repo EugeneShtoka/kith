@@ -1,7 +1,8 @@
 # Design: the Android client, phase one (step 1d)
 
-Status: drafted 2026-11-25, nothing built; the decisions at the end wait on Eugene. It
-narrows design-clients.md's Phase 5 to a first phase and leaves its Phase 6 (a bridge on
+Status: drafted 2026-11-25, decided 2026-12-18 ([Decisions](#decisions)): the app is
+kith's Go client and a Gio window inside a thin Kotlin shell. Built: the `buf breaking`
+check (#642); the `NotificationStream` backlog is in review (#673). It narrows design-clients.md's Phase 5 to a first phase and leaves its Phase 6 (a bridge on
 the phone) for later. It changes nothing in [design-clients.md](design-clients.md),
 [design-desktop-cache.md](design-desktop-cache.md) or
 [design-failover.md](design-failover.md); the steps below follow them.
@@ -16,7 +17,7 @@ the bridge answered.
 
 Not goals in phase one:
 
-- **A bridge on the phone** (design-clients.md Phase 6): no kithd, no gomobile build, no
+- **A bridge on the phone** (design-clients.md Phase 6): no kithd on the phone, no
   linked-device slot spent on the phone. The spikes in the roadmap row (WhatsApp, Signal
   and Google Messages linked beside their official apps on one phone) answer only
   whether that bridge can work, so they move to phase two.
@@ -35,19 +36,14 @@ Nothing on kithd's side has to change for the phone to connect. It is one more d
 
 - **The device key is ECDSA P-256** (`internal/devicekey`), its ID the SHA-256 of the
   public key's SubjectPublicKeyInfo. Android Keystore makes and holds P-256 keys that
-  never leave it, and signs a TLS handshake with them.
-- **TLS 1.3 with the key pinned, not a certificate.** The app sends its key in a
-  self-signed certificate made at start, sends the bridge's ID as the server name
-  (`ID.ServerName()`: the ID in lower case under `.kith`), and checks that the key the
-  bridge presents has the ID it paired with. OkHttp takes a custom `X509TrustManager`
-  and `X509KeyManager` for that. Android enables TLS 1.3 from API 29.
-- **Connect over HTTP/2 or HTTP/1.1** (`NextProtos` `h2`, `http/1.1`): connect-kotlin on
-  OkHttp speaks it, server streams included (`Messages`, `NotificationStream`,
-  `UnreadStream`, `Pair`).
+  never leave it, and signs with them.
+- **TLS 1.3 with the key pinned, not a certificate.** The app is Go, so it dials as
+  every other client does (`setup.JoinedBridge`, `daemon.Remote`): Go's own TLS, the
+  bridge's ID as the server name, its key checked against the ID it paired with. Only
+  the signature comes from Keystore: a `crypto.Signer` whose `Sign` asks the shell.
 - **Pairing by QR**: `kith pair` (or Settings → Devices → Pair a device) shows a
-  `kith://pair?…` QR; the app scans it, dials the addresses in order, calls `Pair` with
-  the token, and shows the six digits `pairing.Digits` derives from both IDs and the
-  token. The user confirms on the trusted machine.
+  `kith://pair?…` QR; the app scans it and joins as `kith join` does
+  (`internal/pairing`, `Pair`, the six digits).
 - **Profiles**: the app names one with the `Kith-Profile` header, and kithd refuses
   anything outside it (`internal/daemon/named.go`). A phone is a profile like a laptop.
 
@@ -57,24 +53,31 @@ backlog for `NotificationStream` ([Notifications](#notifications)).
 
 ## The app
 
-- **Kotlin, Jetpack Compose**, one activity, `minSdk` 29 (TLS 1.3 without a bundled
-  provider). In this repo under `android/`, as the desktop window is under `desktop/`:
-  its wire types are generated from `api/proto` by buf, as `desktop/src/gen` is, and
-  `make proto-check` holds them in sync.
-- **The device key in Android Keystore**: P-256, non-exportable, in StrongBox when the
-  phone has one, made at first start. No recovery key: a lost phone is removed on the
-  bridge (`kith devices remove`) and the next one paired, as remote.md says for any
-  device. `kith devices rotate` works from the phone later, not in phase one.
-- **The bridges it paired with**, each an address list and an ID, as `[[bridge]]` in
-  `device.toml`, kept in the app's private storage.
-- **Its own SQLite cache** of the bridge's answers (rail, rooms, unread, each room's
-  recent timeline), so the app starts on the last screen it showed and reads offline.
-  It mirrors kith-proxy's store (#632: a cache of answers, rooms by integer key, deleted
-  when the bridge refuses this device) without sharing its code, which is Go. Offline
-  search and image previews follow 1c's steps 3 and 4, not phase one.
+Two parts in one APK, under `android/` in this repo:
+
+- **Go: the client and the window.** `gogio -buildmode archive` builds an AAR of a Go
+  main: kith-gio's screens laid out for a phone (one pane at a time, touch, the soft
+  keyboard), over the code every other client uses: `daemon.Remote`, `internal/pairing`,
+  and kith-proxy's store and failover (`internal/clientstore`, #632; #670) run in the
+  app's own process instead of as a proxy. The desktop and the phone share one window
+  codebase, as #666 began.
+- **Kotlin: only what Android asks for in Java.** An activity that hosts the Gio view;
+  the device key in Keystore (P-256, non-exportable, in StrongBox when the phone has
+  one), signing for Go over JNI (`app.JavaVM`, `app.AppContext`); the UnifiedPush
+  receiver; the foreground service; posting notifications. Each crosses to Go through a
+  few exported functions, not the wire.
+
+Around them:
+
+- **No recovery key.** A lost phone is removed on the bridge (`kith devices remove`) and
+  the next one paired, as remote.md says for any device.
+- **The cache** is `internal/clientstore` in the app's private files. Its sealing key is
+  kept beside it in those files, with backups off (`allowBackup="false"`): Android's
+  sandbox and file-based encryption are what protect it ([Decisions](#decisions), 2).
 - **Sending only when connected**: the composer's send is off while no bridge answers.
-- **Failing over** across its bridges per 1b once 1b's heartbeat exists; until then it
-  dials the first bridge that answers, as `kith join` does.
+- **Failing over** across the bridges it joined, by #670's rules, once the proxy's
+  logic is a package the app links.
+- **`minSdk`** is what Gio and UnifiedPush need; Go's TLS needs nothing of Android.
 
 ## Notifications
 
@@ -104,41 +107,34 @@ Two changes on kithd's side:
 Each its own PR, with a failure review where CONTRIBUTING.md asks for one (the push sink
 and the cache do).
 
-1. **`buf breaking`** against `origin/main` in CI's proto job, so a change that breaks a
-   released app's wire fails before merge.
-2. **The app's frame**: `android/` with Gradle, generated wire types, the device key in
-   Keystore and its ID, checked against IDs `internal/devicekey` computes; a CI job that
-   builds the APK and runs its unit tests.
-3. **Join**: scan or paste a `kith://pair` URI, `Pair`, the six digits, the bridge kept;
-   the pinned TLS dial; choosing a profile.
-4. **Read**: the rail, rooms with unread counts, a room's timeline and new messages as
-   they arrive; marking read.
-5. **Send**: the composer, text and replies, only when connected.
-6. **The cache**: start from it, read offline, delete it when the bridge refuses the
-   device.
-7. **Notifications while open**, then **the backlog** (`since`), then **the push sink
-   and UnifiedPush** (the new call, `internal/notify`'s sink, the app's receiver), then
-   the foreground-service fallback.
-8. **Failover** across bridges, after 1b's heartbeat and the proxy's failover.
+1. ~~**`buf breaking`**~~ against the base in CI's proto job (#642).
+2. **The frame**: `android/` with Gradle and the Kotlin shell, a Go main built by
+   `gogio` into an AAR, the device key in Keystore and a Go `crypto.Signer` over it whose
+   ID matches what `internal/devicekey` computes for the same public key; a CI job that
+   builds the APK and runs the shell's and the Go main's tests.
+3. **Join**: scan or paste a `kith://pair` URI, the six digits, the bridge kept;
+   choosing a profile.
+4. **The proxy as a package**: kith-proxy's routing, held answers and failover move from
+   `cmd/kith-proxy` into an internal package that kith-proxy and the app both run.
+5. **Read**: kith-gio's rail, rooms and timeline in a phone layout; marking read.
+6. **Send**: the composer, text and replies, only when connected.
+7. **Notifications while open**, then ~~**the backlog**~~ (`since_unix_ms`), then **the
+   push sink and UnifiedPush** (the call registering an endpoint, `internal/notify`'s
+   sink, the shell's receiver), then the foreground-service fallback.
 
 Phase two, not planned yet: the spikes, then a bridge on the phone (Phase 6), Matrix
 single sign-on from a remote client, settings on the phone.
 
-## Decisions for Eugene
+## Decisions
 
-Each has a recommendation; the steps above assume it.
+Asked on the board 2026-12-18 (task roadmap-kith-android), after #641 merged with them
+open:
 
-1. **Where the app lives.** (a) `android/` in this repo, generated from `api/proto` with
-   the rest *(recommended: one schema, one proto check, as the desktop)*; (b) a repo of
-   its own, pinning kith's protos by commit.
-2. **The cache's sealing.** kithd's cache and kith-proxy's store are sealed
-   (`internal/sealeddb`) because a Linux home directory is readable by every process of
-   the user. (a) Android's app sandbox and file-based encryption only, with backups off
-   (`allowBackup="false"`) *(recommended: no other app can read it, and it adds no
-   dependency)*; (b) SQLCipher with a key wrapped by Keystore.
-3. **Push in phase one.** (a) Step 7 as written: the sink and UnifiedPush are part of
-   phase one *(recommended: a phone that notifies only while open is not one to rely
-   on)*; (b) phase one ends at the cache, push in phase two.
-4. **Where it builds.** No JDK or Android SDK is installed here. (a) CI builds and tests
-   it, and a JDK 17 and the SDK's command-line tools go in `~/.local` here for running
-   it on a phone over adb *(recommended)*; (b) CI only, APKs from CI's artifacts.
+- **Stack: Go and Gio in a thin Kotlin shell**, not an all-Kotlin app. Since #641,
+  Gio became the desktop's next window (#666) and kith-proxy gained its store and
+  failover in Go (#632, #670); a Kotlin app would write pairing, the pinned dial, the
+  cache and failover a second time. The cost: Gio's text input and accessibility on
+  Android are less native than Compose's.
+- **#641's four, as recommended**: the app in `android/` in this repo; the cache
+  protected by the sandbox, no SQLCipher; push in phase one; built in CI and here (a JDK
+  17 and the Android SDK and NDK in `~/.local/opt` on the elitedesk).
