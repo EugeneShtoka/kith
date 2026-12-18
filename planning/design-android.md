@@ -2,7 +2,7 @@
 
 Status: drafted 2026-11-25, decided 2026-12-18 ([Decisions](#decisions)): the app is
 kith's Go client and a Gio window inside a thin Kotlin shell. Built: the `buf breaking`
-check (#642); the `NotificationStream` backlog is in review. It narrows design-clients.md's Phase 5 to a first phase and leaves its Phase 6 (a bridge on
+check (#642); the `NotificationStream` backlog is in review (#673). It narrows design-clients.md's Phase 5 to a first phase and leaves its Phase 6 (a bridge on
 the phone) for later. It changes nothing in [design-clients.md](design-clients.md),
 [design-desktop-cache.md](design-desktop-cache.md) or
 [design-failover.md](design-failover.md); the steps below follow them.
