@@ -259,14 +259,16 @@ func (h *held) CachedTimeline(ctx context.Context, r *connect.Request[v1.CachedT
 const changesBehind = 5000
 
 // Messages is the store's own numbering of what it holds, resumed as kithd resumes
-// its own: a client from the bridge's numbering is told to read again, and reads the
-// store; once the proxy is live, the stream ends, and reopened through the bridge is
-// told to read again there.
+// its own, and followed as the store takes more: every client reads this numbering,
+// live or held, so a bridge going away or an account moving to another bridge never
+// has it read again (design-failover.md, call 6). A client from a bridge's numbering
+// is told to read again, and reads the store.
 func (h *held) Messages(ctx context.Context, r *connect.Request[v1.MessagesRequest], st *connect.ServerStream[v1.MessagesResponse]) error {
 	profile, named, err := h.profile(ctx, r.Header().Get(profileHeader))
 	if err != nil {
 		return err
 	}
+	more := h.store.Changed()
 	last, err := h.store.Seq(ctx)
 	if err != nil {
 		return connect.NewError(connect.CodeUnavailable, err)
@@ -276,18 +278,28 @@ func (h *held) Messages(ctx context.Context, r *connect.Request[v1.MessagesReque
 	if since := r.Msg.GetSinceChange(); r.Msg.GetSinceEpoch() == epoch && since <= last && last-since <= changesBehind {
 		from, readAgain = since, false
 	}
-	if err := st.Send(&v1.MessagesResponse{Epoch: epoch, Change: from, ReadAgain: readAgain}); err != nil {
-		return fmt.Errorf("kith-proxy: send: %w", err)
+	if serr := st.Send(&v1.MessagesResponse{Epoch: epoch, Change: from, ReadAgain: readAgain}); serr != nil {
+		return fmt.Errorf("kith-proxy: send: %w", serr)
 	}
 	scope := ""
 	if named {
 		scope = profile
 	}
-	if err := h.replay(ctx, st, from, last, scope); err != nil {
-		return err
+	for {
+		if rerr := h.replay(ctx, st, from, last, scope); rerr != nil {
+			return rerr
+		}
+		from = last
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-more:
+		}
+		more = h.store.Changed()
+		if last, err = h.store.Seq(ctx); err != nil {
+			return connect.NewError(connect.CodeUnavailable, err)
+		}
 	}
-	<-ctx.Done()
-	return nil
 }
 
 // replay sends the changes numbered after from up to last, of the rooms profile holds

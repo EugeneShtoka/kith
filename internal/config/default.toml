@@ -1211,6 +1211,19 @@ listen = []
 # message = 5
 # warning = 10
 # error   = 0
+
+# Failover between bridges: a client's kith-proxy listens to every bridge in its
+# device.toml's [[bridge]] list and takes each network account from the highest one
+# that holds it (connected, caught up and heard within its network's window). A
+# bridge whose connection drops loses its accounts at once; one that says nothing for
+# stale_after loses them too. An account moves back up to a higher bridge once that
+# bridge has held it for move_back_after. A device's own [failover] overrides this
+# key by key.
+[failover]
+# How long a bridge may say nothing before its accounts move to another.
+stale_after = "90s"
+# How long a higher bridge must hold an account before it moves back there.
+move_back_after = "2m"
 # Your own commands: `/zoom` runs the executable `zoom` in `dir`, and its stdout lands
 # in the composer for you to send or not. A non-zero exit, timeout or empty output
 # leaves the composer untouched and says why. Built-ins of the same name win.

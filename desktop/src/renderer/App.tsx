@@ -1349,6 +1349,15 @@ function Badge({ count, mentions }: { count: number; mentions: number }) {
   );
 }
 
+/** FailedOver names the bridges kith-proxy serves the accounts from, when that is not just the one joined. */
+function FailedOver({ status, bridge }: { status: StatusResponse | undefined; bridge: string }) {
+  const via = [...new Set((status?.networks ?? []).map((n) => n.bridge).filter((b) => b !== ""))];
+  if (via.length === 0 || (via.length === 1 && via[0] === bridge)) {
+    return null;
+  }
+  return <p className="banner">Accounts served via bridge {via.join(", ")}.</p>;
+}
+
 function Banner({ link, status, bridge }: { link: Link; status: StatusResponse | undefined; bridge: string }) {
   if (status?.waiting) {
     return <p className="banner waiting">kithd is waiting: {status.waiting}</p>;
@@ -1372,7 +1381,7 @@ function Banner({ link, status, bridge }: { link: Link; status: StatusResponse |
           </p>
         );
       }
-      return null;
+      return <FailedOver status={status} bridge={bridge} />;
   }
 }
 

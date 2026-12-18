@@ -104,3 +104,46 @@ func RepinBridge(path string, from, to devicekey.ID) (config.Bridge, error) {
 	}
 	return now.Bridges[i], nil
 }
+
+// FollowRoster makes the device file at path's [[bridge]] list the mesh's roster
+// (design-failover.md, call 4): asked of the bridge whose device ID is selfID, whose
+// roster's other bridges are peers. An entry neither self nor a peer is dropped, and a peer the
+// list lacks is added with the roster's name and addresses; one with no address to
+// dial is left out. Entries kept keep what they say. It reports whether it wrote.
+func FollowRoster(path, selfID string, peers []config.Bridge) (bool, error) {
+	self, err := devicekey.ParseID(selfID)
+	if err != nil {
+		return false, fmt.Errorf("the roster's bridge: %w", err)
+	}
+	was, err := config.LoadDevice(path)
+	if err != nil {
+		return false, fmt.Errorf("the device file: %w", err)
+	}
+	idOf := func(b config.Bridge) devicekey.ID {
+		id, _ := devicekey.ParseID(b.ID) // one unreadable is no bridge of the roster's
+		return id
+	}
+	inRoster := func(id devicekey.ID) bool {
+		return id == self || slices.ContainsFunc(peers, func(p config.Bridge) bool { return idOf(p) == id })
+	}
+	now := was.Clone()
+	now.Bridges = slices.DeleteFunc(now.Bridges, func(b config.Bridge) bool { return !inRoster(idOf(b)) })
+	for _, p := range peers {
+		if len(p.Addresses) == 0 || slices.ContainsFunc(now.Bridges, func(b config.Bridge) bool { return idOf(b) == idOf(p) }) {
+			continue
+		}
+		now.Bridges = append(now.Bridges, p)
+	}
+	if slices.EqualFunc(was.Bridges, now.Bridges, func(a, b config.Bridge) bool {
+		return a.Name == b.Name && a.ID == b.ID && slices.Equal(a.Addresses, b.Addresses)
+	}) {
+		return false, nil
+	}
+	if err := ValidateDevice(now); err != nil {
+		return false, fmt.Errorf("the device file: %w", err)
+	}
+	if _, err := config.UpdateDevice(path, was, now); err != nil {
+		return false, fmt.Errorf("write the device file: %w", err)
+	}
+	return true, nil
+}

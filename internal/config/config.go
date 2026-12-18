@@ -53,7 +53,8 @@ type Config struct {
 	Storage        Storage       `toml:"storage"`
 	Backup         Backup        `toml:"backup"`
 	Remote         Remote        `toml:"remote"`
-	GUI            GUI           `toml:"gui"` // graphical clients', every device's; a device's own overrides it
+	GUI            GUI           `toml:"gui"`      // graphical clients', every device's; a device's own overrides it
+	Failover       Failover      `toml:"failover"` // every device's; a device's own overrides it
 	Tags           []Tag         `toml:"tag"`
 	Profiles       []Profile     `toml:"profile"`
 	Filters        []Filter      `toml:"filter"`

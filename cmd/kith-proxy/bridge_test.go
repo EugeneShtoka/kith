@@ -24,8 +24,10 @@ import (
 	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/api/backend/v1/backendv1connect"
 	"github.com/EugeneShtoka/kith/internal/clientstore"
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/sealeddb"
+	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
 // fakeBridge is a kithd's answers as kith-proxy reads them: profiles, each with its
@@ -51,6 +53,11 @@ type fakeBridge struct {
 	// onTimeline, when set, runs after CachedTimeline read its page and before it
 	// answers: what happens meanwhile is newer than the page.
 	onTimeline func(room string)
+	// silent has its streams say nothing more, their connections left open: a network
+	// that stops passing anything without closing.
+	silent atomic.Bool
+	// changedAt is when each change was made, which a stream resumed from a time reads.
+	changedAt []time.Time
 }
 
 func newFakeBridge(sets map[string][]string, profiles ...string) *fakeBridge {
@@ -94,6 +101,7 @@ func (f *fakeBridge) post(room, body string) {
 	}
 	f.msgs[room] = append(f.msgs[room], m)
 	f.changes = append(f.changes, m)
+	f.changedAt = append(f.changedAt, time.Now())
 	f.ring()
 }
 
@@ -111,6 +119,7 @@ func (f *fakeBridge) edit(room, body string) {
 	}
 	msgs[0] = m
 	f.changes = append(f.changes, m)
+	f.changedAt = append(f.changedAt, time.Now())
 	f.ring()
 }
 
@@ -126,7 +135,7 @@ func (f *fakeBridge) clear(room, body string) {
 		m.Body = body
 		msgs[0] = m
 	}
-	f.changes = nil
+	f.changes, f.changedAt = nil, nil
 	f.ring()
 }
 
@@ -357,8 +366,19 @@ func (f *fakeBridge) Messages(ctx context.Context, r *connect.Request[v1.Message
 	epoch, last := f.epoch, int64(len(f.changes))
 	f.mu.Unlock()
 	at, readAgain := last, r.Msg.GetSinceEpoch() != ""
-	if r.Msg.GetSinceEpoch() == epoch && r.Msg.GetSinceChange() <= last {
+	switch {
+	case r.Msg.GetSinceEpoch() == epoch && r.Msg.GetSinceChange() <= last:
 		at, readAgain = r.Msg.GetSinceChange(), false
+	case r.Msg.GetSinceUnixMs() != 0:
+		// As kithd: every change at or after the time less two minutes.
+		from := time.UnixMilli(r.Msg.GetSinceUnixMs()).Add(-2 * time.Minute)
+		f.mu.Lock()
+		at = int64(slices.IndexFunc(f.changedAt, func(t time.Time) bool { return !t.Before(from) }))
+		f.mu.Unlock()
+		if at < 0 {
+			at = last
+		}
+		readAgain = false
 	}
 	if err := st.Send(&v1.MessagesResponse{Epoch: epoch, Change: at, ReadAgain: readAgain}); err != nil {
 		return err
@@ -372,6 +392,9 @@ func (f *fakeBridge) Messages(ctx context.Context, r *connect.Request[v1.Message
 		}
 		pending := slices.Clone(f.changes[at:])
 		f.mu.Unlock()
+		if f.silent.Load() {
+			pending = nil
+		}
 		for _, m := range pending {
 			at++
 			if err := st.Send(&v1.MessagesResponse{Message: m, Epoch: epoch, Change: at}); err != nil {
@@ -499,7 +522,10 @@ type servedProxy struct {
 
 func serveProxyOf(t *testing.T, r *reachable, store *clientstore.Store, path string, run bool) *servedProxy {
 	t.Helper()
-	p := newProxy(t.Context(), r.upstream(), store, path, slog.New(slog.DiscardHandler))
+	log := slog.New(slog.DiscardHandler)
+	times, _ := setup.Failover(config.Failover{})
+	rt := newRoutes([]*bridge{newBridge(config.Bridge{Name: "one", ID: "one"}, r.upstream(), log)}, times, log)
+	p := newProxy(t.Context(), rt, store, path, log)
 	socket := filepath.Join(t.TempDir(), "proxy.sock")
 	ln, err := daemon.Listen(t.Context(), socket)
 	if err != nil {

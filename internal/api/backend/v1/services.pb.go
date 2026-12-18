@@ -14989,7 +14989,11 @@ type NetworkStatus struct {
 	NotOurs bool `protobuf:"varint,8,opt,name=not_ours,json=notOurs,proto3" json:"not_ours,omitempty"`
 	// Matrix only: this device cross-signed and holding the key backup's key or room
 	// keys, or no cross-signing to verify against.
-	KeysReady     bool `protobuf:"varint,9,opt,name=keys_ready,json=keysReady,proto3" json:"keys_ready,omitempty"`
+	KeysReady bool `protobuf:"varint,9,opt,name=keys_ready,json=keysReady,proto3" json:"keys_ready,omitempty"`
+	// The bridge this account is served from, as the device's [[bridge]] list names it:
+	// set only by kith-proxy, which takes each account from the bridge where it is
+	// active (design-failover.md, call 2). Unset from kithd itself.
+	Bridge        string `protobuf:"bytes,10,opt,name=bridge,proto3" json:"bridge,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15085,6 +15089,13 @@ func (x *NetworkStatus) GetKeysReady() bool {
 		return x.KeysReady
 	}
 	return false
+}
+
+func (x *NetworkStatus) GetBridge() string {
+	if x != nil {
+		return x.Bridge
+	}
+	return ""
 }
 
 type SelvesRequest struct {
@@ -22726,7 +22737,7 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x03why\x18\x02 \x01(\tR\x03why\"/\n" +
 	"\x1bDismissBackupWarningRequest\x12\x10\n" +
 	"\x03dir\x18\x01 \x01(\tR\x03dir\"\x1e\n" +
-	"\x1cDismissBackupWarningResponse\"\xd2\x02\n" +
+	"\x1cDismissBackupWarningResponse\"\xea\x02\n" +
 	"\rNetworkStatus\x12\x18\n" +
 	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x18\n" +
 	"\aaccount\x18\x02 \x01(\tR\aaccount\x12.\n" +
@@ -22737,7 +22748,9 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\tcaught_up\x18\a \x01(\bR\bcaughtUp\x12\x19\n" +
 	"\bnot_ours\x18\b \x01(\bR\anotOurs\x12\x1d\n" +
 	"\n" +
-	"keys_ready\x18\t \x01(\bR\tkeysReady\"\x0f\n" +
+	"keys_ready\x18\t \x01(\bR\tkeysReady\x12\x16\n" +
+	"\x06bridge\x18\n" +
+	" \x01(\tR\x06bridge\"\x0f\n" +
 	"\rSelvesRequest\"\"\n" +
 	"\x0eSelvesResponse\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\"\x12\n" +

@@ -20,6 +20,7 @@ import (
 	"math"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/EugeneShtoka/kith/internal/sealeddb"
@@ -82,6 +83,10 @@ var setup = sealeddb.Setup{Pragmas: []string{"synchronous(NORMAL)"}, TxLock: "im
 type Store struct {
 	db    *sql.DB
 	epoch string
+
+	mu sync.Mutex
+	// changed is closed, and made anew, each time changes are numbered.
+	changed chan struct{}
 }
 
 // Open opens the store at path with key, making it when there is none, and rebuilding
@@ -105,7 +110,7 @@ func open(ctx context.Context, path string, key []byte) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("clientstore: %w", err)
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, changed: make(chan struct{})}
 	if err := s.init(ctx); err != nil {
 		_ = db.Close() // the init failure is the report
 		return nil, err
@@ -169,6 +174,21 @@ func Remove(path string) error {
 // Epoch names this store's change numbering; a new file numbers anew.
 func (s *Store) Epoch() string { return s.epoch }
 
+// Changed is a channel closed once changes after now are numbered.
+func (s *Store) Changed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changed
+}
+
+// numbered says changes were numbered, to those waiting on Changed.
+func (s *Store) numbered() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	close(s.changed)
+	s.changed = make(chan struct{})
+}
+
 func (s *Store) tx(ctx context.Context, f func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -211,12 +231,16 @@ func (s *Store) Seq(ctx context.Context) (int64, error) { return lastSeq(ctx, s.
 // change, with the stream's position in the same transaction: a store stopped
 // mid-write resumes where it stood.
 func (s *Store) PutStream(ctx context.Context, room string, msgs []Message, stream, epoch string, change int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := put(ctx, tx, room, msgs, math.MaxInt64); err != nil {
 			return err
 		}
 		return putPosition(ctx, tx, stream, epoch, change)
 	})
+	if err == nil && len(msgs) > 0 {
+		s.numbered()
+	}
+	return err
 }
 
 // Asked is where the store stands as a page of history is asked for: its last change,
@@ -238,6 +262,11 @@ func (s *Store) Ask(ctx context.Context) (Asked, error) {
 // marked filled, unless its rooms were marked to fill again since the page was asked:
 // the page is older than what made them so.
 func (s *Store) PutPage(ctx context.Context, room string, msgs []Message, asked Asked) error {
+	defer func() {
+		if len(msgs) > 0 {
+			s.numbered()
+		}
+	}()
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := put(ctx, tx, room, msgs, asked.seq); err != nil {
 			return err
@@ -446,6 +475,16 @@ func (s *Store) SetRooms(ctx context.Context, profile string, rooms []string) er
 		}
 		return nil
 	})
+}
+
+// Known reports whether any profile's set holds room.
+func (s *Store) Known(ctx context.Context, room string) (bool, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sets s JOIN rooms r ON r.id = s.room
+		WHERE r.room = ?`, room).Scan(&n); err != nil {
+		return false, fmt.Errorf("clientstore: does any profile hold %s: %w", room, err)
+	}
+	return n > 0, nil
 }
 
 // Holds reports whether profile's set holds room.

@@ -361,10 +361,11 @@ func heldRooms(t *testing.T, c backendv1connect.BackendServiceClient, profile st
 	return rooms
 }
 
-// Concurrent: a client's stream forwarded ends once the bridge has been out of reach
-// for heldAfter, and reopened it is told to read again from the store, which answers;
-// once the bridge has answered for liveAfter the held stream ends, and reopened it is
-// forwarded and told to read again from the bridge.
+// Concurrent: a client's message stream is the store's, live or held, and follows it
+// as messages arrive. It ends once the bridge has been out of reach for heldAfter, and
+// reopened from where it stood it resumes there, the store answering the rest; once
+// the bridge has answered for liveAfter it ends again and resumes again: no switch has
+// it read again (design-failover.md, call 6).
 func TestAClientIsSwitchedBetweenTheBridgeAndTheStore(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -374,26 +375,30 @@ func TestAClientIsSwitchedBetweenTheBridgeAndTheStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.Receive() || st.Msg().GetEpoch() != w.f.epoch {
-		t.Fatalf("the forwarded stream's first frame = %v, %v", st.Msg(), st.Err())
+	if !st.Receive() || st.Msg().GetEpoch() != w.store.Epoch() || st.Msg().GetReadAgain() {
+		t.Fatalf("the live stream's first frame = %v, %v; want the store's epoch", st.Msg(), st.Err())
 	}
-	bridgeAt := st.Msg().GetChange()
+	w.f.say("!a", "said live")
+	at := st.Msg().GetChange()
+	for st.Receive() {
+		at = st.Msg().GetChange()
+		if st.Msg().GetMessage().GetBody() == "said live" {
+			break
+		}
+	}
 
 	w.r.setDown(true)
 	ended := time.Now()
 	for st.Receive() {
+		at = st.Msg().GetChange()
 	}
 	_ = st.Close()
-	held, err := openResumed(t, c, w.f.epoch, bridgeAt, heldAfter+5*time.Second)
+	held, err := openResumed(t, c, w.store.Epoch(), at, heldAfter+5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(ended); took < heldAfter-2*time.Second {
-		t.Errorf("held after %s out of reach, want about %s", took, heldAfter)
-	}
-	first := held.Msg()
-	if !first.GetReadAgain() || first.GetEpoch() != w.store.Epoch() {
-		t.Errorf("the held stream's first frame = %v, want read again in the store's epoch %s", first, w.store.Epoch())
+	if first := held.Msg(); first.GetReadAgain() || first.GetEpoch() != w.store.Epoch() || first.GetChange() != at {
+		t.Errorf("the stream reopened held = %v, want it resumed at %d", first, at)
 	}
 	status, err := c.Status(t.Context(), connect.NewRequest(&v1.StatusRequest{}))
 	if err != nil {
@@ -413,22 +418,30 @@ func TestAClientIsSwitchedBetweenTheBridgeAndTheStore(t *testing.T) {
 	w.r.setDown(false)
 	back := time.Now()
 	for held.Receive() {
+		at = held.Msg().GetChange()
 	}
 	_ = held.Close()
 	if took := time.Since(back); took < liveAfter-time.Second || took > liveAfter+5*time.Second {
 		t.Errorf("live after the bridge answered for %s, want about %s", took, liveAfter)
 	}
-	live, err := openResumed(t, c, first.GetEpoch(), first.GetChange(), 5*time.Second)
+	live, err := openResumed(t, c, w.store.Epoch(), at, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = live.Close() }()
 	if status, err := c.Status(t.Context(), connect.NewRequest(&v1.StatusRequest{})); err != nil || status.Msg.GetHeldSince() != nil {
 		t.Errorf("Status live = %v, %v; want no held_since", status, err)
 	}
-	if m := live.Msg(); !m.GetReadAgain() || m.GetEpoch() != w.f.epoch {
-		t.Errorf("the stream reopened live = %v, want read again in the bridge's epoch", m)
+	if m := live.Msg(); m.GetReadAgain() || m.GetEpoch() != w.store.Epoch() {
+		t.Errorf("the stream reopened live = %v, want it resumed in the store's epoch", m)
 	}
-	_ = live.Close()
+	w.f.say("!c", "said once back")
+	for live.Receive() {
+		if live.Msg().GetMessage().GetBody() == "said once back" {
+			return
+		}
+	}
+	t.Errorf("the live stream ended before the message said once back: %v", live.Err())
 }
 
 // openResumed opens Messages from epoch and change until it answers, within d, and

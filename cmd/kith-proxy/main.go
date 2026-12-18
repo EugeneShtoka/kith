@@ -1,13 +1,16 @@
 // Command kith-proxy is the link every client on a machine that joined a bridge
 // elsewhere has to it: kith, kith-mcp, kith-notify and the desktop's relay dial its
-// socket when it answers, and it forwards BackendService to the bridge with this
-// device's key, so the bridge sees one client per machine whatever runs. It runs as a
-// user service; where the device file names no bridge, or another kith-proxy holds the
-// lock, it exits at once.
+// socket when it answers, and it forwards BackendService to the bridges with this
+// device's key, so a bridge sees one client per machine whatever runs. It hears every
+// bridge of the device file's [[bridge]] list, which it keeps to the mesh's roster, and
+// serves each network account from the bridge where it is active
+// (planning/design-failover.md, step 5). It runs as a user service; where the device
+// file names no bridge, or another kith-proxy holds the lock, it exits at once.
 package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,12 +18,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/EugeneShtoka/kith/internal/buildinfo"
 	"github.com/EugeneShtoka/kith/internal/clientstore"
 	"github.com/EugeneShtoka/kith/internal/config"
+	"google.golang.org/protobuf/proto"
+
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/keystore"
@@ -64,7 +72,7 @@ func run(ctx context.Context, log *slog.Logger, configPath string) error {
 		}
 		path = resolved
 	}
-	b, joined, err := setup.JoinedBridge(path)
+	_, joined, err := setup.JoinedBridge(path)
 	if err != nil {
 		return err
 	}
@@ -93,47 +101,69 @@ func run(ctx context.Context, log *slog.Logger, configPath string) error {
 			log.Warn("releasing kith-proxy's lock", "err", rerr)
 		}
 	}()
-	return serve(ctx, log, path, b, storage, allowFile, lock)
+	for {
+		dev, err := config.LoadDevice(config.DevicePath(path))
+		if err != nil {
+			return fmt.Errorf("reading the device file: %w", err)
+		}
+		if err := setup.ValidateDevice(dev); err != nil {
+			return fmt.Errorf("the device file: %w", err)
+		}
+		if err := serve(ctx, log, path, dev, storage, allowFile, lock); !errors.Is(err, errRoster) {
+			return err
+		}
+		log.Info("the mesh's bridges changed: serving them anew")
+	}
 }
 
-// serve forwards to the bridge b on lock's socket until ctx ends, dialing it with this
-// machine's device key (storage's).
-func serve(ctx context.Context, log *slog.Logger, path string, b config.Bridge, storage domain.Storage, allowFile bool, lock *daemon.Lock) error {
+// errRoster is the device file's [[bridge]] list rewritten from the mesh's roster:
+// serve starts again on it.
+var errRoster = errors.New("kith-proxy: the bridges changed")
+
+// serve serves on lock's socket, over the bridges dev lists, dialing each with this
+// machine's device key (storage's), until ctx ends or the mesh's roster changes the
+// list (errRoster).
+func serve(ctx context.Context, log *slog.Logger, path string, dev config.Device, storage domain.Storage, allowFile bool, lock *daemon.Lock) error {
 	cert, err := keystore.ClientCertificate(storage, allowFile)
 	if err != nil {
-		return fmt.Errorf("dialing bridge %s: %w", b.Name, err)
+		return fmt.Errorf("dialing the bridges: %w", err)
 	}
-	pinned := b.ID
-	// shortcut: a key the bridge rotates while this runs is followed at the next start,
-	// as kith-notify's is; the bridge answers on the old one for 30 days meanwhile.
-	if b, err = daemon.FollowRotation(ctx, cert, config.DevicePath(path), b); err != nil {
-		return fmt.Errorf("following bridge %s's new key: %w", b.Name, err)
-	}
-	up, err := daemon.BridgeUpstream(cert, b)
+	bridges, ids, err := dialBridges(ctx, cert, config.DevicePath(path), dev.Bridges, log)
 	if err != nil {
-		return fmt.Errorf("dialing bridge %s: %w", b.Name, err)
+		return err
 	}
-	store, err := openStore(ctx, storage, b.ID, pinned)
+	store, err := openStore(ctx, storage, bridges[0].conf.ID, ids)
 	if err != nil {
-		log.Warn("no store of the bridge's answers: kith-proxy only forwards", "err", err)
+		log.Warn("no store of the bridges' answers: kith-proxy only forwards", "err", err)
 	}
 	ln, err := lock.Listen(ctx)
 	if err != nil {
 		closeStore(store, log)
 		return fmt.Errorf("kith-proxy's socket: %w", err)
 	}
-	p := newProxy(ctx, up, store, storage.ProxyStorePath(), log)
+	rt := newRoutes(bridges, failoverTimes(ctx, store, dev, log), log)
+	p := newProxy(ctx, rt, store, storage.ProxyStorePath(), log)
 	runCtx, stopRun := context.WithCancel(ctx)
 	ran := make(chan struct{})
 	go func() { defer close(ran); p.run(runCtx) }()
+	roster := make(chan struct{})
+	go func() {
+		if followRoster(runCtx, rt, config.DevicePath(path), log) {
+			close(roster)
+		}
+	}()
 	srv := &http.Server{Handler: p.handler(), ReadHeaderTimeout: readHeaderTimeout}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.Info("serving this machine's clients", "bridge", b.Name, "socket", lock.Socket(), "store", store != nil)
+	log.Info("serving this machine's clients", "bridges", len(bridges), "socket", lock.Socket(), "store", store != nil)
 	var serveErr error
 	select {
 	case err := <-served:
 		serveErr = fmt.Errorf("serve: %w", err)
+	case <-roster:
+		serveErr = errRoster
+		_ = srv.Close() // ignored: the clients reopen what it cut on the next one
+		<-served
 	case <-ctx.Done():
 		// Each client's streams end with it. A client chose the proxy as it started, so
 		// it reopens them on this socket: answered again once the proxy is restarted, as
@@ -150,17 +180,101 @@ func serve(ctx context.Context, log *slog.Logger, path string, b config.Bridge, 
 	return serveErr
 }
 
+// dialBridges is each of list, dialed as the device whose certificate is cert, and
+// every ID each was known by: as pinned, and as it rotated to since.
+func dialBridges(ctx context.Context, cert tls.Certificate, devicePath string, list []config.Bridge, log *slog.Logger) ([]*bridge, []string, error) {
+	bridges := make([]*bridge, 0, len(list))
+	ids := make([]string, 0, 2*len(list))
+	for _, pinned := range list {
+		ids = append(ids, pinned.ID)
+		// shortcut: a key a bridge rotates while this runs is followed at the next start,
+		// as kith-notify's is; the bridge answers on the old one for 30 days meanwhile.
+		b, err := daemon.FollowRotation(ctx, cert, devicePath, pinned)
+		if err != nil {
+			return nil, nil, fmt.Errorf("following bridge %s's new key: %w", b.Name, err)
+		}
+		up, err := daemon.BridgeUpstream(cert, b)
+		if err != nil {
+			return nil, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
+		}
+		ids = append(ids, b.ID)
+		bridges = append(bridges, newBridge(b, up, log))
+	}
+	return bridges, ids, nil
+}
+
+// failoverTimes is [failover] for this device: device.toml's over the bridges' config
+// as the store kept it last; the defaults where neither says, or what they say is not
+// read.
+//
+// shortcut: the bridges' [failover] changing applies at the next start; follow
+// ConfigChanged if that shows.
+func failoverTimes(ctx context.Context, store *clientstore.Store, dev config.Device, log *slog.Logger) setup.FailoverTimes {
+	shared := config.Failover{}
+	if store != nil {
+		if names, err := knownProfiles(ctx, store); err == nil && len(names) > 0 {
+			if b, ok, err := store.Answer(ctx, "GetConfig", names[0], emptyKey); err == nil && ok {
+				var res v1.GetConfigResponse
+				if proto.Unmarshal(b, &res) == nil {
+					if cfg, err := config.Decode(res.GetConfig()); err == nil {
+						shared = cfg.Failover
+					}
+				}
+			}
+		}
+	}
+	times, err := setup.Failover(dev.Failover.Over(shared))
+	if err != nil {
+		log.Warn("[failover] is not read: its defaults hold", "err", err)
+		times, _ = setup.Failover(config.Failover{})
+	}
+	return times
+}
+
+// rosterEvery is how often the bridges are asked for the mesh's roster.
+const rosterEvery = 10 * time.Minute
+
+// followRoster keeps the device file's [[bridge]] list the mesh's roster, asked of the
+// primary bridge now and each rosterEvery, until ctx ends: true once it rewrote it.
+// A bridge in no mesh, or not answering, changes nothing.
+func followRoster(ctx context.Context, rt *routes, devicePath string, log *slog.Logger) bool {
+	for {
+		sleep(ctx, firstWait)
+		if ctx.Err() != nil {
+			return false
+		}
+		b := rt.bridges[rt.primary()]
+		res, err := b.client.MeshStatus(ctx, connect.NewRequest(&v1.MeshStatusRequest{}))
+		if err == nil && !res.Msg.GetRemoved() && res.Msg.GetSelf() != "" {
+			peers := make([]config.Bridge, 0, len(res.Msg.GetPeers()))
+			for _, peer := range res.Msg.GetPeers() {
+				peers = append(peers, config.Bridge{
+					Name: peer.GetBridge().GetName(), ID: peer.GetBridge().GetId(), Addresses: peer.GetAddresses(),
+				})
+			}
+			changed, werr := setup.FollowRoster(devicePath, res.Msg.GetSelf(), peers)
+			if werr != nil {
+				log.Warn("keeping the bridges to the mesh's roster", "err", werr)
+			}
+			if changed {
+				return true
+			}
+		}
+		sleep(ctx, rosterEvery-firstWait)
+	}
+}
+
 // bridgeKey keeps the ID of the bridge a store was filled from.
 const bridgeKey = "bridge"
 
 // errCorruptStoreKey is a keyring entry that is not the store's key.
 var errCorruptStoreKey = errors.New("kith-proxy: the store's key in the keyring is corrupt")
 
-// openStore opens this machine's store of the bridge whose ID is id, sealed with a key
-// of its own in the keyring. A store filled from another bridge is deleted and made
-// again; one filled from pinned, which the bridge rotated away from as this started,
-// is the same bridge's.
-func openStore(ctx context.Context, storage domain.Storage, id, pinned string) (*clientstore.Store, error) {
+// openStore opens this machine's store of the bridges whose IDs are ids, kept as the
+// first's, id, sealed with a key of its own in the keyring. A store filled from a bridge
+// none of them is is deleted and made again; ids holds each bridge's key as pinned
+// before it rotated too.
+func openStore(ctx context.Context, storage domain.Storage, id string, ids []string) (*clientstore.Store, error) {
 	path := storage.ProxyStorePath()
 	key, err := keystore.LoadOrCreateKey(storage.KeyringService, storage.Instance+"|proxy-store", errCorruptStoreKey,
 		"delete it together with "+path+", which is filled again")
@@ -176,7 +290,7 @@ func openStore(ctx context.Context, storage domain.Storage, id, pinned string) (
 		_ = store.Close() // the read failure is the report
 		return nil, err
 	}
-	if was != "" && was != id && was != pinned {
+	if was != "" && !slices.Contains(ids, was) {
 		_ = store.Close() // deleted next
 		if rerr := clientstore.Remove(path); rerr != nil {
 			return nil, rerr

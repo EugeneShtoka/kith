@@ -28,6 +28,9 @@ type AccountStatus struct {
 	Phase   AccountPhase
 	// Detail is why it is logged out or failed, or what it waits for.
 	Detail string
+	// Bridge is the bridge kith-proxy serves it from, by its [[bridge]] name; empty from
+	// kithd itself.
+	Bridge string
 }
 
 // SyncFault returns nil when err (from api.Backend.Start) is only our own shutdown.

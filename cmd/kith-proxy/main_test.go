@@ -88,9 +88,9 @@ func TestNoBridgeJoinedIsNothingToDo(t *testing.T) {
 	}
 }
 
-// The store is the bridge's it was filled from: opened for another bridge it is made
-// anew; for the bridge it was filled from, or one whose key was rotated as the proxy
-// started (pinned), it keeps what it holds.
+// The store is the bridges' it was filled from: opened for bridges none of which it was
+// filled from it is made anew; for one it was filled from, or one whose key was rotated
+// as the proxy started (pinned), it keeps what it holds.
 func TestTheStoreIsOneBridges(t *testing.T) {
 	storage, _, err := setup.ClientStorage(clientConfig(t))
 	if err != nil {
@@ -101,7 +101,7 @@ func TestTheStoreIsOneBridges(t *testing.T) {
 	}
 	holds := func(id, pinned string) bool {
 		t.Helper()
-		s, err := openStore(t.Context(), storage, id, pinned)
+		s, err := openStore(t.Context(), storage, id, []string{pinned, id})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +125,8 @@ func TestTheStoreIsOneBridges(t *testing.T) {
 		{"opened again", "B1", "B1", true},
 		{"the bridge rotated to B2 as it started", "B2", "B1", true},
 		{"opened for B2 since", "B2", "B2", true},
-		{"joined another bridge", "C1", "C1", false},
+		{"a second bridge first in the list", "C1", "B2", true},
+		{"joined another mesh's bridge", "D1", "D1", false},
 	} {
 		if got := holds(step.id, step.pinned); got != step.want {
 			t.Errorf("%s: kept what it held = %v, want %v", step.name, got, step.want)

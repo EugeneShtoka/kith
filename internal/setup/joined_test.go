@@ -172,3 +172,55 @@ func readFile(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+// newID is a device ID of a key of its own.
+func newID(t *testing.T) devicekey.ID {
+	t.Helper()
+	key, err := devicekey.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := devicekey.IDOf(key.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// The [[bridge]] list follows the mesh's roster: a bridge it lacks is added with the
+// roster's name and addresses (none to dial: left out), one gone from the roster is
+// dropped, an entry kept keeps its own name and addresses, and the same roster again
+// writes nothing.
+func TestTheBridgesFollowTheRoster(t *testing.T) {
+	t.Parallel()
+	path := config.DevicePath(filepath.Join(t.TempDir(), "config.toml"))
+	home, old, vps, mailbox := newID(t), newID(t), newID(t), newID(t)
+	body := "[[bridge]]\nname = \"home\"\naddresses = [\"192.168.1.5:7443\"]\nid = \"" + home.String() + "\"\n" +
+		"[[bridge]]\nname = \"old\"\naddresses = [\"10.0.0.9:7443\"]\nid = \"" + old.String() + "\"\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	peers := []config.Bridge{
+		{Name: "vps", ID: vps.String(), Addresses: []string{"vps.example.org:7443"}},
+		{Name: "silent", ID: mailbox.String()},
+		{Name: "home again", ID: home.String(), Addresses: []string{"100.64.0.5:7443"}},
+	}
+	changed, err := setup.FollowRoster(path, home.String(), peers)
+	if err != nil || !changed {
+		t.Fatalf("FollowRoster = %v, %v; want it written", changed, err)
+	}
+	dev, err := config.LoadDevice(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []config.Bridge{
+		{Name: "home", ID: home.String(), Addresses: []string{"192.168.1.5:7443"}},
+		{Name: "vps", ID: vps.String(), Addresses: []string{"vps.example.org:7443"}},
+	}
+	if !reflect.DeepEqual(dev.Bridges, want) {
+		t.Errorf("the bridges = %+v, want %+v", dev.Bridges, want)
+	}
+	if changed, err := setup.FollowRoster(path, home.String(), peers); changed || err != nil {
+		t.Errorf("the same roster again = %v, %v; want nothing written", changed, err)
+	}
+}

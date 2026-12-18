@@ -1760,6 +1760,10 @@ message NetworkStatus {
   // Matrix only: this device cross-signed and holding the key backup's key or room
   // keys, or no cross-signing to verify against.
   bool keys_ready = 9;
+  // The bridge this account is served from, as the device's [[bridge]] list names it:
+  // set only by kith-proxy, which takes each account from the bridge where it is
+  // active (design-failover.md, call 2). Unset from kithd itself.
+  string bridge = 10;
 }
 
 message SelvesRequest {}

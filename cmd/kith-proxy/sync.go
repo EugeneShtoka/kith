@@ -25,8 +25,9 @@ import (
 const profileHeader = "Kith-Profile"
 
 const (
-	// messagesStream is the store's position in the bridge's Messages stream, asked in
-	// no profile, so it carries every room this device may read.
+	// messagesStream, then "/" and a bridge's ID, is the store's position in that
+	// bridge's Messages stream, asked in no profile, so it carries every room this
+	// device may read; alone, the one bridge's before the proxy followed several.
 	messagesStream = "messages"
 	// profilesKey keeps the bridge's profiles, in its config's order, as JSON.
 	profilesKey = "profiles"
@@ -81,33 +82,62 @@ func requestKey(m proto.Message) (string, error) {
 // emptyKey is the key of every keptCall's request.
 const emptyKey = ""
 
-// syncer keeps the store current with the bridge while it is reachable: the bridge's
-// Messages stream into the store's rows, each profile's kept answers read again on
-// each frame that may change them, and each room's history filled newest first.
+// syncer keeps the store current with the bridges while one is reachable: each
+// bridge's Messages stream into the store's rows, for the accounts served from it;
+// each profile's kept answers, merged as a client is answered live, read again on each
+// frame that may change them; and each room's history filled newest first from the
+// bridge its account is served from.
 type syncer struct {
 	store  *clientstore.Store
-	client backendv1connect.BackendServiceClient
+	routes *routes
+	merged *merged
 	log    *slog.Logger
 
 	mu    sync.Mutex
 	dirty map[string]bool
 	wake  chan struct{}
+	// asked is the rooms no profile held when a message came for them, whose profiles'
+	// rooms were read again then.
+	asked map[string]bool
 }
 
-func newSyncer(store *clientstore.Store, client backendv1connect.BackendServiceClient, log *slog.Logger) *syncer {
-	return &syncer{store: store, client: client, log: log, dirty: map[string]bool{}, wake: make(chan struct{}, 1)}
+func newSyncer(store *clientstore.Store, rt *routes, log *slog.Logger) *syncer {
+	return &syncer{
+		store: store, routes: rt, merged: &merged{routes: rt}, log: log,
+		dirty: map[string]bool{}, wake: make(chan struct{}, 1), asked: map[string]bool{},
+	}
+}
+
+// primary is the client of the bridge asked what names no account.
+func (s *syncer) primary() backendv1connect.BackendServiceClient {
+	return s.routes.bridges[s.routes.primary()].client
+}
+
+// of is the client of the bridge room's account is served from.
+func (s *syncer) of(room string) backendv1connect.BackendServiceClient {
+	return s.routes.bridges[s.routes.bridgeFor(ownerOf(room))].client
+}
+
+// atPrimary is call asked of the primary bridge.
+func atPrimary[Q, R any](s *syncer, call clientCall[Q, R]) func(context.Context, *connect.Request[Q]) (*connect.Response[R], error) {
+	return func(ctx context.Context, r *connect.Request[Q]) (*connect.Response[R], error) {
+		return call(s.primary(), ctx, r)
+	}
 }
 
 // calls is every keptCall.
 func (s *syncer) calls() []keptCall {
-	c := s.client
+	m := s.merged
 	return []keptCall{
-		keep("Rooms", c.Rooms), keep("Spaces", c.Spaces), keep("Rail", c.Rail),
-		keep("CachedUnread", c.CachedUnread), keep("LastMessages", c.LastMessages),
-		keep("CachedInvites", c.CachedInvites), keep("Drafts", c.Drafts), keep("Selves", c.Selves),
-		keep("GetConfig", c.GetConfig), keep("ConfigSettings", c.ConfigSettings), keep("Accounts", c.Accounts),
-		keep("Identities", c.Identities), keep("TagVerdicts", c.TagVerdicts), keep("PersonVerdicts", c.PersonVerdicts),
-		keep("Status", c.Status),
+		keep("Rooms", m.Rooms), keep("Spaces", m.Spaces), keep("Rail", m.Rail),
+		keep("CachedUnread", m.CachedUnread), keep("LastMessages", m.LastMessages),
+		keep("CachedInvites", m.CachedInvites), keep("Drafts", m.Drafts), keep("Selves", m.Selves),
+		keep("GetConfig", atPrimary(s, backendv1connect.BackendServiceClient.GetConfig)),
+		keep("ConfigSettings", atPrimary(s, backendv1connect.BackendServiceClient.ConfigSettings)),
+		keep("Accounts", m.Accounts), keep("Identities", m.Identities),
+		keep("TagVerdicts", atPrimary(s, backendv1connect.BackendServiceClient.TagVerdicts)),
+		keep("PersonVerdicts", atPrimary(s, backendv1connect.BackendServiceClient.PersonVerdicts)),
+		keep("Status", m.Status),
 	}
 }
 
@@ -128,7 +158,7 @@ func (s *syncer) run(ctx context.Context) {
 
 // profiles is the bridge's profiles as its config names them now, kept in the store.
 func (s *syncer) profiles(ctx context.Context) ([]string, error) {
-	res, err := s.client.GetConfig(ctx, connect.NewRequest(&v1.GetConfigRequest{}))
+	res, err := s.primary().GetConfig(ctx, connect.NewRequest(&v1.GetConfigRequest{}))
 	if err != nil {
 		return nil, fmt.Errorf("GetConfig: %w", err)
 	}
@@ -169,14 +199,19 @@ func (s *syncer) runProfiles(ctx context.Context, profiles []string) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
-	for _, p := range profiles {
-		s.markDirty(p)
-		wg.Go(func() { s.follow(ctx, p, s.changed) })
-		wg.Go(func() { s.follow(ctx, p, s.unread) })
-		wg.Go(func() { s.follow(ctx, p, s.invites) })
+	for i := range s.routes.bridges {
+		at := func(stream func(context.Context, string, int) error) func(context.Context, string) error {
+			return func(ctx context.Context, p string) error { return stream(ctx, p, i) }
+		}
+		for _, p := range profiles {
+			s.markDirty(p)
+			wg.Go(func() { s.follow(ctx, p, at(s.changed)) })
+			wg.Go(func() { s.follow(ctx, p, at(s.unread)) })
+			wg.Go(func() { s.follow(ctx, p, at(s.invites)) })
+		}
+		wg.Go(func() { s.follow(ctx, "", at(s.messages)) })
+		wg.Go(func() { s.follow(ctx, "", at(s.reactions)) })
 	}
-	wg.Go(func() { s.follow(ctx, "", s.messages) })
-	wg.Go(func() { s.follow(ctx, "", s.reactions) })
 	wg.Go(func() { s.refresh(ctx, profiles) })
 	wg.Go(func() { s.fill(ctx) })
 	wg.Go(func() {
@@ -257,11 +292,7 @@ func (s *syncer) read(ctx context.Context, profile string) error {
 				errs = append(errs, fmt.Errorf("Rooms: %w", err))
 				continue
 			}
-			ids := make([]string, 0, len(rooms.GetRooms()))
-			for _, r := range rooms.GetRooms() {
-				ids = append(ids, r.GetId())
-			}
-			if err := s.store.SetRooms(ctx, profile, ids); err != nil {
+			if err := s.keepRooms(ctx, profile, &rooms); err != nil {
 				errs = append(errs, err)
 				continue
 			}
@@ -273,46 +304,155 @@ func (s *syncer) read(ctx context.Context, profile string) error {
 	return errors.Join(errs...)
 }
 
-// messages writes the bridge's Messages stream into the store from where it stood. A
-// stream that cannot resume (read_again) has every room filled again and every
-// profile's answers read again.
-func (s *syncer) messages(ctx context.Context, _ string) error {
-	epoch, change, err := s.store.Position(ctx, messagesStream)
+// messages writes bridge b's Messages stream into the store from where it stood with
+// b, the messages of the accounts served from b; of the rest only where it stands. An
+// account moved to b has it resumed from when its last bridge was last heard holding
+// it (design-failover.md, step 3), so what that bridge missed comes from b. A stream
+// that cannot resume (read_again) has every room filled again and every profile's
+// answers read again.
+func (s *syncer) messages(ctx context.Context, _ string, b int) error {
+	stream := messagesStream + "/" + s.routes.bridges[b].conf.ID
+	req, resume, kick, err := s.resumeFrom(ctx, b, stream)
 	if err != nil {
 		return err
 	}
-	st, err := s.client.Messages(ctx, connect.NewRequest(&v1.MessagesRequest{SinceEpoch: epoch, SinceChange: change}))
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-kick:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	st, err := s.routes.bridges[b].client.Messages(ctx, connect.NewRequest(req))
 	if err != nil {
+		s.routes.again(b, resume)
 		return fmt.Errorf("Messages: %w", err)
 	}
 	defer func() { _ = st.Close() }()
+	heard := false
 	for st.Receive() {
-		m := st.Msg()
-		if m.GetReadAgain() {
-			// What the stream skipped may have moved any answer, not only the rooms'.
-			if err := s.store.Unfill(ctx); err != nil {
-				return err
-			}
-			s.markDirtyAll(ctx)
-		}
-		var rows []clientstore.Message
-		room := ""
-		if msg := m.GetMessage(); msg != nil {
-			b, err := proto.Marshal(msg)
-			if err != nil {
-				return fmt.Errorf("encode a message: %w", err)
-			}
-			room = msg.GetRoomId()
-			rows = []clientstore.Message{{Event: msg.GetId(), At: msg.GetTimestamp().AsTime(), Message: b}}
-		}
-		if err := s.store.PutStream(ctx, room, rows, messagesStream, m.GetEpoch(), m.GetChange()); err != nil {
+		heard = true
+		if err := s.keepFrame(ctx, b, stream, st.Msg()); err != nil {
 			return err
 		}
-		if room != "" {
-			s.markDirtyAll(ctx)
-		}
+	}
+	if !heard {
+		s.routes.again(b, resume)
 	}
 	return fmt.Errorf("Messages: %w", st.Err())
+}
+
+// resumeFrom is where bridge b's stream, kept as stream, resumes: from the time an
+// account moved to b was last heard at its last bridge (resume, which the stream
+// failing before its first frame asks for again), else where it stood with b, else
+// from when the store last heard any bridge; and a channel closed when an account
+// moves to b.
+func (s *syncer) resumeFrom(ctx context.Context, b int, stream string) (req *v1.MessagesRequest, resume time.Time, kick <-chan struct{}, err error) {
+	epoch, change, err := s.store.Position(ctx, stream)
+	if err == nil && epoch == "" && b == 0 {
+		// Where the one bridge's stream stood before there were several.
+		epoch, change, err = s.store.Position(ctx, messagesStream)
+	}
+	if err != nil {
+		return nil, time.Time{}, nil, err
+	}
+	resume, kick = s.routes.replay(b)
+	req = &v1.MessagesRequest{SinceEpoch: epoch, SinceChange: change}
+	switch {
+	case !resume.IsZero():
+		req = &v1.MessagesRequest{SinceUnixMs: resume.UnixMilli()}
+	case epoch == "":
+		if v, merr := s.store.Meta(ctx, heardKey); merr == nil && v != "" {
+			if t, perr := time.Parse(time.RFC3339Nano, v); perr == nil {
+				req.SinceUnixMs = t.UnixMilli()
+			}
+		}
+	}
+	return req, resume, kick, nil
+}
+
+// keepFrame writes a frame of bridge b's stream into the store: its message when its
+// account is served from b, and where the stream stands.
+func (s *syncer) keepFrame(ctx context.Context, b int, stream string, m *v1.MessagesResponse) error {
+	if m.GetReadAgain() {
+		// What the stream skipped may have moved any answer, not only the rooms'.
+		if err := s.store.Unfill(ctx); err != nil {
+			return err
+		}
+		s.markDirtyAll(ctx)
+	}
+	var rows []clientstore.Message
+	room := ""
+	if msg := m.GetMessage(); msg != nil && s.routes.serves(ownerOf(msg.GetRoomId()), b) {
+		bytes, err := proto.Marshal(msg)
+		if err != nil {
+			return fmt.Errorf("encode a message: %w", err)
+		}
+		room = msg.GetRoomId()
+		rows = []clientstore.Message{{Event: msg.GetId(), At: msg.GetTimestamp().AsTime(), Message: bytes}}
+		s.knowRoom(ctx, room)
+	}
+	if err := s.store.PutStream(ctx, room, rows, stream, m.GetEpoch(), m.GetChange()); err != nil {
+		return err
+	}
+	if room != "" {
+		s.markDirtyAll(ctx)
+	}
+	return nil
+}
+
+// knowRoom has the profiles' rooms read again before the first message of a room none
+// of them holds is written: a client's stream in a profile carries only the rooms its
+// set holds, and would pass over the message for good.
+func (s *syncer) knowRoom(ctx context.Context, room string) {
+	s.mu.Lock()
+	asked := s.asked[room]
+	s.asked[room] = true
+	s.mu.Unlock()
+	if asked {
+		return
+	}
+	if known, err := s.store.Known(ctx, room); err != nil || known {
+		return
+	}
+	names, err := s.knownProfiles(ctx)
+	if err != nil {
+		return
+	}
+	for _, p := range names {
+		if err := s.readRooms(ctx, p); err != nil {
+			s.log.Debug("reading a profile's rooms for a new room", "profile", p, "err", err)
+		}
+	}
+}
+
+// readRooms keeps profile's rooms and its room set.
+func (s *syncer) readRooms(ctx context.Context, profile string) error {
+	req := connect.NewRequest(&v1.RoomsRequest{})
+	req.Header().Set(profileHeader, profile)
+	res, err := s.merged.Rooms(ctx, req)
+	if err != nil {
+		return err
+	}
+	b, err := proto.Marshal(res.Msg)
+	if err != nil {
+		return fmt.Errorf("Rooms: %w", err)
+	}
+	if err := s.keepRooms(ctx, profile, res.Msg); err != nil {
+		return err
+	}
+	return s.store.PutAnswer(ctx, "Rooms", profile, emptyKey, b)
+}
+
+// keepRooms makes rooms profile's set.
+func (s *syncer) keepRooms(ctx context.Context, profile string, rooms *v1.RoomsResponse) error {
+	ids := make([]string, 0, len(rooms.GetRooms()))
+	for _, r := range rooms.GetRooms() {
+		ids = append(ids, r.GetId())
+	}
+	return s.store.SetRooms(ctx, profile, ids)
 }
 
 // markDirtyAll dirties every profile the store knows: a message moves unread counts
@@ -344,10 +484,10 @@ func knownProfiles(ctx context.Context, store *clientstore.Store) ([]string, err
 
 // changed dirties profile on each frame of its Changed stream; names changing has
 // every room filled again, its messages carrying names.
-func (s *syncer) changed(ctx context.Context, profile string) error {
+func (s *syncer) changed(ctx context.Context, profile string, b int) error {
 	req := connect.NewRequest(&v1.ChangedRequest{})
 	req.Header().Set(profileHeader, profile)
-	st, err := s.client.Changed(ctx, req)
+	st, err := s.routes.bridges[b].client.Changed(ctx, req)
 	if err != nil {
 		return fmt.Errorf("Changed: %w", err)
 	}
@@ -364,10 +504,10 @@ func (s *syncer) changed(ctx context.Context, profile string) error {
 }
 
 // unread dirties profile on each frame of its UnreadStream.
-func (s *syncer) unread(ctx context.Context, profile string) error {
+func (s *syncer) unread(ctx context.Context, profile string, b int) error {
 	req := connect.NewRequest(&v1.UnreadStreamRequest{})
 	req.Header().Set(profileHeader, profile)
-	st, err := s.client.UnreadStream(ctx, req)
+	st, err := s.routes.bridges[b].client.UnreadStream(ctx, req)
 	if err != nil {
 		return fmt.Errorf("UnreadStream: %w", err)
 	}
@@ -379,10 +519,10 @@ func (s *syncer) unread(ctx context.Context, profile string) error {
 }
 
 // invites dirties profile on each frame of its Invites stream.
-func (s *syncer) invites(ctx context.Context, profile string) error {
+func (s *syncer) invites(ctx context.Context, profile string, b int) error {
 	req := connect.NewRequest(&v1.InvitesRequest{})
 	req.Header().Set(profileHeader, profile)
-	st, err := s.client.Invites(ctx, req)
+	st, err := s.routes.bridges[b].client.Invites(ctx, req)
 	if err != nil {
 		return fmt.Errorf("Invites: %w", err)
 	}
@@ -393,18 +533,19 @@ func (s *syncer) invites(ctx context.Context, profile string) error {
 	return fmt.Errorf("Invites: %w", st.Err())
 }
 
-// reactions reads a room's reactions again on each frame naming it.
+// reactions reads a room's reactions again on each of bridge b's frames naming a room
+// whose account is served from b.
 //
 // shortcut: a reaction made while this stream was closed is read only at the room's
 // next fill; read the held rooms' reactions again at each opening if that shows.
-func (s *syncer) reactions(ctx context.Context, _ string) error {
-	st, err := s.client.Reactions(ctx, connect.NewRequest(&v1.ReactionsRequest{}))
+func (s *syncer) reactions(ctx context.Context, _ string, b int) error {
+	st, err := s.routes.bridges[b].client.Reactions(ctx, connect.NewRequest(&v1.ReactionsRequest{}))
 	if err != nil {
 		return fmt.Errorf("Reactions: %w", err)
 	}
 	defer func() { _ = st.Close() }()
 	for st.Receive() {
-		if room := st.Msg().GetUpdate().GetReaction().GetRoomId(); room != "" {
+		if room := st.Msg().GetUpdate().GetReaction().GetRoomId(); room != "" && s.routes.serves(ownerOf(room), b) {
 			if err := s.keepRoom(ctx, room, roomCalls[:1]); err != nil {
 				s.log.Debug("reading a room's reactions", "room", room, "err", err)
 			}
@@ -416,7 +557,7 @@ func (s *syncer) reactions(ctx context.Context, _ string) error {
 // configChanged returns nil when the bridge's config names other profiles than
 // profiles, and an error when its stream ends first.
 func (s *syncer) configChanged(ctx context.Context, profiles []string) error {
-	st, err := s.client.ConfigChanged(ctx, connect.NewRequest(&v1.ConfigChangedRequest{}))
+	st, err := s.primary().ConfigChanged(ctx, connect.NewRequest(&v1.ConfigChangedRequest{}))
 	if err != nil {
 		return fmt.Errorf("ConfigChanged: %w", err)
 	}
@@ -465,7 +606,7 @@ func (s *syncer) fillRoom(ctx context.Context, room string) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.client.CachedTimeline(ctx, connect.NewRequest(&v1.CachedTimelineRequest{RoomId: room}))
+	res, err := s.of(room).CachedTimeline(ctx, connect.NewRequest(&v1.CachedTimelineRequest{RoomId: room}))
 	if err != nil {
 		return fmt.Errorf("CachedTimeline: %w", err)
 	}
@@ -491,19 +632,19 @@ func (s *syncer) keepRoom(ctx context.Context, room string, methods []string) er
 		switch method {
 		case "CachedReactions":
 			var r *connect.Response[v1.CachedReactionsResponse]
-			r, err = s.client.CachedReactions(ctx, connect.NewRequest(&v1.CachedReactionsRequest{RoomId: room}))
+			r, err = s.of(room).CachedReactions(ctx, connect.NewRequest(&v1.CachedReactionsRequest{RoomId: room}))
 			if err == nil {
 				res = r.Msg
 			}
 		case "SenderSlots":
 			var r *connect.Response[v1.SenderSlotsResponse]
-			r, err = s.client.SenderSlots(ctx, connect.NewRequest(&v1.SenderSlotsRequest{RoomId: room}))
+			r, err = s.of(room).SenderSlots(ctx, connect.NewRequest(&v1.SenderSlotsRequest{RoomId: room}))
 			if err == nil {
 				res = r.Msg
 			}
 		case "SenderPictures":
 			var r *connect.Response[v1.SenderPicturesResponse]
-			r, err = s.client.SenderPictures(ctx, connect.NewRequest(&v1.SenderPicturesRequest{RoomId: room}))
+			r, err = s.of(room).SenderPictures(ctx, connect.NewRequest(&v1.SenderPicturesRequest{RoomId: room}))
 			if err == nil {
 				res = r.Msg
 			}

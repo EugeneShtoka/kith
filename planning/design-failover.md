@@ -298,6 +298,74 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   spots: a bridge back before the 2 min hold, two bridges going at once, the roster
   removing the bridge in use, a bridge whose key rotated (it is the same bridge).
 
+**As built** (2026-12-18):
+
+- **The message stream is the store's, live as held** (call 6). Every client reads the
+  proxy's numbering, so neither a move nor the bridges going and coming back has it
+  read again. Each bridge's `Messages` is followed all the time, its position kept as
+  `messages/<bridge ID>` (the one bridge's old `messages` taken over); a message is
+  written only from the bridge its account is served from, of the others only where
+  the stream stands. A move reopens the new bridge's stream from when the last bridge
+  was last heard holding the account (`since_unix_ms`, step 3); an account's first
+  bridge replays from the proxy's start. A room no profile holds yet has the profiles'
+  rooms read before its first message is written, or a client's stream in a profile
+  would pass over it for good.
+- **Routing.** A call goes to the bridge of the account the first ID in its request
+  names (a room's, an event's, an account's `on`), read from the request in the
+  client's own encoding; one naming none goes to the primary, the first ranked bridge
+  whose beat is fresh. The answers that list accounts (`Rooms`, `Spaces`, `Rail`,
+  `CachedUnread`, `LastMessages`, `CachedInvites`, `Drafts`, `Selves`, `Accounts`,
+  `Identities`, `Status`) are asked of every bridge some account is served from and
+  merged entry by entry, an entry naming no account taken from the primary; the
+  streams that say what changed are fanned in the same way, and end at any move so the
+  client reopens them where the accounts are now. The store's kept answers are read
+  through the same merge.
+- **The choice** is call 2 with call 7's two client hold times, `[failover]
+  stale_after` and `move_back_after`; a dropped `Beat` stream moves at once. At the
+  start an account waits up to 10 s for a higher bridge not heard yet rather than
+  taking the first beat. Held is judged at the beat's arrival on this machine's clock;
+  a bridge whose clock is off by more than a network's window is misjudged.
+- **Sends**: a `Send` without a txn gets one; a bridge that does not answer has it held
+  5 s and tried every 250 ms at the account's bridge then. An answer, an error among
+  them, is the client's.
+- **Status** carries `NetworkStatus.bridge`; the TUI's status line says "via" and the
+  bridges, the window a banner, while any account is served from a bridge other than
+  the first.
+- **The roster** is asked of the primary bridge (`MeshStatus`) 10 s after the start and
+  every 10 min after; a changed list is written to `device.toml` and the proxy serves
+  the new one from the start. The store is kept while the bridge it was filled from is
+  any in the list.
+- **`[failover]`** is read at the start, `device.toml`'s over the bridges' config as the
+  store kept it; a change applies at the next start.
+- **Not followed to an account's bridge**: search, `MessagesAround`/`MessagesFrom`, a
+  person's card and logins go to the primary; streams the proxy only forwards (logins,
+  `Beat`, `ConfigChanged`) are not ended by a move. A key a bridge other than the first
+  rotates is followed at the next start; each bridge's key is checked one after
+  another at the start, up to 10 s for one not answering.
+- **Step 4's probes are still not run**: the proxy resends across bridges on every
+  network on the strength of the derived IDs.
+- **Failure review**: `TestAnAccountMovesOnlyAsTheHoldTimesSay` walks every sequence
+  of beat steps (held, stuck, silent, dropped at each bridge, 30 s passing), two
+  bridges to five steps and three (the third ranked first) to four, against a model
+  that keeps its own record of how long each bridge has held the account. No move-back
+  hold, no failover to the holder, no move off a dead bridge, no staleness, a drop not
+  moving at once, the held-since kept across a break and no first wait each failed it
+  (staleness and the drop only once the model judged freshness itself).
+  `TestAFailoverLosesNoMessageAndSendsOnce` runs the proxy against two fake bridges
+  linked to one WhatsApp account through every ordered pair of twelve events (each
+  bridge out of reach and back, gone for good, silent with its connections open, the
+  account stuck and holding again, messages, sends, a send whose answer is lost) with a
+  message after each, and asserts every message the network delivered is in the store
+  once settled, every send told it went out reached the bridges under one txn, none
+  without, and a lost answer is sent by the other bridge when it is there. Dropping the
+  replay on a move (caught once the test had a bridge going silent and waited for the
+  first fill), the minted txn and the retry each failed it;
+  `TestAnAccountIsAnsweredFromItsBridge` caught the merge keeping every bridge's
+  entries. Left: the stream's own filter (writing every bridge's copy) is not caught,
+  since two bridges' copies settle alike; it keeps a late, older copy from a bridge an
+  account is not on from showing meanwhile. The roster removing the bridge in use is
+  not run end to end (the restart keeps the store, `TestTheStoreIsOneBridges`).
+
 ### Step 6, feat: standby bridges
 
 - `[bridge] priority` (call 3) and the standby half of `[failover]` (call 7); kithd dials each higher bridge's `Beat` over the mesh's
