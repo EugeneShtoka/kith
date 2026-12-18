@@ -28,35 +28,36 @@ type Config struct {
 	AllowTokenFile bool `toml:"allow_token_file"`
 	// BridgeContacts is each bridge's provisioning API base URL whose contact lists
 	// name people a network shows only by number (domain.Directory).
-	BridgeContacts []string      `toml:"bridge_contacts"`
-	Display        Display       `toml:"display"`
-	Notifications  Notifications `toml:"notifications"`
-	Clipboard      Clipboard     `toml:"clipboard"`
-	Codes          Codes         `toml:"codes"`
-	Spell          Spell         `toml:"spell"`
-	Complete       Complete      `toml:"complete"`
-	Assist         Assist        `toml:"assist"`
-	Agent          Agent         `toml:"agent"`
-	Commands       Commands      `toml:"commands"`
-	Schedule       Schedule      `toml:"schedule"`
-	Phonebook      Phonebook     `toml:"phonebook"`
-	Log            Log           `toml:"log"`
-	Matrix         Matrix        `toml:"matrix"`
-	WhatsApp       WhatsApp      `toml:"whatsapp"`
-	Slack          Slack         `toml:"slack"`
-	Telegram       Telegram      `toml:"telegram"`
-	Messenger      Messenger     `toml:"messenger"`
-	LinkedIn       LinkedIn      `toml:"linkedin"`
-	GMessages      GMessages     `toml:"gmessages"`
-	Signal         Signal        `toml:"signal"`
-	Instagram      Instagram     `toml:"instagram"`
-	Storage        Storage       `toml:"storage"`
-	Backup         Backup        `toml:"backup"`
-	Remote         Remote        `toml:"remote"`
-	GUI            GUI           `toml:"gui"` // graphical clients', every device's; a device's own overrides it
-	Tags           []Tag         `toml:"tag"`
-	Profiles       []Profile     `toml:"profile"`
-	Filters        []Filter      `toml:"filter"`
+	BridgeContacts []string       `toml:"bridge_contacts"`
+	Display        Display        `toml:"display"`
+	Notifications  Notifications  `toml:"notifications"`
+	Clipboard      Clipboard      `toml:"clipboard"`
+	Codes          Codes          `toml:"codes"`
+	Spell          Spell          `toml:"spell"`
+	Complete       Complete       `toml:"complete"`
+	Assist         Assist         `toml:"assist"`
+	Agent          Agent          `toml:"agent"`
+	Commands       Commands       `toml:"commands"`
+	Schedule       Schedule       `toml:"schedule"`
+	Phonebook      Phonebook      `toml:"phonebook"`
+	Log            Log            `toml:"log"`
+	Matrix         Matrix         `toml:"matrix"`
+	WhatsApp       WhatsApp       `toml:"whatsapp"`
+	Slack          Slack          `toml:"slack"`
+	Telegram       Telegram       `toml:"telegram"`
+	Messenger      Messenger      `toml:"messenger"`
+	LinkedIn       LinkedIn       `toml:"linkedin"`
+	GMessages      GMessages      `toml:"gmessages"`
+	Signal         Signal         `toml:"signal"`
+	Instagram      Instagram      `toml:"instagram"`
+	Storage        Storage        `toml:"storage"`
+	Backup         Backup         `toml:"backup"`
+	Remote         Remote         `toml:"remote"`
+	GUI            GUI            `toml:"gui"`      // graphical clients', every device's; a device's own overrides it
+	Failover       BridgeFailover `toml:"failover"` // every device's; a device's own overrides it
+	Tags           []Tag          `toml:"tag"`
+	Profiles       []Profile      `toml:"profile"`
+	Filters        []Filter       `toml:"filter"`
 }
 
 // Log is `[log]`: how much each binary writes to its log, and where. Level empty is

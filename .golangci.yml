@@ -427,6 +427,16 @@ linters:
             - "$gostd"
             - "rsc.io/qr"
 
+        # Selectable rich text for the Gio window: Gio's text layout and nothing of kith's.
+        seltext-is-a-leaf:
+          files:
+            - "**/internal/seltext/**"
+          allow:
+            - "$gostd"
+            - "gioui.org"
+            - "golang.org/x/image/math/fixed"
+            - "github.com/EugeneShtoka/kith/internal/seltext"
+
         # A device's key, ID and certificate: crypto only. Keeping the key is keystore's.
         devicekey-is-a-leaf:
           files:
@@ -528,6 +538,34 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/human"
             - "github.com/EugeneShtoka/kith/internal/mesh/crdt"
             - "github.com/EugeneShtoka/kith/internal/sealeddb"
+            # A sealed snapshot seals the snapshot's own frame; a mailbox session compares
+            # what it told of admission.
+            - "google.golang.org/protobuf"
+
+        # kith-mailbox's store and its half of a session: what bridges leave, kept and
+        # passed on. It reads only the clear fields of what it holds (crdt's envelope and
+        # record readers), and holds no replica (deps-check keeps the mesh store out).
+        mailbox-is-blind:
+          files:
+            - "**/internal/mailbox/**"
+            - "!$test"
+          allow:
+            - "$gostd"
+            - "github.com/EugeneShtoka/kith/internal/api/mesh/v1"
+            - "github.com/EugeneShtoka/kith/internal/devicekey"
+            - "github.com/EugeneShtoka/kith/internal/mesh/crdt"
+            - "github.com/EugeneShtoka/kith/internal/sealeddb"
+            - "google.golang.org/protobuf"
+
+        # kith-proxy's store of one bridge's answers: a cache over sealeddb, opaque to
+        # what it keeps, linking no network, no mesh and no session.
+        clientstore-is-a-cache:
+          files:
+            - "**/internal/clientstore/**"
+            - "!$test"
+          allow:
+            - "$gostd"
+            - "github.com/EugeneShtoka/kith/internal/sealeddb"
 
         # Encrypted SQLite for the network stores that act as the account: a leaf over
         # ncruces' SQLite (WebAssembly, pure Go) and its Adiantum VFS.
@@ -551,6 +589,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/devicekey"
             - "github.com/EugeneShtoka/kith/internal/domain"
             - "github.com/EugeneShtoka/kith/internal/keystore"
+            # Only to read whether the Secret Service is locked, which go-keyring cannot.
+            - "github.com/godbus/dbus/v5"
             - "github.com/zalando/go-keyring"
 
         session-is-a-leaf:
@@ -897,6 +937,32 @@ linters:
             - "github.com/adrg/xdg"
             - "golang.org/x/term"
 
+        # The Gio window, a client as kith is: kithd through daemon.Remote, never the cache,
+        # the homeserver or a model.
+        gio-main-wiring:
+          files:
+            - "**/cmd/kith-gio/**"
+          allow:
+            - "$gostd"
+            - "connectrpc.com/connect"
+            - "gioui.org"
+            - "github.com/EugeneShtoka/kith/internal/api"
+            - "github.com/EugeneShtoka/kith/internal/config"
+            - "github.com/EugeneShtoka/kith/internal/daemon"
+            - "github.com/EugeneShtoka/kith/internal/domain"
+            - "github.com/EugeneShtoka/kith/internal/emoji"
+            - "github.com/EugeneShtoka/kith/internal/filedialog"
+            - "github.com/EugeneShtoka/kith/internal/human"
+            - "github.com/EugeneShtoka/kith/internal/keystore"
+            - "github.com/EugeneShtoka/kith/internal/richtext"
+            - "github.com/EugeneShtoka/kith/internal/seltext"
+            - "github.com/EugeneShtoka/kith/internal/setup"
+            - "github.com/EugeneShtoka/kith/internal/themespec"
+            - "github.com/adrg/xdg"
+            # The tray icon: a StatusNotifierItem over the session bus.
+            - "github.com/godbus/dbus/v5"
+            - "golang.org/x/image"
+
         daemon-main-wiring:
           files:
             - "**/cmd/kithd/**"
@@ -937,6 +1003,24 @@ linters:
             - pkg: "github.com/EugeneShtoka/kith/internal/signalhelper"
               desc: "kithd never links libsignal: kith-signal does, in a process of its own"
 
+        # A mailbox: its store, the mesh's wire and the pairing a bridge answers, over a
+        # listener of its own. Its tests run bridges' mesh stores against it.
+        mailbox-main-wiring:
+          files:
+            - "**/cmd/kith-mailbox/**"
+            - "!$test"
+          allow:
+            - "$gostd"
+            - "connectrpc.com/connect"
+            - "github.com/adrg/xdg"
+            - "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+            - "github.com/EugeneShtoka/kith/internal/api/mesh/v1"
+            - "github.com/EugeneShtoka/kith/internal/buildinfo"
+            - "github.com/EugeneShtoka/kith/internal/devicekey"
+            - "github.com/EugeneShtoka/kith/internal/human"
+            - "github.com/EugeneShtoka/kith/internal/mailbox"
+            - "github.com/EugeneShtoka/kith/internal/pairing"
+
         # Talks only to the daemon; never opens the single-writer cache itself.
         mcp-main-wiring:
           files:
@@ -950,6 +1034,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/domain"
             - "github.com/EugeneShtoka/kith/internal/logging"
             - "github.com/EugeneShtoka/kith/internal/human"
+            # A file sent leaves its picture metadata behind, as the client's does.
+            - "github.com/EugeneShtoka/kith/internal/media"
             - "github.com/EugeneShtoka/kith/internal/phonebook"
             # This machine's device key, to dial a bridge elsewhere.
             - "github.com/EugeneShtoka/kith/internal/keystore"
@@ -1008,6 +1094,29 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/themespec"
             # A login's QR step encoded as the TUI's qrtext encodes it, for the window to draw.
             - "rsc.io/qr"
+
+        # A joined machine's link to its bridge: it forwards the wire, as kith-relay does,
+        # and no daemon-side package (deps-check holds it to that at any depth). Tests
+        # stub the keyring (go-keyring's mock) and call through the wire.
+        proxy-main-wiring:
+          files:
+            - "**/cmd/kith-proxy/**"
+            - "!$test"
+          allow:
+            - "$gostd"
+            - "connectrpc.com/connect"
+            - "google.golang.org/protobuf"
+            - "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+            - "github.com/EugeneShtoka/kith/internal/buildinfo"
+            # Its store of the bridge's answers, answering while the bridge is out of reach.
+            - "github.com/EugeneShtoka/kith/internal/clientstore"
+            - "github.com/EugeneShtoka/kith/internal/config"
+            - "github.com/EugeneShtoka/kith/internal/daemon"
+            - "github.com/EugeneShtoka/kith/internal/domain"
+            - "github.com/EugeneShtoka/kith/internal/logging"
+            # This machine's device key, to dial the bridge; the store's key.
+            - "github.com/EugeneShtoka/kith/internal/keystore"
+            - "github.com/EugeneShtoka/kith/internal/setup"
 
         # The Signal helper's main: the helper and, built with the signal tag, Signal.
         signal-main-wiring:
@@ -1102,6 +1211,8 @@ linters:
         # keystore's are session's own, moved beneath it: sentinels (a keyring not
         # answering) and file errors that name the file, shown as they are.
         - github.com/EugeneShtoka/kith/internal/keystore
+        # clientstore's name the store and what of it failed ("clientstore: keep ...").
+        - github.com/EugeneShtoka/kith/internal/clientstore
 
     misspell:
       locale: US

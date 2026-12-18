@@ -157,7 +157,7 @@ func (u *ui) sendPasted(ctx context.Context, room domain.RoomID, files []string,
 		files = []string{path}
 	}
 	for _, path := range files {
-		if err := u.backend.SendFile(ctx, room, path, filepath.Base(path), ""); err != nil {
+		if _, err := u.backend.SendFile(ctx, room, path, filepath.Base(path), ""); err != nil {
 			u.say("Not sent: " + err.Error())
 			return
 		}

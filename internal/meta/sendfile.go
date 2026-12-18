@@ -45,21 +45,21 @@ var (
 
 // SendFile sends the file at path under name (its own, or a neutral one where names
 // are anonymized) with caption.
-func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	self, thread, ok := threadOf(room)
 	if !ok {
-		return fmt.Errorf("%w: %s", errNotAThread, room)
+		return "", fmt.Errorf("%w: %s", errNotAThread, room)
 	}
 	c := a.connOf(self)
 	if c == nil {
-		return errNotConnected
+		return "", errNotConnected
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // the file the person chose to send
 	if err != nil {
-		return fmt.Errorf("meta: read %s: %w", path, err)
+		return "", fmt.Errorf("meta: read %s: %w", path, err)
 	}
 	if len(data) > mediaMost {
-		return errFileTooLarge
+		return "", errFileTooLarge
 	}
 	media := fileMediaOf(name, data)
 	c.applying.Lock()
@@ -74,14 +74,14 @@ func (a *Adapter) SendFile(ctx context.Context, room domain.RoomID, path, name, 
 		sent, err = a.filePlain(ctx, c, thread, request, data, media, strings.TrimSpace(caption))
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if a.cache != nil {
 		a.cacheMessages(ctx, c, map[domain.RoomID][]domain.Message{room: {sent}}, []domain.Message{sent}, map[domain.RoomID]bool{})
 		a.keepSource(ctx, sent, source) // a plain one's comes with Meta's echo
 		a.recount(ctx, room)
 	}
-	return nil
+	return sent.ID, nil
 }
 
 // fileMediaOf is a file sent as name: its kind and type from its contents (then its

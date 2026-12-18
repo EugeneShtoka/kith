@@ -48,7 +48,8 @@ type Adapter struct {
 
 	onRoomsChanged func()
 	onStatus       func(domain.AccountStatus)
-	// See OnRoomsChanged, OnStatus and OnCached.
+	onHeard        func(domain.Heard)
+	// See OnRoomsChanged, OnStatus, OnHeard and OnCached.
 	onCached  func(domain.Message)
 	onChanged func(domain.RoomID)
 
@@ -102,9 +103,11 @@ type Adapter struct {
 	run     context.Context //nolint:containedctx // events arrive with no context: their work lives as long as Start's
 	started bool
 	stopped bool
-	// sent maps a send's TxnID to its WhatsApp message ID, so a retry reuses the ID
-	// and WhatsApp dedupes it.
-	sent map[string]types.MessageID
+	// retries are the attachments asked of the phone again, by message (mediaretry.go).
+	retries map[types.MessageID]*retry
+	// quietUntil is, by account digits, when its phone is asked again after it did not
+	// answer one.
+	quietUntil map[string]time.Time
 
 	streamMu  sync.RWMutex
 	closed    bool
@@ -122,21 +125,22 @@ func New(cache *db.Cache, store *Store, accounts []Account, log *slog.Logger) *A
 	}
 	return &Adapter{
 		cache: cache, store: store, accounts: slices.Clone(accounts), log: log.With("network", "whatsapp"),
-		clients:   map[string]*whatsmeow.Client{},
-		pairing:   map[string]bool{},
-		sent:      map[string]types.MessageID{},
-		heard:     map[domain.RoomID]time.Time{},
-		typing:    map[domain.RoomID][]string{},
-		channels:  map[domain.RoomID]channel{},
-		listedAt:  map[string]time.Time{},
-		trailing:  map[string]bool{},
-		sweepers:  map[string]*sweepers{},
-		messages:  make(chan domain.Message, streamBuffer),
-		activity:  make(chan domain.Activity, streamBuffer),
-		unread:    make(chan domain.Unread, streamBuffer),
-		reactions: make(chan domain.ReactionUpdate, streamBuffer),
-		reads:     readstate.NewOwed(laterReceipt),
-		marks:     readstate.NewOwed(laterMark),
+		clients:    map[string]*whatsmeow.Client{},
+		pairing:    map[string]bool{},
+		retries:    map[types.MessageID]*retry{},
+		quietUntil: map[string]time.Time{},
+		heard:      map[domain.RoomID]time.Time{},
+		typing:     map[domain.RoomID][]string{},
+		channels:   map[domain.RoomID]channel{},
+		listedAt:   map[string]time.Time{},
+		trailing:   map[string]bool{},
+		sweepers:   map[string]*sweepers{},
+		messages:   make(chan domain.Message, streamBuffer),
+		activity:   make(chan domain.Activity, streamBuffer),
+		unread:     make(chan domain.Unread, streamBuffer),
+		reactions:  make(chan domain.ReactionUpdate, streamBuffer),
+		reads:      readstate.NewOwed(laterReceipt),
+		marks:      readstate.NewOwed(laterMark),
 	}
 }
 
@@ -160,6 +164,16 @@ func (a *Adapter) Network() domain.Protocol { return domain.ProtocolWhatsApp }
 // OnStatus sets the callback for an account's connection changes, with a
 // user-facing detail (may be empty). Set before Start.
 func (a *Adapter) OnStatus(changed func(domain.AccountStatus)) { a.onStatus = changed }
+
+// OnHeard sets who hears each account's keep-alive answering or not, and its queue
+// drained after connecting. Set before Start.
+func (a *Adapter) OnHeard(heard func(domain.Heard)) { a.onHeard = heard }
+
+func (a *Adapter) beat(account Account, kind domain.HeardKind, at time.Time) {
+	if a.onHeard != nil {
+		a.onHeard(domain.Heard{Network: domain.ProtocolWhatsApp, Account: account.Name, Kind: kind, At: at})
+	}
+}
 
 func (a *Adapter) link(account Account, phase domain.AccountPhase, detail string) {
 	if a.onStatus != nil {
@@ -256,6 +270,7 @@ func (a *Adapter) connect(account Account, client *whatsmeow.Client) {
 	a.mu.Unlock()
 	client.AddEventHandler(func(evt any) { a.handle(account, client, evt) })
 	client.AddEventHandler(func(evt any) { a.pictureChanged(account, client, evt) })
+	client.AddEventHandler(a.onMediaRetry)
 	if client.IsConnected() {
 		// Just paired: its Connected event came before this handler.
 		a.link(account, Connected, "")
@@ -316,6 +331,20 @@ func (a *Adapter) handle(account Account, client *whatsmeow.Client, evt any) {
 		delete(a.clients, account.Digits)
 		a.mu.Unlock()
 		a.link(account, Unlinked, "the phone unlinked kith; run `kith login whatsapp "+account.Name+"` again")
+	}
+	a.heardIn(account, evt)
+}
+
+// heardIn reports what evt says of the account's keep-alive and queue: answering from
+// its connect until whatsmeow says it timed out, and drained once the offline sync is.
+func (a *Adapter) heardIn(account Account, evt any) {
+	switch e := evt.(type) {
+	case *events.Connected, *events.KeepAliveRestored:
+		a.beat(account, domain.HeardAnswering, time.Now())
+	case *events.KeepAliveTimeout:
+		a.beat(account, domain.HeardSilent, e.LastSuccess)
+	case *events.OfflineSyncCompleted:
+		a.beat(account, domain.HeardCaughtUp, time.Now())
 	}
 }
 

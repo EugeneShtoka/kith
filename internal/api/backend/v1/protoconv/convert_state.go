@@ -139,14 +139,14 @@ func ProtoToUnreads(pb []*v1.Unread) []domain.Unread {
 // MembersToProto converts a room's members.
 func MembersToProto(ms []domain.Member) []*v1.Member {
 	return mapSlice(ms, func(m domain.Member) *v1.Member {
-		return &v1.Member{UserId: m.UserID, DisplayName: m.DisplayName, KnownAs: m.KnownAs}
+		return &v1.Member{UserId: m.UserID, DisplayName: m.DisplayName, KnownAs: m.KnownAs, ShownAs: m.ShownAs}
 	})
 }
 
 // ProtoToMembers converts a room's members back.
 func ProtoToMembers(pb []*v1.Member) []domain.Member {
 	return mapSlice(pb, func(m *v1.Member) domain.Member {
-		return domain.Member{UserID: m.GetUserId(), DisplayName: m.GetDisplayName(), KnownAs: m.GetKnownAs()}
+		return domain.Member{UserID: m.GetUserId(), DisplayName: m.GetDisplayName(), KnownAs: m.GetKnownAs(), ShownAs: m.GetShownAs()}
 	})
 }
 
@@ -162,7 +162,7 @@ func StringsToRoomIDs(ss []string) []domain.RoomID {
 
 // ActivityToProto converts who is typing in a room.
 func ActivityToProto(a domain.Activity) *v1.Activity {
-	return &v1.Activity{RoomId: string(a.RoomID), Typing: append([]string(nil), a.Typing...), TypingKnownAs: append([]string(nil), a.TypingKnownAs...)}
+	return &v1.Activity{RoomId: string(a.RoomID), Typing: append([]string(nil), a.Typing...), TypingKnownAs: append([]string(nil), a.TypingKnownAs...), TypingShownAs: append([]string(nil), a.TypingShownAs...)}
 }
 
 // ProtoToActivity converts a room's activity back.
@@ -173,6 +173,7 @@ func ProtoToActivity(pb *v1.Activity) domain.Activity {
 	return domain.Activity{
 		RoomID: domain.RoomID(pb.GetRoomId()), Typing: append([]string(nil), pb.GetTyping()...),
 		TypingKnownAs: append([]string(nil), pb.GetTypingKnownAs()...),
+		TypingShownAs: append([]string(nil), pb.GetTypingShownAs()...),
 	}
 }
 
@@ -432,6 +433,7 @@ func ScheduledToProto(queue []domain.ScheduledMessage) []*v1.ScheduledMessage {
 			WrittenMs:  m.Written.UTC().UnixMilli(),
 			Refused:    m.Refused,
 			Failing:    m.Failing,
+			FileName:   m.FileName,
 		})
 	}
 	return out
@@ -454,6 +456,7 @@ func ProtoToScheduled(pb *v1.ScheduledMessage) domain.ScheduledMessage {
 		At:         time.UnixMilli(pb.GetAtMs()).UTC(),
 		Refused:    pb.GetRefused(),
 		Failing:    pb.GetFailing(),
+		FileName:   pb.GetFileName(),
 	}
 	if ms := pb.GetWrittenMs(); ms != 0 {
 		msg.Written = time.UnixMilli(ms).UTC()
@@ -471,12 +474,13 @@ func ProtoToScheduledList(pb []*v1.ScheduledMessage) []domain.ScheduledMessage {
 }
 
 var changes = map[domain.Change]v1.Change{
-	domain.ChangeRooms:     v1.Change_CHANGE_ROOMS,
-	domain.ChangeAccounts:  v1.Change_CHANGE_ACCOUNTS,
-	domain.ChangeRail:      v1.Change_CHANGE_RAIL,
-	domain.ChangeLanguages: v1.Change_CHANGE_LANGUAGES,
-	domain.ChangeNames:     v1.Change_CHANGE_NAMES,
-	domain.ChangeDrafts:    v1.Change_CHANGE_DRAFTS,
+	domain.ChangeRooms:         v1.Change_CHANGE_ROOMS,
+	domain.ChangeAccounts:      v1.Change_CHANGE_ACCOUNTS,
+	domain.ChangeRail:          v1.Change_CHANGE_RAIL,
+	domain.ChangeLanguages:     v1.Change_CHANGE_LANGUAGES,
+	domain.ChangeNames:         v1.Change_CHANGE_NAMES,
+	domain.ChangeDrafts:        v1.Change_CHANGE_DRAFTS,
+	domain.ChangeBackupWarning: v1.Change_CHANGE_BACKUP_WARNING,
 }
 
 // ChangeToProto converts what changed in the daemon.

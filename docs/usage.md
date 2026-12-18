@@ -69,7 +69,7 @@ In the rail:
 | `m` | Mark every unread room in the group read (asks first) |
 
 The rail's order and hidden rows are `[display.rail]` (`order`, `hidden`); a space's or
-tag's first-names-only rule is a `[[display.space_rule]]`.
+tag's first-names-only rule is a `[[display.name_rule]]`.
 
 These write to your config for you (a tag is renamed in its `[[tag]]`, not with `a`;
 name and notification rules work on tag rows as on spaces). To arrange the rail by hand, use `[display.rail]`: `order` names rows as `space:<name>`, `tag:<name>` or `place:<name>` (every row the rail shows by that name, renamed or not, a space's or a tag's; several are placed together), with `"-"` for a divider and `"*"` for every group you did not name; `hidden` removes groups; `hide_when_empty` hides groups while they hold nothing. A bare name is refused at startup. Without an `order`, tags come first, then spaces.
@@ -262,7 +262,7 @@ backup: one encrypted file that `kith restore` loads back. (`kith import` is nei
 it copies Telegram folders into tags, see [Tags](#tags).)
 
 ```sh
-kith backup                      # a dated file in [storage] export_dir
+kith backup                      # a dated file in the backups folder ([backup] dir)
 kith backup ~/Backups/kith.tar.age
 kith backup --no-media           # without the pictures
 ```
@@ -282,7 +282,7 @@ This is your backup key. It is the only way to open your kith backups, here or o
 machine, and kith keeps no copy of it. Keep it somewhere other than this machine: a
 password manager, or written down.
 
-    AGE-SECRET-KEY-1…
+    AGE-SECRET-KEY-PQ-1…
 
 Every backup from now on, by hand or kithd's scheduled one, is encrypted to it. If it is
 ever lost, `kith backup --new-key` makes a new one; backups made before then still
@@ -300,16 +300,16 @@ writes your history in the clear; a restore writes it under the new machine's ow
 
 **Right after your first backup:**
 
-1. Put the `AGE-SECRET-KEY-1…` line in a password manager, or write it down, somewhere
+1. Put the `AGE-SECRET-KEY-PQ-1…` line in a password manager, or write it down, somewhere
    other than this machine. A copy kept only on this disk is lost with the disk, and
    with it every backup.
-2. Note the public key each backup ends with (`encrypted to your backup key age1…`). A
+2. Note the public key each backup ends with (`encrypted to your backup key age1pq1…`). A
    key saved to a file names its public half on its `# public key:` line, so you can
    tell later which key a backup needs.
 
 **Choosing the key yourself.** `[backup] key` in the config names the public key
-(`age1…`) every backup is encrypted to, and then kith makes none and asks nothing.
-Make a pair with `age-keygen`, keep its private line (`AGE-SECRET-KEY-1…`) as above,
+(`age1pq1…`) every backup is encrypted to, and then kith makes none and asks nothing.
+Make a pair with `age-keygen` (age 1.4 or later), keep its private line (`AGE-SECRET-KEY-PQ-1…`) as above,
 and put only the public line in the config; `age-keygen -y key.txt` prints a private
 key's public half, and the key kith made is in `backup-<instance>.pub`. A private key
 pasted there is refused at startup, without being shown. Changing it switches the next
@@ -329,6 +329,12 @@ kept whatever key each is under, so for a while the folder holds both: the older
 open only with the old key. When `[backup] key` names the key, `--new-key` refuses:
 put a new public key there instead.
 
+**A key from before kith's keys went post-quantum** (`AGE-SECRET-KEY-1…`, public half
+`age1…`) still opens the backups made to it, but kith makes no new ones to it: `kith
+backup` asks for `kith backup --new-key`, and a `[backup] key` of that kind is refused
+at startup. A restore with one leaves the machine without a backup key, so the next
+`kith backup` makes a new one.
+
 **Two different keys.** The backup key above is yours: you keep it, and a restore
 needs it. The **cache key** is another one, made by kithd and kept in the OS keyring
 (`<instance>|cache-store`, see [Encryption](encryption.md)). It encrypts the cache on
@@ -341,7 +347,7 @@ says (shown with its defaults):
 ```toml
 [backup]
 enabled = true   # scheduled backups on or off; `kith backup` works either way
-key     = ""     # an age public key (age1…); empty is the one the first `kith backup` made
+key     = ""     # a post-quantum age public key (age1pq1…); empty is the one the first `kith backup` made
 dir     = ""     # where they go; empty is [storage] export_dir/backups
 every   = "24h"  # how long after one the next is: a duration (6h, 90m) or days (7d)
 cron    = ""     # or set times instead, as a cron expression: "0 3 * * *" is 03:00 daily
@@ -352,15 +358,26 @@ Set `every` or `cron`, not both (both is refused); in Settings, *Backup · sched
 takes either and keeps only the one you typed. A backup is made once `every` has passed
 since the newest one, or at the cron expression's next time after it, in local time; a
 time the machine was off is skipped, not made up (one backup, not one per time
-missed). The oldest beyond `keep` are deleted, never the newest,
-and only files kithd named itself (`kith-daily-<date>-<time>.tar.age`) are ever
-counted or deleted, never yours. A change applies at kithd's next look, within the
+missed). A backup is a backup: one `kith backup` made into this folder counts as the
+newest too. The oldest beyond `keep` are deleted, never the newest,
+and only files kith named itself (`kith-backup-<date>-<time>.tar.age`, and
+`kith-daily-<date>-<time>.tar.age` from before the rename) are ever counted or deleted,
+never yours. To keep one for good (the one before a cleanup, say), copy it out of the
+folder, or give `kith backup` a file elsewhere. A change applies at kithd's next look, within the
 hour, with no restart; a `dir` outside kith's own folders needs a restart under the
 systemd unit (see [troubleshooting](troubleshooting.md)). Until there is a key they are
 off, and kith says so: kithd never makes a key itself, since nobody would see its
 private half. A scheduled backup that fails, or is put off for want of disk space, is
 said in a notification. The default folder is on the same disk as the cache: point
 `dir` at another disk, or sync or copy the folder elsewhere.
+
+A `dir` under `/tmp` or `/var/tmp` is allowed, and warned about: under its systemd unit
+kithd has a `/tmp` and `/var/tmp` of its own (`PrivateTmp=`), emptied whenever it
+stops, so backups there vanish with the next restart. kithd logs the warning when it
+starts or a reload moves the backups there, and the terminal and the desktop show it
+once a run, with *Don't warn again*: kithd then remembers that folder on this machine
+(`backup-warnings-<instance>.toml` in `[storage] state_dir`), and only another folder
+under `/tmp` warns again. The same goes for `[backup.media]`'s `dir`.
 
 **Media backups.** kithd's [media archive](getting-started.md) (every attachment,
 `[storage] archive_media`) is backed up apart, in files of its own
@@ -440,7 +457,7 @@ first.
 
 ## Threads in the room list
 
-A thread's summary sits at its root in the timeline, which may be far up the scrollback. So threads with unread replies are also listed as rows beneath their room. `enter` on one opens the thread, `m` marks that thread read without opening it, and `alt+r` names it. `[display.threads] in_room_list` chooses `unread` (default), `all` or `never`, and `max_in_room_list` caps the rows (default 5). `enter` on the "+N more threads" row lists them all until you leave the room. `za` on a room's row or one of its thread rows folds that room's threads away, or back; its badge still counts them, and the fold is remembered across restarts.
+A thread's summary sits at its root in the timeline, which may be far up the scrollback. So threads with unread replies, and threads holding a draft (marked `✎`), are also listed as rows beneath their room. `enter` on one opens the thread, `m` marks that thread read without opening it, and `alt+r` names it. `[display.threads] in_room_list` chooses `unread` (default), `all` or `never`, and `max_in_room_list` caps the rows (default 5). `enter` on the "+N more threads" row lists them all until you leave the room. `za` on a room's row or one of its thread rows folds that room's threads away, or back; its badge still counts them, and the fold is remembered across restarts.
 
 ## Read and unread
 
@@ -620,7 +637,7 @@ Names you give are local — only you see them — and live in your config.
 - `gI` on a message shows [everything its sender said](search.md#everything-one-person-said), in every room you share and by every ID kith links to them.
 - `a` on a room or rail group gives it a name of your own (`[[display.name]]`); `alt+r` names a thread.
   A private chat is named after the person in it, so naming one names them too, wherever they are shown, while the room's own name is still that person's name and nobody else but you is in it. A name given with `a` on their message wins.
-- `[[display.space_rule]]` shows first names only in a space or tag (`space = "space:Work"`, `"tag:Work"` or `"place:Work"`).
+- `[display] first_name_only = true` shows people by their first names everywhere; a `[[display.name_rule]]` says otherwise for one place, or one person there. `match` is a space or tag (`"space:Work"`, `"tag:Work"`, `"place:Work"`) or a room ID, and `sender` one person's ID. A rule sets `first_name_only`, `strip` (a regular expression taken out of names, such as a bridge's `" (WA)"`), or `name` (that person's fixed name there). A room follows its home's rule; the narrowest rule wins whole, a room's over its space's and one person's over everyone's. Every window, the terminal's and the desktop's, and every notification shows names this way; kith-mcp gives assistants whole names.
 - A place's `[[display.space_rule]] show_field = "company"` shows that field of a person's [phonebook](phonebook.md#a-field-beside-names) card after their name, in its room list and member list: "Dana Levi · Meta".
 - `[display] network_colors = true` names each room in every room list in its network's color; a place's `[[display.space_rule]] network_colors = true` or `false` overrides that for its own room list.
 - `[display.rail] network_colors = true` colors a rail row whose rooms are all on one network the same way.

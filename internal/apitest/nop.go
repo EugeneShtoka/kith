@@ -90,10 +90,14 @@ func (Nop) UnblockPerson(context.Context, string) error { return nil }
 func (Nop) BlockedPeople(context.Context) (map[domain.Protocol][]string, error) {
 	return nil, nil
 }
-func (Nop) Send(context.Context, domain.RoomID, domain.Draft) error               { return nil }
-func (Nop) SendFile(context.Context, domain.RoomID, string, string, string) error { return nil }
-func (Nop) CachedUnread(context.Context) ([]domain.Unread, error)                 { return nil, nil }
-func (n Nop) Unread() <-chan domain.Unread                                        { return n.Unreads }
+func (Nop) Send(context.Context, domain.RoomID, domain.Draft) (domain.EventID, error) {
+	return "", nil
+}
+func (Nop) SendFile(context.Context, domain.RoomID, string, string, string) (domain.EventID, error) {
+	return "", nil
+}
+func (Nop) CachedUnread(context.Context) ([]domain.Unread, error) { return nil, nil }
+func (n Nop) Unread() <-chan domain.Unread                        { return n.Unreads }
 func (Nop) CachedReactions(context.Context, domain.RoomID) ([]domain.Reaction, error) {
 	return nil, nil
 }
@@ -118,6 +122,7 @@ func (n Nop) Activity() <-chan domain.Activity                                  
 func (n Nop) Attached() <-chan bool                                                    { return n.Attach }
 func (n Nop) Verifications() <-chan domain.Verification                                { return n.Verifs }
 func (Nop) StartVerification(context.Context, domain.RoomOwner) (string, error)        { return "", nil }
+func (Nop) VerifyPerson(context.Context, domain.RoomID) (string, error)                { return "", nil }
 func (Nop) AcceptVerification(context.Context, string) error                           { return nil }
 func (Nop) ConfirmSAS(context.Context, string) error                                   { return nil }
 func (Nop) CancelVerification(context.Context, string) error                           { return nil }

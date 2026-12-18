@@ -66,10 +66,10 @@ func TestASentMessageIsCachedUnderItsID(t *testing.T) {
 	a, cache := loggedInWithStore(t, f, st)
 	room := domain.RoomID("telegram:42/7")
 	draft := domain.Draft{Body: "**yes**", ReplyTo: "telegram:42/7/5", TxnID: "t1"}
-	if err := a.Send(t.Context(), room, draft); err != nil {
+	if _, err := a.Send(t.Context(), room, draft); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Send(t.Context(), room, draft); err != nil {
+	if _, err := a.Send(t.Context(), room, draft); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()

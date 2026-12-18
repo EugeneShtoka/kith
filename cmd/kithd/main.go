@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/tls"
 	"errors"
 	"flag"
@@ -564,7 +565,6 @@ func serve(
 		return fmt.Errorf("open socket: %w", err)
 	}
 	defer func() { _ = ln.Close() }() // Serve's shutdown already closed it
-
 	w, err := newWorkers(log, cfg, backend)
 	if err != nil {
 		return err
@@ -574,6 +574,7 @@ func serve(
 	var syncErr error
 	// Before Serve answers: a client polling Status must not see a daemon waiting for
 	// nothing yet.
+	w.standby.UseConfig(ctx, cfg) // before the networks start: nothing a higher bridge holds connects
 	w.state.Expect(expected(ctx, log, backend)...)
 	w.run(ctx, &wg, log, backend, file)
 	wg.Go(func() {
@@ -589,8 +590,8 @@ func serve(
 	defer scheduler.Stop()
 	logins := backend.logins(ctx, log, w.languages)
 	log.Info("serving", "socket", lock.Socket(), "version", buildinfo.String("kithd"))
-	reload := reloader(log, file, relevel, cutoff, backend, w.notifications, w.names, w.paired)
-	watchConfig(ctx, log, file, reload)
+	reload := reloader(log, file, relevel, cutoff, backend, w.state, w.streams, w.notifications, w.names, w.paired, w.backupWarning, w.standby)
+	cfgFile := watchConfig(ctx, log, file, w.paired, w.notifications.ConfigSays, backend.checkConfig, reload)
 	err = daemon.Serve(ctx, ln, &daemon.Daemon{
 		Backend:       backend,
 		Streams:       w.streams,
@@ -601,12 +602,14 @@ func serve(
 		Scheduler:     scheduler,
 		Logins:        logins,
 		Languages:     w.languages,
+		BackupWarning: w.backupWarning,
 		Uploads:       uploads,
 		Log:           log,
 		Reload:        reload,
 		CheckConfig:   backend.checkConfig,
-		Config:        daemon.NewConfigFile(file.path),
+		Config:        cfgFile,
 		Paired:        w.paired,
+		Version:       buildinfo.Short(),
 	})
 	// Cancel (not backend.Stop) and join: a sync still decrypting needs the store, and
 	// when Serve failed the parent ctx is still live.
@@ -616,11 +619,23 @@ func serve(
 }
 
 // watchConfig picks a hand edit to config.toml up without a restart: the watcher runs
-// the same reload the RPC does, and logs the outcome.
-func watchConfig(ctx context.Context, log *slog.Logger, file configFile, reload daemon.Reload) {
-	if werr := daemon.WatchConfig(ctx, file.path, reload, log); werr != nil {
+// the same reload the RPC does (the edit read into the mesh's shared config first), and
+// logs the outcome. It returns the config file, shared with paired's mesh.
+func watchConfig(ctx context.Context, log *slog.Logger, file configFile, paired *daemon.Devices, say func(string),
+	check daemon.CheckConfig, reload daemon.Reload,
+) *daemon.ConfigFile {
+	cfg := daemon.NewConfigFile(file.path)
+	cfg.Share(paired, say, log)
+	settle := func(ctx context.Context) error {
+		if _, serr := cfg.Settle(ctx, check, reload, true); serr != nil {
+			return fmt.Errorf("settle the config: %w", serr)
+		}
+		return nil
+	}
+	if werr := daemon.WatchConfig(ctx, file.path, settle, log); werr != nil {
 		log.Warn("config hot reload is off; edits need a restart or `kith config reload`", "err", werr)
 	}
+	return cfg
 }
 
 // deviceIdentity is kithd's TLS certificate, made from its device key (made on first
@@ -637,6 +652,47 @@ func deviceIdentity(storage domain.Storage, allowFile bool) func() (tls.Certific
 		}
 		return cert, nil
 	}
+}
+
+// pairedDevices is the roster of devices paired with kithd, listening where cfg says
+// from when Serve runs, its key kept through a rotation.
+func pairedDevices(backend served, cfg config.Config, log *slog.Logger) *daemon.Devices {
+	paired := daemon.NewDevices(backend.storage.DevicesPath(), backend.mesh.open, deviceIdentity(backend.storage, cfg.AllowTokenFile), log)
+	paired.Rotates(deviceKeys{storage: backend.storage, allowFile: cfg.AllowTokenFile})
+	paired.Listen(cfg.Remote.Listen)
+	return paired
+}
+
+// deviceKeys keeps kithd's device key through a rotation: the key in "device", the one
+// it rotated from, with when, in "device-rotated".
+type deviceKeys struct {
+	storage   domain.Storage
+	allowFile bool
+}
+
+func (k deviceKeys) Rotated() (*ecdsa.PrivateKey, time.Time, error) {
+	key, at, err := keystore.FindRotatedKey(keystore.DeviceStore(k.storage, "device-rotated"), k.allowFile)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("the key kithd rotated from: %w", err)
+	}
+	return key, at, nil
+}
+
+func (k deviceKeys) Rotate(next *ecdsa.PrivateKey, at time.Time) error {
+	current := keystore.DeviceStore(k.storage, "device")
+	key, err := keystore.FindDeviceKey(current, k.allowFile)
+	if err != nil {
+		return fmt.Errorf("its device key: %w", err)
+	}
+	if key != nil {
+		if err := keystore.KeepRotatedKey(keystore.DeviceStore(k.storage, "device-rotated"), k.allowFile, key, at); err != nil {
+			return fmt.Errorf("keep the key kithd rotates from: %w", err)
+		}
+	}
+	if err := keystore.KeepDeviceKey(current, k.allowFile, next); err != nil {
+		return fmt.Errorf("keep kithd's new device key: %w", err)
+	}
+	return nil
 }
 
 // meshFile is the instance's mesh store, sealed under the cache's key: opened when the
@@ -687,9 +743,13 @@ func reloader(
 	relevel func(string),
 	cutoff *atomic.Int64,
 	backend served,
+	state *daemon.State,
+	streams *daemon.Streams,
 	notifications *daemon.Notifications,
 	names *daemon.Names,
 	paired *daemon.Devices,
+	backupWarning *daemon.BackupWarning,
+	standby *daemon.Standby,
 ) daemon.Reload {
 	// One reload at a time: interleaved ones would mix both files' settings.
 	var one sync.Mutex
@@ -709,10 +769,12 @@ func reloader(
 		cutoff.Store(int64(reloaded.Schedule.Cutoff()))
 		configure(log, backend, reloaded, backend.storage) // as at start: [spell], [assist], …
 		backend.defaults.use(reloaded)
-		for _, n := range backend.networks {
-			n.UseConfig(ctx, reloaded)
+		if state.UseConfig(reloaded) { // a removed account's row goes before its runner stops
+			streams.AccountsChanged()
 		}
+		standby.UseConfig(ctx, reloaded) // each network, less the accounts on standby
 		paired.Listen(reloaded.Remote.Listen)
+		backupWarning.Use(backupFolders(backend.storage, reloaded))
 		if err := notifications.Reload(reloaded); err != nil {
 			return fmt.Errorf("reload notifications: %w", err)
 		}
@@ -738,6 +800,11 @@ type workers struct {
 	paired *daemon.Devices
 	// languages owes the dictionary offer once a new account's history arrived.
 	languages *daemon.Languages
+	// backupWarning warns about a scheduled backups folder that does not keep them.
+	backupWarning *daemon.BackupWarning
+	// standby hands the networks the config without the accounts a higher bridge
+	// holds (design-failover.md, step 6).
+	standby *daemon.Standby
 	// maintenance is held by the cache's vacuum and the daily backup, so they never
 	// run at once: the vacuum would put itself off while the backup reads the cache.
 	maintenance sync.Mutex
@@ -751,6 +818,7 @@ func (w *workers) run(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger,
 	wg.Go(func() { w.refresher.Run(ctx) })
 	wg.Go(func() { w.backups.Run(ctx) })
 	wg.Go(func() { w.languages.Run(ctx) })
+	wg.Go(func() { w.standby.Run(ctx) })
 	wg.Go(func() { vacuumCache(ctx, log, backend.cache, &w.maintenance) })
 	if backend.archive != nil {
 		wg.Go(func() { backend.archive.Run(ctx) })
@@ -790,16 +858,19 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 	}
 	refresher := daemon.NewRefresher(backend, notifications.InvalidateScope)
 	refresher.UseLogger(log)
-
 	// Readiness is "what the daemon started with has synced", not "socket open": a cold
 	// cache looks like no rooms.
-	state := daemon.NewState()
+	state := heartbeat(log, backend, streams, notifications)
+	state.UseConfig(cfg)
+	paired := pairedDevices(backend, cfg, log)
+	standby := standbyFor(log, backend, state, streams, paired)
 	for _, n := range backend.networks {
 		n.OnStatus(func(s domain.AccountStatus) {
 			backend.ForgetMe() // who you are on it may have changed with it
 			notifications.AccountChanged(s, state.Report(daemon.StatusOf(s), time.Now()))
 			languages.Status(s)
 			streams.AccountsChanged() // attached clients reread the account states
+			standby.Changed()
 		})
 		// A network rewriting its own rooms needs the scope reread and clients told; one whose
 		// rooms went stale needs the refresher, which refreshes every network (not for the
@@ -824,14 +895,6 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 		refresher.Changed()
 		backups.Soon()
 	})
-	// A sync means the account is online as of the sync's time, and is the catch-up
-	// notifications wait for.
-	m.OnSynced(func(on domain.RoomOwner, t time.Time) {
-		state.Report(daemon.StatusOf(m.Online(on)), t)
-		notifications.Synced(on, t)
-	})
-	paired := daemon.NewDevices(backend.storage.DevicesPath(), backend.mesh.open, deviceIdentity(backend.storage, cfg.AllowTokenFile), log)
-	paired.Listen(cfg.Remote.Listen) // from when Serve runs
 	return &workers{
 		notifications: notifications,
 		refresher:     refresher,
@@ -841,7 +904,55 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 		backups:       backups,
 		paired:        paired,
 		languages:     languages,
+		backupWarning: warnAboutBackups(log, backend.storage, cfg, streams),
+		standby:       standby,
 	}, nil
+}
+
+// standbyFor is kithd's standby (design-failover.md, step 6): it hands each network
+// the config without the accounts a bridge of higher priority holds, and hears the
+// other bridges' beats through paired's mesh loop.
+func standbyFor(log *slog.Logger, backend served, state *daemon.State, streams *daemon.Streams, paired *daemon.Devices) *daemon.Standby {
+	standby := daemon.NewStandby(log, state, paired.Self, backend.storage.StandbyPath(), streams.AccountsChanged,
+		func(ctx context.Context, network string, cfg config.Config) {
+			for _, n := range backend.networks {
+				if string(n.Network()) == network {
+					n.UseConfig(ctx, cfg)
+				}
+			}
+		}, backend.Accounts)
+	paired.UseStandby(standby)
+	return standby
+}
+
+// heartbeat is the daemon's State with each network's evidence of being alive wired
+// in; a change that held reads sends the beat at once.
+func heartbeat(log *slog.Logger, backend served, streams *daemon.Streams, notifications *daemon.Notifications) *daemon.State {
+	state := daemon.NewState()
+	state.UseLogger(log)
+	heard := func(h domain.Heard) {
+		if state.Heard(h) {
+			streams.AccountsChanged() // the beat goes out at once
+		}
+	}
+	for _, n := range backend.networks {
+		if h, ok := n.(hearer); ok {
+			h.OnHeard(heard)
+		}
+	}
+	m := backend.matrix
+	// A sync means the account is online as of the sync's time, and is the catch-up
+	// notifications wait for. It is also Matrix's heartbeat: alive as of it, and caught
+	// up, since the first sync after connecting is the catch-up.
+	m.OnSynced(func(on domain.RoomOwner, t time.Time) {
+		online := m.Online(on)
+		state.Report(daemon.StatusOf(online), t)
+		heard(domain.Heard{Network: domain.ProtocolMatrix, Account: online.Account, Kind: domain.HeardAlive, At: t})
+		heard(domain.Heard{Network: domain.ProtocolMatrix, Account: online.Account, Kind: domain.HeardCaughtUp, At: t})
+		notifications.Synced(on, t)
+	})
+	state.UseKeys(m.KeysReady)
+	return state
 }
 
 // useCache wires notifications and the cache together, before any network writes:
@@ -953,7 +1064,12 @@ type cacheLocked struct {
 	err error
 }
 
-func (e *cacheLocked) Error() string { return e.why + " (" + e.err.Error() + ")" }
+func (e *cacheLocked) Error() string {
+	if e.err == nil {
+		return e.why
+	}
+	return e.why + " (" + e.err.Error() + ")"
+}
 func (e *cacheLocked) Unwrap() error { return e.err }
 
 // cacheKey is the key storage's cache is encrypted under, in its keyring, made on
@@ -969,6 +1085,12 @@ func cacheKey(storage domain.Storage) ([]byte, error) {
 // tryCache opens the cache under its key in the keyring. A keyring that cannot be
 // read, or a key that does not open the cache, is cacheLocked.
 func tryCache(ctx context.Context, storage domain.Storage) (*db.Cache, error) {
+	// Only read whether the keyring is locked: reading the key asks it to unlock, and a
+	// prompt with no display costs gnome-keyring a file descriptor every try, until it
+	// stops answering (keystore.Locked).
+	if locked, lerr := keystore.Locked(); lerr == nil && locked {
+		return nil, &cacheLocked{why: "the cache is locked: unlock the keyring"}
+	}
 	key, err := cacheKey(storage)
 	switch {
 	case errors.Is(err, session.ErrKeyringNotAnswering):

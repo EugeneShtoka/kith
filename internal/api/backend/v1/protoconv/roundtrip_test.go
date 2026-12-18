@@ -21,6 +21,7 @@ func TestEveryFieldSurvivesTheRoundTrip(t *testing.T) {
 		"SenderField": "the client resolves it into Senders before it searches",
 		"Rounds":      "only the daemon, which tallies a poll's votes, needs it",
 		"Late":        "only the daemon, which folds late notifications, needs it",
+		"KeptFile":    "kithd's own copy of a queued file, which never leaves kithd",
 	}
 
 	for _, tc := range []struct {
@@ -45,6 +46,9 @@ func TestEveryFieldSurvivesTheRoundTrip(t *testing.T) {
 		}},
 		{"ChatOffer", domain.ChatOffer{}, func(v any) any {
 			return protoconv.ProtoToChatOffer(protoconv.ChatOfferToProto(v.(domain.ChatOffer)))
+		}},
+		{"Account", domain.Account{}, func(v any) any {
+			return protoconv.ProtoToAccounts(protoconv.AccountsToProto([]domain.Account{v.(domain.Account)}))[0]
 		}},
 		{"LinkTarget", domain.LinkTarget{}, func(v any) any {
 			return protoconv.ProtoToLinkTarget(protoconv.LinkTargetToProto(v.(domain.LinkTarget)))
@@ -134,6 +138,12 @@ func TestEveryFieldSurvivesTheRoundTrip(t *testing.T) {
 		}},
 		{"MeshStatus", domain.MeshStatus{}, func(v any) any {
 			return protoconv.ProtoToMeshStatus(protoconv.MeshStatusToProto(v.(domain.MeshStatus)))
+		}},
+		{"ConfigSetAside", domain.ConfigSetAside{}, func(v any) any {
+			return protoconv.ProtoToConfigSetAside(protoconv.ConfigSetAsideToProto(v.(domain.ConfigSetAside)))
+		}},
+		{"ConfigConflict", domain.ConfigConflict{}, func(v any) any {
+			return protoconv.ProtoToConfigConflicts(protoconv.ConfigConflictsToProto([]domain.ConfigConflict{v.(domain.ConfigConflict)}))[0]
 		}},
 		{"KeyBackup", domain.KeyBackup{}, func(v any) any {
 			return protoconv.ProtoToKeyBackup(protoconv.KeyBackupToProto(v.(domain.KeyBackup)))

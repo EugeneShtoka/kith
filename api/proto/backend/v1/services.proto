@@ -523,7 +523,10 @@ message SendRequest {
   Draft draft = 2;
 }
 
-message SendResponse {}
+message SendResponse {
+  // event_id is the sent message's; empty where the network names it only later.
+  string event_id = 1;
+}
 
 // StartUpload begins a file's upload: kithd keeps the bytes PutUpload brings until
 // SendFile posts them. name is the file's own; size is every byte it will bring.
@@ -557,7 +560,10 @@ message SendFileRequest {
   string name = 4;
 }
 
-message SendFileResponse {}
+message SendFileResponse {
+  // event_id is the sent message's; empty where the network names it only later.
+  string event_id = 1;
+}
 
 message SendTypingRequest {
   string room_id = 1;
@@ -1072,6 +1078,9 @@ message Account {
   string name = 3;
   // Whether it is its network's [<network>] default.
   bool default = 4;
+  // Its web address, where its network has one per account ("acme.slack.com" for a
+  // Slack workspace): what its messages' links are under.
+  string web = 5;
 }
 
 message AccountsRequest {}
@@ -1473,6 +1482,11 @@ message MessagesRequest {
   // Resume after this change in this epoch; empty starts at the newest change.
   string since_epoch = 1;
   int64 since_change = 2;
+  // When since_epoch is not this cache's (another bridge's, or one cleared), resume
+  // from every change committed at or after this time less two minutes (clocks apart,
+  // a message the other bridge took a moment before this one). Older than the oldest
+  // change the cache holds, or 0, and the client is told to read again.
+  int64 since_unix_ms = 3;
 }
 
 message MessagesResponse {
@@ -1525,6 +1539,9 @@ enum Change {
   // A stored draft changed (any writer: a window, kith-mcp): read the drafts again
   // (Drafts) and take each changed one where nothing typed here is unsaved.
   CHANGE_DRAFTS = 6;
+  // The warning about the scheduled backups' folder changed (a reload moved the
+  // folder, or a client dismissed it): read Status again.
+  CHANGE_BACKUP_WARNING = 7;
 }
 
 message ChangedRequest {}
@@ -1570,7 +1587,8 @@ message NotificationStreamRequest {}
 // Notification is one desktop notification kithd decided on, ready to show.
 message Notification {
   // The same on every profile's stream it is published to, and never reused: a
-  // listener on several shows it once.
+  // listener on several shows it once. One about a message carries the message's
+  // ID, so a message two bridges raise is shown once too.
   string id = 1;
   // The sender's display name, and their ID on their network.
   string sender = 2;
@@ -1623,6 +1641,16 @@ message StartVerificationResponse {
   string txn_id = 1;
 }
 
+message VerifyPersonRequest {
+  // A direct chat on Matrix: its one other member is asked, in the room.
+  string room_id = 1;
+}
+
+message VerifyPersonResponse {
+  // As StartVerificationResponse's.
+  string txn_id = 1;
+}
+
 message AcceptVerificationRequest {
   string txn_id = 1;
 }
@@ -1659,7 +1687,43 @@ message StatusResponse {
   // locked: unlock the keyring"); while it is set, Status is the only call answered.
   // Unlike last_error, it does not pass by waiting: someone has to act.
   string waiting = 5;
+  // backup_warning is set while the scheduled backups go to a folder that does not keep
+  // them, unless it was dismissed for that folder (DismissBackupWarning).
+  BackupWarning backup_warning = 6;
+  // held_since is set only by kith-proxy while the bridge is out of reach and it
+  // answers from its store: when it last heard the bridge, which is how current what
+  // a client is shown is. Unset when the answers come from kithd itself.
+  google.protobuf.Timestamp held_since = 7;
+  // version is kithd's (`kithd --version`'s first line), so a client can tell two
+  // bridges apart in what they serve.
+  string version = 8;
+  // priority is this bridge's standby priority, higher first; 0 is none, always active
+  // (design-failover.md, call 3): [failover] priority in its config.toml.
+  int32 priority = 9;
 }
+
+message BeatRequest {}
+
+// BeatResponse is one heartbeat: the bridge's whole status.
+message BeatResponse {
+  StatusResponse status = 1;
+}
+
+// BackupWarning is a folder kithd's scheduled backups go to that does not keep them:
+// one under /tmp or /var/tmp, which kithd's systemd unit replaces with its own.
+message BackupWarning {
+  // The folder, as DismissBackupWarning takes it.
+  string dir = 1;
+  // The sentence to show: where the backups go and why they vanish there.
+  string why = 2;
+}
+
+message DismissBackupWarningRequest {
+  // The folder BackupWarning named.
+  string dir = 1;
+}
+
+message DismissBackupWarningResponse {}
 
 // NetworkPhase is where one network account is.
 enum NetworkPhase {
@@ -1685,6 +1749,27 @@ message NetworkStatus {
   string detail = 4;
   // When it last went online; unset before.
   google.protobuf.Timestamp online_at = 5;
+  // The latest evidence the network answered (design-clients.md, Heartbeat per
+  // network): it is alive while this is within its network's window. Unset before any.
+  google.protobuf.Timestamp alive_at = 6;
+  // What was queued for it has drained since it last went online.
+  bool caught_up = 7;
+  // Stuck for a reason every bridge shares (Google Messages' phone not answering), so
+  // another bridge would fare no better: it counts as held.
+  bool not_ours = 8;
+  // Matrix only: this device cross-signed and holding the key backup's key or room
+  // keys, or no cross-signing to verify against.
+  bool keys_ready = 9;
+  // The bridge this account is served from, as the device's [[bridge]] list names it:
+  // set only by kith-proxy, which takes each account from the bridge where it is
+  // active (design-failover.md, call 2). Unset from kithd itself.
+  string bridge = 10;
+  // On standby: this bridge leaves the account to one of higher priority, connecting it
+  // only now and then to stay linked (design-failover.md, step 6). Never held.
+  bool standby = 11;
+  // The bridge of higher priority holding the account while it is on standby here, by
+  // its name in the mesh's roster; empty while none does and this one waits to take it.
+  string held_by = 12;
 }
 
 message SelvesRequest {}
@@ -2111,6 +2196,9 @@ message ConfigSetting {
   ConfigValue value = 9;
   // doc is default.toml's text for it, as the TUI's settings screen shows it.
   string doc = 10;
+  // conflict is set when bridges of the mesh wrote this key concurrently with
+  // different values (ConfigConflicts): value is the one applied.
+  bool conflict = 11;
 }
 
 // ConfigChoice is one value a CHOICE takes, and what it means ("" nothing more to say).
@@ -2178,11 +2266,17 @@ message ScheduledMessage {
   // canceled. failing is why its last try failed while it is retried.
   string refused = 11;
   string failing = 12;
+  // file_name is the name of a file it sends, body its caption; "" for a message.
+  string file_name = 13;
 }
 
 message ScheduleRequest {
   // message carries everything but the id, which the daemon assigns.
   ScheduledMessage message = 1;
+  // upload_id, when set, is a complete upload (StartUpload, PutUpload) the message
+  // sends as a file under message.file_name, its body the caption. kithd keeps the
+  // file until it is sent or canceled.
+  string upload_id = 2;
 }
 
 message ScheduleResponse {
@@ -2251,6 +2345,28 @@ message RemoveDeviceRequest {
 
 message RemoveDeviceResponse {}
 
+// RotateDeviceRequest moves the calling device to a new key: key is the new key (PKIX),
+// from_sig and to_sig the old key's and the new key's signatures over the move
+// (devicekey.Rotation). Over [remote] listen only, as the old key.
+message RotateDeviceRequest {
+  bytes key = 1;
+  bytes from_sig = 2;
+  bytes to_sig = 3;
+}
+
+// RotateDeviceResponse is the device as listed under its new key.
+message RotateDeviceResponse {
+  Device device = 1;
+}
+
+message RotateBridgeRequest {}
+
+// RotateBridgeResponse is kithd's device ID before and after the rotation.
+message RotateBridgeResponse {
+  string was = 1;
+  string id = 2;
+}
+
 // ── Pairing ──
 
 // StartPairingRequest opens a pairing on a device kithd trusts; name, when set, is
@@ -2315,12 +2431,14 @@ message ConfirmPairingResponse {
 
 // PairRequest is a new device answering a pairing over [remote] listen; name is how
 // it would be listed. role "bridge" is a kithd joining the mesh (kith join --bridge),
-// dialed at addresses; anything else pairs a device.
+// dialed at addresses, with sealing its X25519 key that content keys are wrapped to;
+// anything else pairs a device.
 message PairRequest {
   string token = 1;
   string name = 2;
   string role = 3;
   repeated string addresses = 4;
+  bytes sealing = 5;
 }
 
 // PairResponse is one frame: the six digits first, then the outcome, which ends the
@@ -2343,15 +2461,63 @@ message JoinMeshRequest {
 
 // JoinMeshResponse is one frame: the devices this bridge brings (every bridge of the
 // mesh admits them once it has joined), then the six digits, then the outcome; once
-// confirmed, the members this bridge admits from then on, which ends the stream.
+// confirmed, what of this bridge's config was set aside as it took the mesh's, then the
+// members this bridge admits from then on, which ends the stream.
 message JoinMeshResponse {
   oneof event {
     MeshDevices bringing = 1;
     string digits = 2;
     PairingOutcome outcome = 3;
     MeshDevices joined = 4;
+    ConfigSetAside set_aside = 5;
   }
 }
+
+// ConfigSetAside is the file a bridge's own config was kept in as it took the mesh's,
+// and each shared key it held at another value than the mesh.
+message ConfigSetAside {
+  string file = 1;
+  repeated ConfigChange keys = 2;
+}
+
+// ConfigChange is a shared key at the value this bridge had (was) and the mesh's (now),
+// as TOML writes each after `key = ` ("unset" for none).
+message ConfigChange {
+  string path = 1;
+  string was = 2;
+  string now = 3;
+}
+
+message ConfigConflictsRequest {}
+
+// ConfigConflictsResponse is each shared key of the config that bridges wrote
+// concurrently with different values, by path.
+message ConfigConflictsResponse {
+  repeated ConfigConflict conflicts = 1;
+}
+
+// ConfigConflict is one key's values, the applied one first.
+message ConfigConflict {
+  string path = 1;
+  repeated ConfigVersion values = 2;
+}
+
+// ConfigVersion is one value of a key in conflict, as TOML writes it after `key = `
+// ("unset" for none), the bridge that wrote it and when.
+message ConfigVersion {
+  string value = 1;
+  Device bridge = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+// KeepConfigValueRequest keeps the index-th value (as ConfigConflicts lists them) of
+// the key at path.
+message KeepConfigValueRequest {
+  string path = 1;
+  int32 index = 2;
+}
+
+message KeepConfigValueResponse {}
 
 message MeshDevices {
   repeated Device devices = 1;
@@ -2369,6 +2535,67 @@ message MeshStatusResponse {
   repeated MeshAccount accounts = 4;
   repeated MeshPeer peers = 5;
   repeated string addresses = 6;
+  repeated MeshMailbox mailboxes = 7;
+}
+
+// MeshMailbox is a mailbox of the mesh: its roster entry and the addresses it is
+// dialed at; when this bridge last heard it (unset: never), how many ops of each origin
+// this bridge holds that it does not, whether a sync stream is open with it, and its
+// store's size as it said last.
+message MeshMailbox {
+  Device mailbox = 1;
+  repeated string addresses = 2;
+  google.protobuf.Timestamp heard = 3;
+  repeated MeshLag lag = 4;
+  bool connected = 5;
+  uint64 store_bytes = 6;
+}
+
+// MeshLag is how many ops of origin (a device ID) a peer lacks.
+message MeshLag {
+  string origin = 1;
+  uint64 ops = 2;
+}
+
+// AddMailboxRequest has this kithd pair with the mailbox whose pairing uri
+// (kith://pair?…, from kith-mailbox pair) carries, and add it to the mesh as name.
+message AddMailboxRequest {
+  string uri = 1;
+  string name = 2;
+}
+
+// MakeMeshRecoveryKeyRequest asks this kithd, over its socket, for a new recovery key of
+// its mesh.
+message MakeMeshRecoveryKeyRequest {}
+
+// MakeMeshRecoveryKeyResponse is the key as the person writes it down: shown once, kept
+// nowhere by kith.
+message MakeMeshRecoveryKeyResponse {
+  string key = 1;
+}
+
+// RecoverMeshRequest has this kithd, paired with a mailbox alone, start a mesh anew from
+// what the mailbox holds, opened with key (a mesh recovery key, as written down).
+message RecoverMeshRequest {
+  string key = 1;
+}
+
+// RecoverMeshResponse is what was brought back: how many keys (read positions, drafts,
+// config, verdicts…), the old mesh's members, now removed, to pair again, and the
+// mailbox it came from.
+message RecoverMeshResponse {
+  int32 keys = 1;
+  repeated Device members = 2;
+  string mailbox = 3;
+}
+
+// AddMailboxResponse is one frame: the six digits this bridge worked out, then the
+// outcome, which ends the stream.
+message AddMailboxResponse {
+  oneof event {
+    string digits = 1;
+    PairingOutcome outcome = 2;
+  }
 }
 
 // MeshPeer is another bridge: its roster entry, the addresses it is dialed at (none: it
@@ -2715,6 +2942,8 @@ service BackendService {
   rpc Verifications(VerificationsRequest) returns (stream VerificationsResponse);
   // StartVerification asks this account's other devices to verify this one.
   rpc StartVerification(StartVerificationRequest) returns (StartVerificationResponse);
+  // VerifyPerson asks the other person in a direct chat to verify each other, in the room.
+  rpc VerifyPerson(VerifyPersonRequest) returns (VerifyPersonResponse);
   // AcceptVerification accepts an incoming request, advancing toward the SAS
   // comparison.
   rpc AcceptVerification(AcceptVerificationRequest) returns (AcceptVerificationResponse);
@@ -2725,6 +2954,12 @@ service BackendService {
   // Maintenance
   // Status reports whether the daemon is ready to serve, and why not if it isn't.
   rpc Status(StatusRequest) returns (StatusResponse);
+  // Beat is the bridge's heartbeat: its whole status at once, then every 30 s and on
+  // any account's change. A client calls the bridge stale after 90 s without one.
+  rpc Beat(BeatRequest) returns (stream BeatResponse);
+  // DismissBackupWarning stops the backup folder warning for that folder, on this
+  // machine, for good; another folder warns again.
+  rpc DismissBackupWarning(DismissBackupWarningRequest) returns (DismissBackupWarningResponse);
   // Selves is every ID that is this person, on every network served; it grows as
   // accounts log in.
   rpc Selves(SelvesRequest) returns (SelvesResponse);
@@ -2822,6 +3057,13 @@ service BackendService {
   // PERMISSION_DENIED; a value of another kind, out of bounds, not among the choices, or
   // a config kithd would not run with is INVALID_ARGUMENT, and nothing is written.
   rpc SetConfigSetting(SetConfigSettingRequest) returns (SetConfigSettingResponse);
+  // ConfigConflicts lists each shared key of the config that bridges of the mesh wrote
+  // concurrently with different values: every value, the bridge that wrote it and when.
+  rpc ConfigConflicts(ConfigConflictsRequest) returns (ConfigConflictsResponse);
+  // KeepConfigValue ends a key's conflict by keeping one of its values: a write that has
+  // seen them all, so every bridge ends it. A key in no conflict, or no such value, is
+  // FAILED_PRECONDITION.
+  rpc KeepConfigValue(KeepConfigValueRequest) returns (KeepConfigValueResponse);
   // Schedule
   // Schedule queues a message.
   rpc Schedule(ScheduleRequest) returns (ScheduleResponse);
@@ -2838,6 +3080,10 @@ service BackendService {
   rpc AddDevice(AddDeviceRequest) returns (AddDeviceResponse);
   // RemoveDevice unpairs a device and closes its live connections.
   rpc RemoveDevice(RemoveDeviceRequest) returns (RemoveDeviceResponse);
+  // RotateDevice moves the calling device to a new key, signed by both keys.
+  rpc RotateDevice(RotateDeviceRequest) returns (RotateDeviceResponse);
+  // RotateBridge moves this kithd to a new device key: over the socket only.
+  rpc RotateBridge(RotateBridgeRequest) returns (RotateBridgeResponse);
   // Pairing
   // StartPairing makes a pairing token, reports the device that answers it and how
   // the pairing ends; closing the stream ends the pairing.
@@ -2854,4 +3100,12 @@ service BackendService {
   // MeshStatus is this bridge's view of its mesh: its peers, the accounts each runs,
   // when each was last heard, lag, clock gaps and the store's size.
   rpc MeshStatus(MeshStatusRequest) returns (MeshStatusResponse);
+  // AddMailbox pairs this kithd with a mailbox and adds it to the mesh: over the
+  // socket only.
+  rpc AddMailbox(AddMailboxRequest) returns (stream AddMailboxResponse);
+  // MakeMeshRecoveryKey makes a recovery key for the mesh: over the socket only.
+  rpc MakeMeshRecoveryKey(MakeMeshRecoveryKeyRequest) returns (MakeMeshRecoveryKeyResponse);
+  // RecoverMesh starts the mesh anew from a mailbox, with its recovery key: over the
+  // socket only.
+  rpc RecoverMesh(RecoverMeshRequest) returns (RecoverMeshResponse);
 }

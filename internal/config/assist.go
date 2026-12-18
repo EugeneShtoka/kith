@@ -86,6 +86,9 @@ func (c DeviceAssist) NameThreadsAfterOrDefault() int {
 type Agent struct {
 	Read  AgentRead  `toml:"read"`
 	Write AgentWrite `toml:"write"`
+	// Links is the link kith-mcp gives each message: "native" (the default), its own
+	// network's where it has one, or "kith", kith's own everywhere.
+	Links string `toml:"links"`
 }
 
 // AgentRead is [agent.read]: the rooms an assistant may read.
@@ -111,4 +114,15 @@ type AgentWrite struct {
 	Encrypted bool     `toml:"encrypted"`
 	Send      []string `toml:"send"`     // where it posts unreviewed
 	Cooldown  string   `toml:"cooldown"` // a duration
+	// QueueLimit is how many messages may wait to go out to one room; nil is the default.
+	QueueLimit *int `toml:"queue_limit"`
+	// Hours are when it may send; a send outside them is scheduled for the next opening.
+	Hours []AgentHours `toml:"hours"`
+}
+
+// AgentHours is one [[agent.write.hours]]: when an assistant may send to some rooms.
+type AgentHours struct {
+	Match string   `toml:"match"` // one place-vocabulary entry; empty is every room
+	When  string   `toml:"when"`  // a daily window, "09:00-18:00"
+	Days  []string `toml:"days"`  // "mon".."sun"; empty is every day
 }

@@ -127,17 +127,17 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 // SendFile uploads a file and sends it with caption as its text: a video as a video,
 // audio as a voice message, anything else (a photo too, as LinkedIn's web client and
 // the bridge send them) as a file. The answer is the whole message, kept at once.
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	c, client, thread, err := a.client(roomID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own file, picked by them to send
 	if err != nil {
-		return fmt.Errorf("linkedin: read %s: %w", path, err)
+		return "", fmt.Errorf("linkedin: read %s: %w", path, err)
 	}
 	if len(data) == 0 {
-		return fmt.Errorf("linkedin: %s is empty, and LinkedIn takes no empty files", name)
+		return "", fmt.Errorf("linkedin: %s is empty, and LinkedIn takes no empty files", name)
 	}
 	mimeType := mimeOf(name, data)
 	kind, render := uploadKind(mimeType)
@@ -147,23 +147,25 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
-		return fmt.Errorf("linkedin: upload %s: %w", name, err)
+		return "", fmt.Errorf("linkedin: upload %s: %w", name, err)
 	}
 	var sent *linkedingo.MessageSentResponse
 	err = a.ask(ctx, "sending a file", func(ctx context.Context) (err error) {
 		sent, err = client.SendMessage(ctx, conversationURN(c.profile, thread),
-			linkedingo.SendMessageBody{Text: caption}, []linkedingo.SendRenderContent{render(urn, name, mimeType, len(data))}, newToken())
+			linkedingo.SendMessageBody{Text: caption}, []linkedingo.SendRenderContent{render(urn, name, mimeType, len(data))}, newToken(), "")
 		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
-		return fmt.Errorf("linkedin: send %s to %s: %w", name, roomID, err)
+		return "", fmt.Errorf("linkedin: send %s to %s: %w", name, roomID, err)
 	}
 	c.applying.Lock()
 	defer c.applying.Unlock()
-	if msg, ok := c.inbox.message(thread, &sent.Data); ok {
-		a.store(ctx, c, change{live: []domain.Message{msg}})
+	msg, ok := c.inbox.message(thread, &sent.Data)
+	if !ok {
+		return "", nil
 	}
-	return nil
+	a.store(ctx, c, change{live: []domain.Message{msg}})
+	return msg.ID, nil
 }
 
 // mimeOf is a file's type by its name, else by its first bytes.

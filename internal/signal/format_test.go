@@ -87,7 +87,7 @@ func TestADraftsMarkdownGoesAsSignalsStyles(t *testing.T) {
 		Body:     "😀 **hi** @Dana, see [the site](https://x.io) and `code`",
 		Mentions: []domain.Mention{{UserID: "signal:" + dana, Name: "@Dana"}},
 	}
-	if err := r.a.Send(ctx, direct(dana), draft); err != nil {
+	if _, err := r.a.Send(ctx, direct(dana), draft); err != nil {
 		t.Fatal(err)
 	}
 	s := r.sends()[0]
@@ -111,7 +111,7 @@ func TestADraftsMarkdownGoesAsSignalsStyles(t *testing.T) {
 	}
 
 	plain := domain.Draft{Body: "**as typed**", Plain: true}
-	if err := r.a.Send(ctx, direct(dana), plain); err != nil {
+	if _, err := r.a.Send(ctx, direct(dana), plain); err != nil {
 		t.Fatal(err)
 	}
 	if p := r.sends()[1]; p.GetBody() != "**as typed**" || len(p.GetStyles()) != 0 {

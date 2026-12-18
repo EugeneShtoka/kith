@@ -110,6 +110,10 @@ func (l *messageLog) ChangesAfter(_ context.Context, after int64, limit int) (st
 	return "one", slices.Clone(l.changes[after:end]), nil
 }
 
+func (l *messageLog) ChangeSince(context.Context, time.Time) (string, int64, bool, error) {
+	return "one", 0, false, nil
+}
+
 func (l *messageLog) RoomsOf(_ context.Context, event domain.EventID) ([]domain.RoomID, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -207,6 +211,8 @@ func serveBridge(t *testing.T, paired ...*ecdsa.PrivateKey) *bridgeKithd {
 		Log:       logging.Discard(),
 		Paired:    b.paired,
 		Languages: daemon.NewLanguages(filepath.Join(dir, "languages.toml"), b.messages.streams.LanguagesOwed, logging.Discard()),
+		BackupWarning: daemon.NewBackupWarning(filepath.Join(dir, "backup-warnings.toml"),
+			b.messages.streams.BackupWarningChanged, logging.Discard()),
 	}
 	d.State.Synced(time.Now())
 	ctx, cancel := context.WithCancel(context.Background())
@@ -465,6 +471,15 @@ func TestADeviceUnpairedMidStreamIsToldTheBridgeRefusedIt(t *testing.T) {
 	b := serveBridge(t, laptop)
 	relay := viaBridge(t, laptop, b.id, b.addr)
 	backend := backendVia(relay)
+	// The rail asked for first is the one kept: the bridge's own first build (50 ms after
+	// it starts) then finds nothing changed, so nothing sent while paired is still on the
+	// way when the device is unpaired.
+	if err := within(t, 5*time.Second, "the rail through the relay", func() error {
+		_, err := backend.Rail(t.Context(), connect.NewRequest(&v1.RailRequest{}))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	stream := changed(t, backend)
 
 	b.unpair(t, laptop)

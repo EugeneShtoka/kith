@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,7 +54,7 @@ func TestANewKeyIsShownAndSavedAsTheUserAsks(t *testing.T) {
 		t.Errorf("a file there was written over: %q", body)
 	}
 	got, err := readKey(saved)
-	if err != nil || got.String() != id.String() {
+	if err != nil || fmt.Sprint(got) != id.String() {
 		t.Fatalf("readKey(the saved file) = %v; want the key", err)
 	}
 	if info, err := os.Stat(saved); err != nil || info.Mode().Perm() != 0o600 {

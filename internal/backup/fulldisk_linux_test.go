@@ -51,7 +51,7 @@ func childOnAFullDisk() bool {
 	}
 	lines := strings.Split(args, "\n")
 	limit, _ := strconv.ParseUint(lines[0], 10, 64)
-	key, kerr := age.ParseX25519Identity(lines[len(lines)-1])
+	key, kerr := age.ParseHybridIdentity(lines[len(lines)-1])
 	if kerr != nil {
 		println("key:", kerr.Error())
 		os.Exit(2)
@@ -64,7 +64,7 @@ func childOnAFullDisk() bool {
 	var err error
 	switch lines[1] {
 	case "restore":
-		_, err = backup.Restore(context.Background(), lines[2], lines[3], true, func() (*age.X25519Identity, error) { return key, nil }, keyOf)
+		_, err = backup.Restore(context.Background(), lines[2], lines[3], true, func() (backup.Opener, error) { return key, nil }, keyOf)
 	case "backup":
 		cfg, lerr := config.Load(lines[2])
 		storage, serr := setup.StorageFor(cfg, lines[2])

@@ -32,45 +32,49 @@ import (
 const maxSniff = 512
 
 // SendFile uploads a file (encrypted where the room is) and posts it.
-func (b *InProc) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (b *InProc) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	file, err := os.Open(path) // #nosec G304 -- the user's own path, over a 0600 socket
 	if err != nil {
-		return fmt.Errorf("matrix: open %s: %w", filepath.Base(path), err)
+		return "", fmt.Errorf("matrix: open %s: %w", filepath.Base(path), err)
 	}
 	defer func() { _ = file.Close() }() // opened read-only: nothing is lost if closing fails
 
 	info, err := file.Stat()
 	if err != nil {
-		return fmt.Errorf("matrix: stat %s: %w", filepath.Base(path), err)
+		return "", fmt.Errorf("matrix: stat %s: %w", filepath.Base(path), err)
 	}
 	if info.IsDir() {
-		return fmt.Errorf("matrix: %s is a directory", filepath.Base(path))
+		return "", fmt.Errorf("matrix: %s is a directory", filepath.Base(path))
 	}
 	if info.Size() == 0 {
-		return fmt.Errorf("matrix: %s is empty", filepath.Base(path))
+		return "", fmt.Errorf("matrix: %s is empty", filepath.Base(path))
 	}
 
 	mimetype, err := sniff(file, name)
 	if err != nil {
-		return err
+		return "", err
 	}
 	content := attachmentContent(name, caption, mimetype, info.Size())
 	addDimensions(file, &content)
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("matrix: rewind %s: %w", name, err)
+		return "", fmt.Errorf("matrix: rewind %s: %w", name, err)
 	}
 
 	// Sealed across both steps: refused before any byte is uploaded, and crypto cannot
 	// appear between encrypting the file and sending its key.
-	return b.sealed(ctx, roomID, func() error {
+	var sent domain.EventID
+	sealErr := b.sealed(ctx, roomID, func() error {
 		if err := b.upload(ctx, roomID, file, info.Size(), &content); err != nil {
 			return err
 		}
-		if _, err := b.client.SendMessageEvent(ctx, b.ids.nativeRoom(roomID), event.EventMessage, &content); err != nil {
+		resp, err := b.client.SendMessageEvent(ctx, b.ids.nativeRoom(roomID), event.EventMessage, &content)
+		if err != nil {
 			return fmt.Errorf("matrix: send %s: %w", name, err)
 		}
+		sent = b.ids.event(resp.EventID)
 		return nil
 	})
+	return sent, sealErr
 }
 
 // upload puts the bytes on the homeserver, encrypted when the room is; encrypted

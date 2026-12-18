@@ -77,6 +77,18 @@ func run(log *slog.Logger, level *slog.LevelVar, flagLevel, configPath string) e
 	if err != nil {
 		return err
 	}
+	queueLimit, err := setup.AgentQueueLimit(cfg.Agent)
+	if err != nil {
+		return err
+	}
+	hours, err := setup.AgentHours(cfg.Agent)
+	if err != nil {
+		return err
+	}
+	kithLinks, err := setup.AgentKithLinks(cfg.Agent)
+	if err != nil {
+		return err
+	}
 	marked, muted, groups, err := setup.HiddenInputs(cfg)
 	if err != nil {
 		return err
@@ -90,18 +102,21 @@ func run(log *slog.Logger, level *slog.LevelVar, flagLevel, configPath string) e
 		muted:  muted,
 		groups: groups,
 		// kith-mcp names no profile, so it runs in the first, as kithd answers it.
-		excludes: profiles[0].People,
-		cardsDir: setup.PhonebookDir(cfg),
-		places:   setup.PlacesOf(cfg),
-		backend:  backend,
-		scope:    setup.AgentReadScope(cfg.Agent),
-		write:    setup.AgentWriteScope(cfg.Agent),
-		send:     cfg.Agent.Write.Send,
-		aliases:  setup.Aliases(cfg.Display.Identities),
-		cooldown: cooldown,
-		files:    storage.AgentFilesDir(),
-		book:     phonebookFor(cfg),
-		log:      log,
+		excludes:   profiles[0].People,
+		cardsDir:   setup.PhonebookDir(cfg),
+		places:     setup.PlacesOf(cfg),
+		backend:    backend,
+		scope:      setup.AgentReadScope(cfg.Agent),
+		write:      setup.AgentWriteScope(cfg.Agent),
+		send:       cfg.Agent.Write.Send,
+		aliases:    setup.Aliases(cfg.Display.Identities),
+		cooldown:   cooldown,
+		queueLimit: queueLimit,
+		hours:      hours,
+		kithLinks:  kithLinks,
+		files:      storage.AgentFilesDir(),
+		book:       phonebookFor(cfg),
+		log:        log,
 	}
 	// Without a ledger the read tools still work; send_message refuses.
 	if ledger, openErr := agent.Open(storage.LedgerPath()); openErr == nil {
@@ -192,7 +207,10 @@ func loadBridged(path string, b config.Bridge) (config.Config, domain.Storage, *
 		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
 	}
 	ctx := context.Background()
-	r, err := daemon.AttachBridge(ctx, cert, b, bridgeWait)
+	if b, err = daemon.FollowRotation(ctx, cert, config.DevicePath(path), b); err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("following bridge %s's new key: %w", b.Name, err)
+	}
+	r, err := daemon.AttachBridge(ctx, storage, cert, b, bridgeWait)
 	if err != nil {
 		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
 	}
@@ -216,20 +234,25 @@ type reader interface {
 	CachedTimeline(ctx context.Context, roomID domain.RoomID) ([]domain.Message, error)
 	SearchMessages(ctx context.Context, req domain.SearchRequest) ([]domain.SearchHit, error)
 	SearchSenders(ctx context.Context, rooms domain.RoomSet, limit int) ([]domain.Member, error)
+	MentionCandidates(ctx context.Context, roomID domain.RoomID, limit int) ([]domain.Member, error)
 	RoomsWith(ctx context.Context, userIDs []string, rooms domain.RoomSet, limit int) ([]domain.Room, error)
 	MessagesAround(ctx context.Context, roomID domain.RoomID, event domain.EventID, before, after int) ([]domain.Message, error)
 	RoomEncryption(ctx context.Context, roomIDs []domain.RoomID) (map[domain.RoomID]bool, error)
 	Selves(ctx context.Context) ([]string, error)
+	Accounts(ctx context.Context) ([]domain.Account, error)
 	Directory(ctx context.Context) (domain.Directory, error)
 	PersonVerdicts(ctx context.Context) ([]domain.PersonVerdict, error)
 	TagVerdicts(ctx context.Context) ([]domain.TagVerdict, error)
 	LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error)
 }
 
-// writer is everything this binary can change; nothing here can edit or delete.
+// writer is everything this binary can change: it adds, and edits the account's own
+// messages; nothing here can delete.
 type writer interface {
-	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error
+	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
 	Schedule(ctx context.Context, msg domain.ScheduledMessage) (string, error)
+	ScheduleFile(ctx context.Context, msg domain.ScheduledMessage, path string) (string, error)
 	Drafts(ctx context.Context) ([]domain.StoredDraft, error)
 	ReplaceDraft(ctx context.Context, draft, over domain.StoredDraft) (bool, error)
 }
@@ -270,10 +293,20 @@ type server struct {
 	excludes domain.PeopleFilter
 	excluded domain.HiddenPeople
 	cardsDir string
+	// kithLinks is `[agent] links = "kith"`: each message's link is kith's own, never
+	// its network's.
+	kithLinks bool
+	// webs is each account's web address (Account.Web) by its rooms' owner, kept
+	// (knowWebs).
+	webs map[domain.RoomOwner]string
 	// send is `[agent.write] send`: rooms posted to rather than drafted into.
 	send []string
 	// cooldown is how long a room rests after a message goes out to it.
 	cooldown time.Duration
+	// queueLimit is how many messages may wait to go out to one room.
+	queueLimit int
+	// hours are `[[agent.write.hours]]`: a send outside a room's waits for them to open.
+	hours []domain.WorkingHours
 	// ledger records every write and answers the cooldown; nil disables writing.
 	ledger *agent.Ledger
 	// crypto holds rooms known to be encrypted (never reverts); others are asked again on

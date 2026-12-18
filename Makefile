@@ -1,9 +1,9 @@
-.PHONY: build build-tui build-daemon build-mcp build-notify build-relay run run-daemon install deploy undeploy \
+.PHONY: build build-tui build-daemon build-mcp build-notify build-relay build-proxy build-mailbox run run-daemon install deploy undeploy \
 	daemon-status daemon-logs daemon-restart daemon-stop \
 	test lint fmt fmt-check fix vuln secrets pin-check unit-check arch-check mod-check release-check \
 	proto-check docs-check nix-check hooks check coverage coverage-check tools pins-outdated \
-	compile cross ci-parity ensure-tools vet script-check quick test-quick arch-quick \
-	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check desktop-check
+	compile cross ci-parity ensure-tools vet script-check quick test-quick test-model arch-quick \
+	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check build-gio gio-check desktop-check
 
 # goolm = mautrix's pure-Go E2EE (no libolm/cgo). Also set in .golangci.yml,
 # .goreleaser.yaml and the CI env. With cgo on (the race detector), mautrix's
@@ -58,7 +58,7 @@ cross:
 	done
 
 # The client needs the daemon (no in-process fallback), so build both by default.
-build: build-tui build-daemon build-mcp build-notify build-relay
+build: build-tui build-daemon build-mcp build-notify build-relay build-proxy
 
 build-tui:
 	$(GOBUILD) -o kith ./cmd/kith/
@@ -81,6 +81,14 @@ build-notify:
 build-relay:
 	$(GOBUILD) -o kith-relay ./cmd/kith-relay/
 
+# This machine's link to the bridge it joined, which every client here dials.
+build-proxy:
+	$(GOBUILD) -o kith-proxy ./cmd/kith-proxy/
+
+# A mailbox for a mesh, run on a machine of its own (docs/remote.md).
+build-mailbox:
+	$(GOBUILD) -o kith-mailbox ./cmd/kith-mailbox/
+
 # ── Signal helper ────────────────────────────────────────────────────────────
 # kith-signal is the one binary built with cgo: it links libsignal_ffi (Rust), at the
 # version mautrix-signal wraps (scripts/build-libsignal.sh builds it; LIBSIGNAL_DIR
@@ -102,6 +110,19 @@ signal-check:
 	@set -e; $(SIGNAL_LIB); \
 	$(SIGNAL_CGO) $(TEST_ENV) go test -race -count=1 $(SIGNAL_TAGS) ./cmd/kith-signal/... ./internal/signalhelper/...; \
 	$(SIGNAL_CGO) $(GOLANGCI) run --allow-serial-runners --build-tags=goolm,signal ./cmd/kith-signal/... ./internal/signalhelper/...
+
+# ── The Gio window ───────────────────────────────────────────────────────────
+# kith-gio links Gio, which needs cgo and the Wayland, X11 and GL headers (CONTRIBUTING.md,
+# Prerequisites). Without the gio tag it builds a stand-in that says so, which is what
+# compile, cross and test see; gio-check is the gate that compiles the window.
+GIO_TAGS := -tags=goolm,gio
+
+build-gio:
+	CGO_ENABLED=1 go build $(BUILDVCS) $(GIO_TAGS) -o kith-gio ./cmd/kith-gio/
+
+gio-check:
+	CGO_ENABLED=1 $(TEST_ENV) go test -race -count=1 -timeout 30m $(GIO_TAGS) ./cmd/kith-gio/...
+	CGO_ENABLED=1 $(GOLANGCI) run --allow-serial-runners --build-tags=goolm,gio ./cmd/kith-gio/...
 
 # ── Run from source ──────────────────────────────────────────────────────────
 # Spawns a detached daemon if none runs — the *installed* one, if present.
@@ -133,7 +154,7 @@ TEST_TMP  := $(shell [ -d /dev/shm ] && [ -w /dev/shm ] && echo /dev/shm)
 TEST_ENV  := XDG_DATA_HOME=$(TEST_HOME)/data XDG_CONFIG_HOME=$(TEST_HOME)/config XDG_STATE_HOME=$(TEST_HOME)/state \
 	$(if $(TEST_TMP),TMPDIR=$(TEST_TMP))
 
-# CI splits the tests over parallel jobs by TEST_GROUP: the two slowest packages each on
+# CI splits the tests over parallel jobs by TEST_GROUP: the three slowest packages each on
 # a runner of its own, the network adapters in two groups, and the rest (each job writes
 # its own profile; the coverage-gate job merges them). Unset, as locally, every package.
 TEST_ADAPTERS := ./internal/matrix/... ./internal/telegram/... ./internal/slack/... ./internal/whatsapp/...
@@ -142,23 +163,30 @@ ifeq ($(TEST_GROUP),db)
 TEST_PKGS := ./internal/db/...
 else ifeq ($(TEST_GROUP),tui)
 TEST_PKGS := ./internal/tui/...
+else ifeq ($(TEST_GROUP),daemon)
+TEST_PKGS := ./internal/daemon/...
 else ifeq ($(TEST_GROUP),adapters)
 TEST_PKGS := $(TEST_ADAPTERS)
 else ifeq ($(TEST_GROUP),networks)
 TEST_PKGS := $(TEST_NETWORKS)
 else ifeq ($(TEST_GROUP),rest)
-TEST_PKGS = $(shell go list ./... | grep -v -e '/internal/db$$' -e '/internal/tui$$' \
+TEST_PKGS = $(shell go list ./... | grep -v -e '/internal/db$$' -e '/internal/tui$$' -e '/internal/daemon$$' \
 	-e '/internal/matrix$$' -e '/internal/telegram$$' -e '/internal/slack$$' -e '/internal/whatsapp$$' \
 	-e '/internal/gmessages$$' -e '/internal/meta$$' -e '/internal/instagram$$' -e '/internal/linkedin$$' -e '/internal/signal$$')
 else ifeq ($(TEST_GROUP),)
 TEST_PKGS := ./...
 else
-$(error TEST_GROUP is db, tui, adapters, networks, rest, or unset for every package)
+$(error TEST_GROUP is db, tui, daemon, adapters, networks, rest, or unset for every package)
 endif
 
 # -count=1: never serve cached results. The profile feeds coverage-gate.
 test:
 	$(TEST_ENV) go test -race -count=1 -coverprofile=$(COVERPROFILE) $(TEST_PKGS)
+
+# The mesh's model tests (its failure reviews) without the race detector, all their
+# seeds: under -race `test` runs fewer, to fit go test's ten minutes.
+test-model:
+	$(TEST_ENV) go test -count=1 ./internal/mesh/...
 
 # The pre-push gate's tests: no race detector, and from Go's test cache, so a package
 # whose code and tests did not change is not run again. CI runs `test`.
@@ -283,7 +311,7 @@ release-check:
 # packages with Doc in its name, or this line names its package.
 docs-check:
 	@$(ENSURE) markdownlint
-	markdownlint-cli2 "*.md" "docs/**/*.md" ".github/**/*.md"
+	markdownlint-cli2 "*.md" "docs/**/*.md" ".github/**/*.md" "planning/*.md"
 	$(TEST_ENV) go test -count=1 -run 'Doc' ./internal/config/ ./internal/db/
 
 # The desktop: install from the lock (no install scripts, no Electron binary), then
@@ -367,8 +395,8 @@ quick: mod-check compile test-quick lint fmt-check secrets pin-check unit-check 
 
 # Every CI gate, with CI's tools (ci-parity-check.sh holds the two lists equal).
 # Non-mutating. CHECK_STRICT=1 also fails what would be skipped here.
-check: mod-check compile test coverage-gate cross lint fmt-check vuln secrets pin-check unit-check \
-	arch-check ci-parity script-check release-check proto-check docs-check desktop-check nix-check
+check: mod-check compile test test-model coverage-gate cross lint fmt-check vuln secrets pin-check unit-check \
+	arch-check ci-parity script-check release-check proto-check docs-check desktop-check nix-check gio-check
 
 # ── Deploy ───────────────────────────────────────────────────────────────────
 # Default install is per-user ($HOME/.local/bin); `make deploy PREFIX=/usr/local`
@@ -379,6 +407,7 @@ BINDIR  ?= $(PREFIX)/bin
 UNITDIR ?= $(HOME)/.config/systemd/user
 UNIT    := kithd.service
 NOTIFY_UNIT := kith-notify.service
+PROXY_UNIT  := kith-proxy.service
 APPDIR  ?= $(HOME)/.local/share/applications
 DESKTOP := kith.desktop
 
@@ -393,17 +422,20 @@ PLIST_LOG   := kithd.log
 NOTIFY_PLIST_SRC   := packaging/macos/io.github.eugeneshtoka.kith-notify.plist
 NOTIFY_PLIST_LABEL := io.github.eugeneshtoka.kith-notify
 NOTIFY_PLIST       := $(LAUNCHAGENTDIR)/$(NOTIFY_PLIST_LABEL).plist
+PROXY_PLIST_SRC    := packaging/macos/io.github.eugeneshtoka.kith-proxy.plist
+PROXY_PLIST_LABEL  := io.github.eugeneshtoka.kith-proxy
+PROXY_PLIST        := $(LAUNCHAGENTDIR)/$(PROXY_PLIST_LABEL).plist
 
 install: build
 	@set -eu; \
 	if { [ -d "$(BINDIR)" ] && [ -w "$(BINDIR)" ]; } || mkdir -p "$(BINDIR)" 2>/dev/null; then SUDO=""; \
 	else SUDO="sudo"; echo "==> $(BINDIR) is not writable — installing the binaries with sudo"; sudo mkdir -p "$(BINDIR)"; fi; \
-	for b in kith kithd kith-mcp kith-notify; do $$SUDO install -m755 "$$b" "$(BINDIR)/$$b"; done; \
-	echo "==> binaries -> $(BINDIR)/kith, $(BINDIR)/kithd, $(BINDIR)/kith-mcp, $(BINDIR)/kith-notify"
+	for b in kith kithd kith-mcp kith-notify kith-proxy; do $$SUDO install -m755 "$$b" "$(BINDIR)/$$b"; done; \
+	echo "==> binaries -> $(BINDIR)/kith, $(BINDIR)/kithd, $(BINDIR)/kith-mcp, $(BINDIR)/kith-notify, $(BINDIR)/kith-proxy"
 ifeq ($(HAVE_SYSTEMCTL),yes)
 	@bash scripts/render-units.sh "$(BINDIR)" "$(UNITDIR)"
 	@systemctl --user daemon-reload
-	@echo "==> units    -> $(UNITDIR)/$(UNIT), $(UNITDIR)/$(NOTIFY_UNIT)  (ExecStart=$(BINDIR)/…)"
+	@echo "==> units    -> $(UNITDIR)/$(UNIT), $(UNITDIR)/$(NOTIFY_UNIT), $(UNITDIR)/$(PROXY_UNIT)  (ExecStart=$(BINDIR)/…)"
 else ifeq ($(UNAME_S),Darwin)
 	@echo "==> no systemd on macOS — \`make deploy\` installs a LaunchAgent instead"
 else
@@ -422,8 +454,8 @@ endif
 #  - import only *set* session vars: importing an unset one clears it in the manager.
 #  - restart, not start, so the new binary runs.
 #  - the socket is named by the config's instance, so wait for any socket newer than a marker.
-#    Not the Signal helper's (signal-*.sock), which kithd also makes there: it says
-#    nothing of whether clients can connect.
+#    Not the Signal helper's (signal-*.sock), which kithd also makes there, nor
+#    kith-proxy's (*-proxy.sock): they say nothing of whether kithd came up.
 #    `activating` (auto-restart) is not failure: don't send users to re-login,
 #    which costs the device its E2EE identity.
 ifeq ($(HAVE_SYSTEMCTL),yes)
@@ -436,12 +468,13 @@ deploy: install
 	sockdir="$$rt/kith"; \
 	marker=$$(mktemp "$${TMPDIR:-/tmp}/kith-deploy.XXXXXX"); \
 	trap 'rm -f "$$marker"' EXIT; \
-	systemctl --user enable "$(UNIT)" "$(NOTIFY_UNIT)" >/dev/null; \
+	systemctl --user enable "$(UNIT)" "$(NOTIFY_UNIT)" "$(PROXY_UNIT)" >/dev/null; \
 	systemctl --user restart "$(UNIT)"; \
+	systemctl --user restart "$(PROXY_UNIT)" || echo "!!  $(PROXY_UNIT) did not start: clients here dial the bridge themselves. See: journalctl --user -u $(PROXY_UNIT)"; \
 	systemctl --user restart "$(NOTIFY_UNIT)" || echo "!!  $(NOTIFY_UNIT) did not start: no desktop notifications. See: journalctl --user -u $(NOTIFY_UNIT)"; \
 	sock=""; \
 	i=0; while [ $$i -lt 240 ]; do \
-	  sock=$$(find "$$sockdir" -maxdepth 1 -type s -newer "$$marker" ! -name 'signal-*' 2>/dev/null | head -n 1); \
+	  sock=$$(find "$$sockdir" -maxdepth 1 -type s -newer "$$marker" ! -name 'signal-*' ! -name '*-proxy.sock' 2>/dev/null | head -n 1); \
 	  [ -n "$$sock" ] && break; \
 	  case "$$(systemctl --user is-active "$(UNIT)" 2>/dev/null)" in \
 	    failed|inactive) break ;; \
@@ -475,13 +508,16 @@ deploy: install
 	    -e 's|kithd.log|$(PLIST_LOG)|' \
 	    "$(PLIST_SRC)" > "$(PLIST)"; \
 	sed -e 's|PATH="|PATH="$(BINDIR):|' "$(NOTIFY_PLIST_SRC)" > "$(NOTIFY_PLIST)"; \
-	chmod 0644 "$(PLIST)" "$(NOTIFY_PLIST)"; \
+	sed -e 's|PATH="|PATH="$(BINDIR):|' "$(PROXY_PLIST_SRC)" > "$(PROXY_PLIST)"; \
+	chmod 0644 "$(PLIST)" "$(NOTIFY_PLIST)" "$(PROXY_PLIST)"; \
 	uid=$$(id -u); \
 	launchctl bootout "gui/$$uid/$(PLIST_LABEL)" 2>/dev/null || true; \
 	launchctl bootstrap "gui/$$uid" "$(PLIST)"; \
 	launchctl bootout "gui/$$uid/$(NOTIFY_PLIST_LABEL)" 2>/dev/null || true; \
 	launchctl bootstrap "gui/$$uid" "$(NOTIFY_PLIST)"; \
-	echo "==> LaunchAgents -> $(PLIST), $(NOTIFY_PLIST)"; \
+	launchctl bootout "gui/$$uid/$(PROXY_PLIST_LABEL)" 2>/dev/null || true; \
+	launchctl bootstrap "gui/$$uid" "$(PROXY_PLIST)"; \
+	echo "==> LaunchAgents -> $(PLIST), $(NOTIFY_PLIST), $(PROXY_PLIST)"; \
 	echo "    log: ~/Library/Logs/$(PLIST_LOG)"; \
 	echo "    run the client: $(BINDIR)/kith"; \
 	echo "    no saved session yet? $(BINDIR)/kith login"
@@ -491,14 +527,14 @@ deploy: install
 	@echo "    run the daemon under your own supervisor, e.g.  $(BINDIR)/kithd"
 endif
 
-# Stop/disable kithd and kith-notify and remove what `install` wrote.
+# Stop/disable kithd, kith-notify and kith-proxy and remove what `install` wrote.
 # The matrix: and tg: associations are removed only where they still name kith.desktop.
 # Config, cache, crypto store and keyring session are kept.
 undeploy:
 	@set -eu; \
 	if [ "$(HAVE_SYSTEMCTL)" = yes ]; then \
-	  systemctl --user disable --now "$(UNIT)" "$(NOTIFY_UNIT)" 2>/dev/null || true; \
-	  rm -f "$(UNITDIR)/$(UNIT)" "$(UNITDIR)/$(NOTIFY_UNIT)"; \
+	  systemctl --user disable --now "$(UNIT)" "$(NOTIFY_UNIT)" "$(PROXY_UNIT)" 2>/dev/null || true; \
+	  rm -f "$(UNITDIR)/$(UNIT)" "$(UNITDIR)/$(NOTIFY_UNIT)" "$(UNITDIR)/$(PROXY_UNIT)"; \
 	  for f in "$(UNITDIR)"/kithd-?*.service "$(UNITDIR)"/kith-notify-?*.service; do \
 	    head -n1 "$$f" 2>/dev/null | grep -q '^# Written by kith for its config' || continue; \
 	    u=$$(basename "$$f"); \
@@ -507,11 +543,11 @@ undeploy:
 	    echo "==> stopped and removed $$u, which kith wrote for its own config"; \
 	  done; \
 	  systemctl --user daemon-reload; \
-	  echo "==> removed $(UNITDIR)/$(UNIT), $(UNITDIR)/$(NOTIFY_UNIT)"; \
+	  echo "==> removed $(UNITDIR)/$(UNIT), $(UNITDIR)/$(NOTIFY_UNIT), $(UNITDIR)/$(PROXY_UNIT)"; \
 	fi; \
 	if [ "$(UNAME_S)" = Darwin ]; then \
 	  uid=$$(id -u); \
-	  for p in "$(LAUNCHAGENTDIR)"/io.github.eugeneshtoka.kithd*.plist "$(LAUNCHAGENTDIR)"/io.github.eugeneshtoka.kith-notify*.plist; do \
+	  for p in "$(LAUNCHAGENTDIR)"/io.github.eugeneshtoka.kithd*.plist "$(LAUNCHAGENTDIR)"/io.github.eugeneshtoka.kith-notify*.plist "$(LAUNCHAGENTDIR)"/io.github.eugeneshtoka.kith-proxy.plist; do \
 	    [ -e "$$p" ] || continue; \
 	    label=$$(basename "$$p" .plist); \
 	    launchctl bootout "gui/$$uid/$$label" 2>/dev/null || true; \
@@ -519,10 +555,10 @@ undeploy:
 	    echo "==> removed LaunchAgent $$label"; \
 	  done; \
 	fi; \
-	if [ -e "$(BINDIR)/kith" ] || [ -e "$(BINDIR)/kithd" ] || [ -e "$(BINDIR)/kith-mcp" ] || [ -e "$(BINDIR)/kith-notify" ]; then \
+	if [ -e "$(BINDIR)/kith" ] || [ -e "$(BINDIR)/kithd" ] || [ -e "$(BINDIR)/kith-mcp" ] || [ -e "$(BINDIR)/kith-notify" ] || [ -e "$(BINDIR)/kith-proxy" ]; then \
 	  if [ -w "$(BINDIR)" ]; then SUDO=""; else SUDO="sudo"; fi; \
-	  $$SUDO rm -f "$(BINDIR)/kith" "$(BINDIR)/kithd" "$(BINDIR)/kith-mcp" "$(BINDIR)/kith-notify"; \
-	  echo "==> removed $(BINDIR)/kith, $(BINDIR)/kithd, $(BINDIR)/kith-mcp, $(BINDIR)/kith-notify"; \
+	  $$SUDO rm -f "$(BINDIR)/kith" "$(BINDIR)/kithd" "$(BINDIR)/kith-mcp" "$(BINDIR)/kith-notify" "$(BINDIR)/kith-proxy"; \
+	  echo "==> removed $(BINDIR)/kith, $(BINDIR)/kithd, $(BINDIR)/kith-mcp, $(BINDIR)/kith-notify, $(BINDIR)/kith-proxy"; \
 	fi; \
 	if [ "$(UNAME_S)" != Darwin ]; then \
 	  rm -f "$(APPDIR)/$(DESKTOP)"; \

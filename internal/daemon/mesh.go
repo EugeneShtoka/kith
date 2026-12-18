@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 
 	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+	"github.com/EugeneShtoka/kith/internal/api/backend/v1/backendv1connect"
 	pc "github.com/EugeneShtoka/kith/internal/api/backend/v1/protoconv"
 	meshv1 "github.com/EugeneShtoka/kith/internal/api/mesh/v1"
 	"github.com/EugeneShtoka/kith/internal/api/mesh/v1/meshv1connect"
@@ -75,7 +76,8 @@ func (d *Devices) meshParts() (RosterStore, tls.Certificate, devicekey.ID, crypt
 // runMesh is the mesh's loop while Serve runs: after every change to the store (a write
 // here, or one a peer sent) it settles the roster as a change made here would (the file
 // rendered, the removed cut off), keeps this bridge's own addresses in its entry, and
-// dials every other bridge that has addresses, each on a loop of its own.
+// dials every other bridge that has addresses, and every mailbox, each on a loop of its
+// own.
 func (d *Devices) runMesh(ctx context.Context) {
 	type dialing struct {
 		addrs []string
@@ -90,7 +92,7 @@ func (d *Devices) runMesh(ctx context.Context) {
 		running.Wait()
 	}()
 	for {
-		changed, want := d.synced(ctx)
+		changed, want, mailboxes := d.synced(ctx)
 		for id, dl := range dialers {
 			if addrs, ok := want[id]; !ok || !slices.Equal(addrs, dl.addrs) {
 				dl.stop()
@@ -103,7 +105,10 @@ func (d *Devices) runMesh(ctx context.Context) {
 			}
 			dctx, stop := context.WithCancel(ctx)
 			dialers[id] = dialing{addrs: addrs, stop: stop}
-			running.Go(func() { d.dial(dctx, id, addrs) })
+			running.Go(func() { d.dial(dctx, id, addrs, mailboxes[id]) })
+			if d.standbyNow() != nil && !mailboxes[id] {
+				running.Go(func() { d.followBeat(dctx, id, addrs) })
+			}
 		}
 		timer := time.NewTimer(meshRecheck)
 		select {
@@ -118,16 +123,17 @@ func (d *Devices) runMesh(ctx context.Context) {
 	}
 }
 
-// synced settles the roster after a change and is the bridges to dial, by ID, and
-// what closes on the store's next change (nil when the store is not to be had). A
-// bridge removed from its mesh stops listening, and dials on only to pass the news on:
-// each bridge refuses it once it holds the removal.
-func (d *Devices) synced(ctx context.Context) (<-chan struct{}, map[devicekey.ID][]string) {
+// synced settles the roster after a change and is the bridges and mailboxes to dial, by
+// ID (mailboxes says which are mailboxes), and what closes on the store's next change
+// (nil when the store is not to be had). A bridge removed from its mesh stops
+// listening, and dials on only to pass the news on: each bridge refuses it once it
+// holds the removal.
+func (d *Devices) synced(ctx context.Context) (<-chan struct{}, map[devicekey.ID][]string, map[devicekey.ID]bool) {
 	addrs, derr := d.dialable() // none: this bridge only dials
 	store, _, self, signer, err := d.meshParts()
 	if err != nil {
 		d.log.Debug("the mesh waits for its store and kithd's key", "err", err)
-		return nil, nil
+		return nil, nil, nil
 	}
 	changed := store.Changed() // before reading, so nothing committed after is missed
 	d.mu.Lock()
@@ -140,7 +146,7 @@ func (d *Devices) synced(ctx context.Context) (<-chan struct{}, map[devicekey.ID
 	st, serr := store.Status(self)
 	if err = errors.Join(err, serr); serr != nil || (err != nil && !errors.Is(err, errOutOfMesh)) {
 		d.log.Warn("the mesh's roster", "err", err)
-		return changed, nil
+		return changed, nil, nil
 	}
 	d.mu.Lock()
 	newlyOut := st.Removed && !d.outOfMesh
@@ -158,14 +164,20 @@ func (d *Devices) synced(ctx context.Context) (<-chan struct{}, map[devicekey.ID
 	if !st.Removed && !down && !slices.Equal(st.Addresses, addrs) {
 		d.publishAddresses(ctx, store, signer, addrs)
 	}
-	want := map[devicekey.ID][]string{}
+	want, mailboxes := map[devicekey.ID][]string{}, map[devicekey.ID]bool{}
 	for i := range st.Peers {
 		p := &st.Peers[i]
 		if id, perr := devicekey.ParseID(p.Bridge.ID); perr == nil && !p.Forked && len(p.Addresses) > 0 {
 			want[id] = p.Addresses
 		}
 	}
-	return changed, want
+	for i := range st.Mailboxes {
+		mb := &st.Mailboxes[i]
+		if id, perr := devicekey.ParseID(mb.Mailbox.ID); perr == nil && len(mb.Addresses) > 0 {
+			want[id], mailboxes[id] = mb.Addresses, true
+		}
+	}
+	return changed, want, mailboxes
 }
 
 // wantsListening reports whether the config names addresses to listen on.
@@ -186,7 +198,7 @@ func (d *Devices) publishAddresses(ctx context.Context, store RosterStore, signe
 	self := d.self.String()
 	d.mu.Unlock()
 	if i := slices.IndexFunc(members, func(m domain.Device) bool { return m.ID == self }); i >= 0 {
-		if err := store.Bridge(ctx, signer, members[i], nil, addrs); err != nil {
+		if err := store.Bridge(ctx, signer, members[i], nil, nil, addrs); err != nil {
 			d.log.Warn("write this bridge's addresses into the mesh", "err", err)
 		}
 	}
@@ -199,10 +211,10 @@ func (d *Devices) relisten() {
 	d.reconcileLocked()
 }
 
-// dial keeps a sync stream open with the bridge peer at addrs while ctx lasts: when
-// none is (the peer may have dialed this bridge), it dials, backing off while the peer
-// does not answer.
-func (d *Devices) dial(ctx context.Context, peer devicekey.ID, addrs []string) {
+// dial keeps a sync stream open with the bridge peer (or mailbox) at addrs while ctx
+// lasts: when none is (a bridge may have dialed this one), it dials, backing off while
+// the peer does not answer.
+func (d *Devices) dial(ctx context.Context, peer devicekey.ID, addrs []string, mailbox bool) {
 	backoff := meshBackoffMin
 	for ctx.Err() == nil {
 		store, cert, _, signer, err := d.meshParts()
@@ -214,7 +226,11 @@ func (d *Devices) dial(ctx context.Context, peer devicekey.ID, addrs []string) {
 			continue
 		}
 		started := time.Now()
-		if err == nil {
+		switch {
+		case err != nil:
+		case mailbox:
+			err = d.postWith(ctx, store, cert, signer, peer, addrs)
+		default:
 			err = d.syncWith(ctx, store, cert, signer, peer, addrs)
 		}
 		if time.Since(started) >= meshSteady {
@@ -290,19 +306,20 @@ func (f serverFrames) Receive() (*meshv1.SyncFrame, error) {
 }
 
 // bridgePeer is the gate in front of Sync: the bridge a request came from, if it came
-// over [remote] listen from a key the roster lists as a bridge. The socket, a device,
-// and a key let in only to pair are refused.
-func (d *Devices) bridgePeer(ctx context.Context) (devicekey.ID, error) {
+// over [remote] listen from a key the roster lists as a bridge, and whether kithd
+// answered it as the key it rotated from. The socket, a device, and a key let in only
+// to pair are refused.
+func (d *Devices) bridgePeer(ctx context.Context) (devicekey.ID, bool, error) {
 	c, ok := ctx.Value(peerKey{}).(*remoteConn)
 	if !ok {
-		return devicekey.ID{}, errSyncOverSocket
+		return devicekey.ID{}, false, errSyncOverSocket
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !c.onlyPairs && slices.ContainsFunc(d.paired, func(p pairedDevice) bool { return p.id == c.id && p.Role == domain.RoleBridge }) {
-		return c.id, nil
+		return c.id, c.asRotated, nil
 	}
-	return devicekey.ID{}, errNotMeshBridge
+	return devicekey.ID{}, false, errNotMeshBridge
 }
 
 // meshService serves MeshService on the listener's mux.
@@ -313,9 +330,11 @@ type meshService struct {
 
 var _ meshv1connect.MeshServiceHandler = meshService{}
 
-// Sync is a member bridge's sync session, behind bridgePeer.
+// Sync is a member bridge's sync session, behind bridgePeer. A bridge that dialed this
+// one pinning the key it rotated from is told it is that key, and so learns the
+// rotation.
 func (m meshService) Sync(ctx context.Context, st *connect.BidiStream[meshv1.SyncRequest, meshv1.SyncResponse]) error {
-	peer, err := m.devices.bridgePeer(ctx)
+	peer, asRotated, err := m.devices.bridgePeer(ctx)
 	if err != nil {
 		return connect.NewError(connect.CodePermissionDenied, err)
 	}
@@ -323,7 +342,17 @@ func (m meshService) Sync(ctx context.Context, st *connect.BidiStream[meshv1.Syn
 	if err != nil {
 		return connect.NewError(connect.CodeUnavailable, err)
 	}
-	if err := store.Sync(ctx, signer, peer, false, serverFrames{st}, m.log); err != nil {
+	sync := store.Sync
+	if asRotated {
+		was, ok := m.devices.rotatedID()
+		if !ok {
+			return connect.NewError(connect.CodeUnavailable, errors.New("daemon: the key this bridge rotated from is past its grace"))
+		}
+		sync = func(ctx context.Context, signer crypto.Signer, peer devicekey.ID, dialed bool, frames MeshFrames, log *slog.Logger) error {
+			return store.SyncAs(ctx, signer, was, peer, dialed, frames, log)
+		}
+	}
+	if err := sync(ctx, signer, peer, false, serverFrames{st}, m.log); err != nil {
 		return connect.NewError(connect.CodeAborted, err)
 	}
 	return nil
@@ -365,7 +394,9 @@ func (d *Devices) joinMesh(ctx context.Context, inv pairing.Invite, name string,
 		return err
 	}
 	addrs, _ := d.dialable() // none: the mesh's bridges never dial this one, it dials them
-	outcome, perr := d.pairAsBridge(ctx, cert, self, inv, name, addrs, say)
+	outcome, perr := d.pairAsBridge(ctx, cert, self, inv, name, addrs, store.Sealing(), func(digits string) error {
+		return say(&v1.JoinMeshResponse{Event: &v1.JoinMeshResponse_Digits{Digits: digits}})
+	})
 	if errors.Is(perr, errDigitsDiffer) || ctx.Err() != nil {
 		return perr
 	}
@@ -386,10 +417,11 @@ func (d *Devices) joinMesh(ctx context.Context, inv pairing.Invite, name string,
 	return say(&v1.JoinMeshResponse{Event: &v1.JoinMeshResponse_Joined{Joined: &v1.MeshDevices{Devices: pc.DevicesToProto(joined)}}})
 }
 
-// pairAsBridge answers inv's pairing as this bridge (self), checking the digits the
-// other side shows against its own; say gets them.
+// pairAsBridge answers inv's pairing as this bridge (self), dialed at addrs, its
+// sealing key sealing, checking the digits the other side shows against its own; say
+// gets them.
 func (d *Devices) pairAsBridge(ctx context.Context, cert tls.Certificate, self devicekey.ID, inv pairing.Invite, name string,
-	addrs []string, say func(*v1.JoinMeshResponse) error,
+	addrs []string, sealing []byte, say func(digits string) error,
 ) (domain.PairingOutcome, error) {
 	remote := NewBridgeRemote(cert, inv.ID, inv.Addresses)
 	defer remote.Stop()
@@ -397,13 +429,13 @@ func (d *Devices) pairAsBridge(ctx context.Context, cert tls.Certificate, self d
 	defer cancel(nil)
 	want := pairing.Digits(inv.ID, self, inv.Token)
 	outcome, err := remote.pair(ctx, &v1.PairRequest{
-		Token: inv.Token.String(), Name: name, Role: string(domain.RoleBridge), Addresses: addrs,
+		Token: inv.Token.String(), Name: name, Role: string(domain.RoleBridge), Addresses: addrs, Sealing: sealing,
 	}, func(got string) {
 		if got != want {
 			cancel(errDigitsDiffer) // ends the pairing unconfirmed
 			return
 		}
-		if err := say(&v1.JoinMeshResponse{Event: &v1.JoinMeshResponse_Digits{Digits: want}}); err != nil {
+		if err := say(want); err != nil {
 			cancel(err)
 		}
 	})
@@ -504,13 +536,35 @@ func (s *server) publishAccounts(ctx context.Context) {
 	}
 }
 
-// startMesh runs publishAccounts and followReads until ctx ends; wait returns once
-// both have.
+// startMesh runs publishAccounts, followReads, followConfig, followDrafts and
+// followVerdicts until ctx ends; wait returns once all have.
 func (s *server) startMesh(ctx context.Context) (wait func()) {
 	var running sync.WaitGroup
 	running.Go(func() { s.publishAccounts(ctx) })
 	running.Go(func() { s.followReads(ctx) })
+	running.Go(func() { s.followConfig(ctx) })
+	running.Go(func() { s.followDrafts(ctx) })
+	running.Go(func() { s.followVerdicts(ctx) })
 	return running.Wait
+}
+
+// takeMeshConfig has this bridge, just joined to a mesh, take the mesh's config (its
+// own set aside, ConfigFile.Settle), and tells st what was set aside.
+func (s *server) takeMeshConfig(ctx context.Context, st *connect.ServerStream[v1.JoinMeshResponse]) error {
+	wrote, err := s.Config.Settle(ctx, s.Daemon.CheckConfig, s.Reload, false)
+	switch {
+	case err != nil:
+		s.Log.Warn("take the config of the mesh joined", "err", err)
+	case wrote:
+		if snap, rerr := s.Config.Read(); rerr == nil {
+			s.Streams.Configured(snap)
+		}
+	}
+	aside, ok := s.Config.SetAside()
+	if !ok {
+		return nil
+	}
+	return sendFrame(st, &v1.JoinMeshResponse{Event: &v1.JoinMeshResponse_SetAside{SetAside: pc.ConfigSetAsideToProto(aside)}})
 }
 
 // ── Handlers ──
@@ -525,7 +579,14 @@ func (s *server) JoinMesh(ctx context.Context, r *req[v1.JoinMeshRequest], st *c
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	err = s.Paired.joinMesh(ctx, inv, r.Msg.GetName(), func(ev *v1.JoinMeshResponse) error { return sendFrame(st, ev) })
+	err = s.Paired.joinMesh(ctx, inv, r.Msg.GetName(), func(ev *v1.JoinMeshResponse) error {
+		if _, joined := ev.GetEvent().(*v1.JoinMeshResponse_Joined); joined {
+			if terr := s.takeMeshConfig(ctx, st); terr != nil {
+				return terr
+			}
+		}
+		return sendFrame(st, ev)
+	})
 	switch {
 	case err == nil:
 		return nil
@@ -547,4 +608,51 @@ func (s *server) MeshStatus(ctx context.Context, _ *req[v1.MeshStatusRequest]) (
 		return nil, rpcErr(err)
 	}
 	return connect.NewResponse(pc.MeshStatusToProto(st)), nil
+}
+
+// UseStandby has the mesh's loop hear every other bridge's beat for s. Call before Serve.
+func (d *Devices) UseStandby(s *Standby) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.standby = s
+}
+
+func (d *Devices) standbyNow() *Standby {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.standby
+}
+
+// Self is this bridge's device ID, or "" while its key cannot be had.
+func (d *Devices) Self() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, self, err := d.identityLocked(); err == nil {
+		return self.String()
+	}
+	return ""
+}
+
+// followBeat hears the beat of the bridge peer, dialed at addrs, for the standby while
+// ctx lasts.
+func (d *Devices) followBeat(ctx context.Context, peer devicekey.ID, addrs []string) {
+	for ctx.Err() == nil {
+		_, cert, _, _, err := d.meshParts()
+		if err != nil {
+			if !sleepUntil(ctx, meshRecheck) {
+				return
+			}
+			continue
+		}
+		name := peer.String()
+		d.mu.Lock()
+		if i := slices.IndexFunc(d.paired, func(p pairedDevice) bool { return p.id == peer }); i >= 0 && d.paired[i].Name != "" {
+			name = d.paired[i].Name
+		}
+		standby := d.standby
+		d.mu.Unlock()
+		hc := dialBridge(cert, peer, addrs)
+		standby.Follow(ctx, peer.String(), name, backendv1connect.NewBackendServiceClient(hc, bridgeBaseURL))
+		hc.CloseIdleConnections()
+	}
 }

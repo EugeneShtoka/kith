@@ -38,11 +38,15 @@ type Devices struct {
 
 	// mu guards the identity once had, the roster and the connections. Taken inside
 	// lmu, never the other way round.
-	mu     sync.Mutex
-	cert   *tls.Certificate
-	self   devicekey.ID
-	paired []pairedDevice
-	conns  map[devicekey.ID]map[*remoteConn]struct{}
+	mu   sync.Mutex
+	cert *tls.Certificate
+	self devicekey.ID
+	// keeper keeps kithd's key through a rotation (Rotates); rotated is the key it
+	// rotated from, read once, served to a client naming it until rotationGrace has passed.
+	keeper  KeyKeeper
+	rotated *rotatedKey
+	paired  []pairedDevice
+	conns   map[devicekey.ID]map[*remoteConn]struct{}
 	// tickets are the pairings open now; while there is one, an unpaired key is let
 	// in to call Pair alone, its connection held in joining.
 	tickets []*ticket
@@ -55,6 +59,8 @@ type Devices struct {
 	known     []pairedDevice
 	// outOfMesh is this bridge found removed from its mesh, said once.
 	outOfMesh bool
+	// standby hears the other bridges' beats (UseStandby); nil hears none.
+	standby *Standby
 
 	// wake pokes the mesh's loop (mesh.go) when the listeners change.
 	wake chan struct{}
@@ -88,9 +94,17 @@ type RosterStore interface {
 	// one op signed by signer: a bridge of the roster, or on an empty store the
 	// genesis, whose set names the signer.
 	ChangeRoster(ctx context.Context, signer crypto.Signer, set []domain.Device, remove []string) error
-	// Bridge writes the entry of the bridge d names with its public key (PKIX) and the
-	// addresses it is dialed at, signed by signer; this bridge's own takes the signer's.
-	Bridge(ctx context.Context, signer crypto.Signer, d domain.Device, key []byte, addresses []string) error
+	// Bridge writes the entry of the bridge d names with its public key (PKIX), its
+	// sealing key and the addresses it is dialed at, signed by signer; this bridge's own
+	// takes the signer's and the store's. Another's gets a wrap of the epoch it writes under.
+	Bridge(ctx context.Context, signer crypto.Signer, d domain.Device, key, sealing []byte, addresses []string) error
+	// Rotate writes a device's move from the member from to key (PKIX), signed by both
+	// keys (rot), signed by signer, this bridge.
+	Rotate(ctx context.Context, signer crypto.Signer, from devicekey.ID, key []byte, rot devicekey.Rotation) error
+	// RotateSelf writes this bridge's move from its key old to next, signed by both.
+	RotateSelf(ctx context.Context, old, next crypto.Signer) error
+	// Sealing is this bridge's sealing key (X25519), which it pairs with when it joins a mesh.
+	Sealing() []byte
 	// PublishAccounts writes the accounts this bridge runs (bridge/<ID>/accounts),
 	// signed by signer, when they changed.
 	PublishAccounts(ctx context.Context, signer crypto.Signer, accounts []domain.MeshAccount) error
@@ -108,15 +122,60 @@ type RosterStore interface {
 	MarkUnread(ctx context.Context, signer crypto.Signer, room domain.RoomID, marked bool) error
 	// Reads is every read position the mesh holds.
 	Reads() []domain.ReadPosition
+	// WriteConfig writes each shared config key of writes (config/<TOML path>, its value
+	// as config.Leaves writes it) the mesh holds otherwise, as one op signed by signer.
+	WriteConfig(ctx context.Context, signer crypto.Signer, writes map[string][]byte) error
+	// Config is the shared config the mesh holds, each key's applied value by its TOML
+	// path, and each key bridges wrote concurrently with different values.
+	Config() (map[string][]byte, []domain.ConfigConflict)
+	// Rendered is each config.toml rendered since a hand edit was last read, oldest
+	// first, and whether the store has just joined a mesh.
+	Rendered(ctx context.Context) (renderings []string, joined bool, err error)
+	// KeepRendered keeps body as the latest rendering; fresh drops those before it.
+	KeepRendered(ctx context.Context, body string, fresh bool) error
+	// Drafts is every place's draft the mesh holds or the cache took, with what the
+	// cache last took of it (mesh.Store.Drafts).
+	Drafts() []domain.MeshDraft
+	// OweDraft records, before a save here changes the cache's draft of a place, that
+	// the mesh is owed it; SavedDraft, after, that the save was made.
+	OweDraft(ctx context.Context, room domain.RoomID, root domain.EventID) error
+	SavedDraft(room domain.RoomID, root domain.EventID)
+	// TookDraft records that the cache took d.Draft, and whether it holds words of its
+	// own besides that the mesh is owed.
+	TookDraft(ctx context.Context, d domain.MeshDraft, owed bool) error
+	// WriteDraft writes current, the cache's draft of d's place, into the mesh, signed
+	// by signer: false while the mesh holds versions the cache has not taken.
+	WriteDraft(ctx context.Context, signer crypto.Signer, d domain.MeshDraft, current domain.StoredDraft) (bool, error)
+	// Verdicts is every verdict the mesh holds of the networks that keep none, each
+	// key's value as it reads, and every retag (mesh.Store.Verdicts).
+	Verdicts() domain.MeshVerdicts
+	// WriteVerdicts writes each verdict of mv that wins over the mesh's value of it, and
+	// each retag the mesh holds otherwise, signed by signer.
+	WriteVerdicts(ctx context.Context, signer crypto.Signer, mv domain.MeshVerdicts) error
 	// TakeMarks is each room's unread mark written since it was last asked, or since
-	// the store was opened.
-	TakeMarks() map[domain.RoomID]bool
+	// the store was opened, with the time it was written.
+	TakeMarks() map[domain.RoomID]domain.UnreadMark
 	// Sync runs one sync session of this bridge (signer, its device key) with the
 	// bridge peer over frames until either ends it; dialed is whether this side dialed.
 	Sync(ctx context.Context, signer crypto.Signer, peer devicekey.ID, dialed bool, frames MeshFrames, log *slog.Logger) error
+	// SyncAs is Sync saying it is as, the key this bridge rotated from, to a peer that
+	// reached it pinning that key; what it writes is still signer's.
+	SyncAs(ctx context.Context, signer crypto.Signer, as, peer devicekey.ID, dialed bool, frames MeshFrames, log *slog.Logger) error
 	// Join makes this bridge one of the mesh of sponsor, which has just confirmed its
 	// pairing, over frames: the mesh's members it admits from then on.
 	Join(ctx context.Context, self, sponsor devicekey.ID, signer crypto.Signer, frames MeshFrames) ([]domain.Device, error)
+	// AddMailbox writes the entry of the mailbox d names, dialed at addresses, signed by
+	// signer.
+	AddMailbox(ctx context.Context, signer crypto.Signer, d domain.Device, addresses []string) error
+	// SyncMailbox runs one session of this bridge (signer; as, the key the session
+	// was authenticated as) with the mailbox over frames until either ends it.
+	SyncMailbox(ctx context.Context, signer crypto.Signer, as, mailbox devicekey.ID, frames MeshFrames, log *slog.Logger) error
+	// NewRecoveryKey makes a recovery key for the mesh and writes its public half,
+	// signed by signer; it returns the key as written down.
+	NewRecoveryKey(ctx context.Context, signer crypto.Signer) (string, error)
+	// Recover starts the mesh anew on this bridge (signer) from what the mailbox holds
+	// over frames, opened with secret, the mesh's recovery key.
+	Recover(ctx context.Context, signer crypto.Signer, secret []byte, mailbox devicekey.ID, frames MeshFrames) (domain.MeshRecovered, error)
 	// Connected reports whether a sync stream with peer is open.
 	Connected(peer devicekey.ID) bool
 	// Changed is closed after the store's next commit.
@@ -220,7 +279,7 @@ func (d *Devices) addLocked(id devicekey.ID, as domain.Device, joined *joiner, b
 	added := as
 	added.ID, added.AddedAt, added.AddedBy = id.String(), time.Now().UTC().Truncate(time.Second), by.String()
 	if added.Role == domain.RoleBridge && joined != nil {
-		if err := r.store.Bridge(context.Background(), r.signer, added, joined.key, joined.addrs); err != nil {
+		if err := r.store.Bridge(context.Background(), r.signer, added, joined.key, joined.sealing, joined.addrs); err != nil {
 			return domain.Device{}, fmt.Errorf("daemon: change the device roster: %w", err)
 		}
 		return added, d.settleLocked(&r)
@@ -300,6 +359,9 @@ func (d *Devices) refreshLocked() (rosterRead, error) {
 		return r, err
 	}
 	if !slices.ContainsFunc(members, func(m domain.Device) bool { return m.ID == self.String() && m.Role == domain.RoleBridge }) {
+		if !slices.Contains(removed, self.String()) && d.finishRotationLocked(store, members) {
+			return d.refreshLocked()
+		}
 		if slices.Contains(removed, self.String()) {
 			return rosterRead{}, fmt.Errorf("daemon: %w", errOutOfMesh)
 		}
@@ -465,8 +527,8 @@ func (d *Devices) cutLocked(id devicekey.ID) {
 	delete(d.conns, id)
 }
 
-// admit takes a connection whose handshake shows id, if id is paired, tracking it
-// under id: in one step with Remove's, so no connection is admitted after its device
+// admit takes a connection whose handshake shows id, if id is paired (a mailbox never
+// connects: the bridges dial it), tracking it under id: in one step with Remove's, so no connection is admitted after its device
 // was removed and missed by the cut. While a pairing is open, any other key is let in
 // to answer it and nothing else (pairingGate), its public key (key, PKIX) kept for a
 // bridge's roster entry.
@@ -476,8 +538,8 @@ func (d *Devices) admit(id devicekey.ID, key []byte, c *remoteConn) bool {
 	switch {
 	case c.gone:
 		return false
-	case slices.ContainsFunc(d.paired, func(p pairedDevice) bool { return p.id == id }):
-		c.id, c.admitted = id, true
+	case slices.ContainsFunc(d.paired, func(p pairedDevice) bool { return p.id == id && p.Role != domain.RoleMailbox }):
+		c.id, c.key, c.admitted = id, key, true
 		d.trackLocked(c)
 	case len(d.tickets) > 0:
 		c.id, c.key, c.admitted, c.onlyPairs = id, key, true, true
@@ -663,7 +725,8 @@ var errNotPaired = errors.New("daemon: this device is not paired")
 // tlsConfig is mutual TLS with the peer's key pinned: any certificate is asked for,
 // none is checked against a CA, and VerifyConnection admits only a paired key. It
 // runs on resumed sessions too, but tickets are off anyway, so nothing outlives an
-// unpairing.
+// unpairing. kithd answers as its key now, or as the key it rotated from to a client
+// naming that one (answerAs).
 func (d *Devices) tlsConfig(cert tls.Certificate) *tls.Config {
 	config := func(verify func(tls.ConnectionState) error) *tls.Config {
 		return &tls.Config{
@@ -683,7 +746,7 @@ func (d *Devices) tlsConfig(cert tls.Certificate) *tls.Config {
 		if !ok {
 			return config(refuse), nil
 		}
-		return config(func(state tls.ConnectionState) error {
+		conf := config(func(state tls.ConnectionState) error {
 			defer c.release()
 			id, err := devicekey.PeerID(state)
 			if err != nil {
@@ -698,7 +761,9 @@ func (d *Devices) tlsConfig(cert tls.Certificate) *tls.Config {
 				return errNotPaired
 			}
 			return nil
-		}), nil
+		})
+		conf.Certificates = []tls.Certificate{d.answerAs(hello.ServerName, c)}
+		return conf, nil
 	}
 	return base
 }
@@ -748,9 +813,9 @@ func readRoster(path string) ([]pairedDevice, []byte, error) {
 			return nil, nil, fmt.Errorf("daemon: the device roster %s: %w", path, err)
 		}
 		switch e.Role {
-		case "", domain.RoleDevice, domain.RoleBridge:
+		case "", domain.RoleDevice, domain.RoleBridge, domain.RoleMailbox:
 		default:
-			return nil, nil, fmt.Errorf("daemon: the device roster %s: %s has role %q, not device or bridge", path, cmp.Or(e.Name, e.ID), e.Role)
+			return nil, nil, fmt.Errorf("daemon: the device roster %s: %s has role %q, not device, bridge or mailbox", path, cmp.Or(e.Name, e.ID), e.Role)
 		}
 		for _, p := range out {
 			if p.id == id || (e.Name != "" && p.Name == e.Name) {

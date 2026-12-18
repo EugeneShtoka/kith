@@ -15,25 +15,60 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+// txnKey carries a send's txn ID in its content: the homeserver dedupes a txn per
+// device only, so a bridge on another device looks for it among the room's latest.
+const txnKey = "kith.txn"
+
+// txnLookback is how many of the room's latest events are searched for a txn.
+const txnLookback = 50
+
 // Send posts a draft to a room.
-func (b *InProc) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (b *InProc) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	content := b.ids.buildMessage(draft, b.threadFallback(ctx, roomID, draft))
+	var payload any = &content
 	// A caller-supplied txn ID makes a retried send idempotent on the homeserver.
 	var opts []mautrix.ReqSendEvent
 	if draft.TxnID != "" {
+		if sent, ok := b.sentBefore(ctx, roomID, draft.TxnID); ok {
+			return sent, nil
+		}
 		opts = append(opts, mautrix.ReqSendEvent{TransactionID: draft.TxnID})
+		payload = &event.Content{Parsed: &content, Raw: map[string]any{txnKey: draft.TxnID}}
 	}
+	var sent domain.EventID
 	if err := b.sealed(ctx, roomID, func() error {
-		_, err := b.client.SendMessageEvent(ctx, b.ids.nativeRoom(roomID), event.EventMessage, &content, opts...)
+		resp, err := b.client.SendMessageEvent(ctx, b.ids.nativeRoom(roomID), event.EventMessage, payload, opts...)
+		if err == nil {
+			sent = b.ids.event(resp.EventID)
+		}
 		return err //nolint:wrapcheck // wrapped below, once for both refusal and failure
 	}); err != nil {
-		return fmt.Errorf("matrix: send message: %w", refusal(err))
+		return "", fmt.Errorf("matrix: send message: %w", refusal(err))
 	}
 	// Rank addressed people higher in future mention dropdowns; best-effort.
 	if b.cache != nil {
 		b.debugIf(ctx, b.ids.recordMentions(ctx, b.cache, roomID, &content), "record mentions", "room", roomID)
 	}
-	return nil
+	return sent, nil
+}
+
+// sentBefore finds one of the room's latest events that is ours carrying txn: sent
+// already, by another bridge of this account. One unreadable counts as not.
+func (b *InProc) sentBefore(ctx context.Context, roomID domain.RoomID, txn string) (domain.EventID, bool) {
+	resp, err := b.client.Messages(ctx, b.ids.nativeRoom(roomID), "", "", mautrix.DirectionBackward, nil, txnLookback)
+	if err != nil {
+		b.debugIf(ctx, err, "look for an earlier send", "room", roomID)
+		return "", false
+	}
+	for _, evt := range resp.Chunk {
+		if evt.Sender != b.client.UserID {
+			continue
+		}
+		if sent, _ := b.hydrate(ctx, roomID, evt).Content.Raw[txnKey].(string); sent == txn {
+			return b.ids.event(evt.ID), true
+		}
+	}
+	return "", false
 }
 
 // recordMentions notes who a sent message addressed. content.Mentions may be nil.

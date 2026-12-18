@@ -51,6 +51,7 @@ func MeshStatusToProto(s domain.MeshStatus) *v1.MeshStatusResponse {
 	return &v1.MeshStatusResponse{
 		Self: s.Self, Addresses: s.Addresses, StoreBytes: s.StoreBytes, Removed: s.Removed,
 		Accounts: mapSlice(s.Accounts, meshAccountToProto), Peers: mapSlice(s.Peers, meshPeerToProto),
+		Mailboxes: mapSlice(s.Mailboxes, meshMailboxToProto),
 	}
 }
 
@@ -59,6 +60,23 @@ func ProtoToMeshStatus(pb *v1.MeshStatusResponse) domain.MeshStatus {
 	return domain.MeshStatus{
 		Self: pb.GetSelf(), Addresses: pb.GetAddresses(), StoreBytes: pb.GetStoreBytes(), Removed: pb.GetRemoved(),
 		Accounts: mapSlice(pb.GetAccounts(), protoToMeshAccount), Peers: mapSlice(pb.GetPeers(), protoToMeshPeer),
+		Mailboxes: mapSlice(pb.GetMailboxes(), protoToMeshMailbox),
+	}
+}
+
+func meshMailboxToProto(m domain.MeshMailbox) *v1.MeshMailbox {
+	return &v1.MeshMailbox{
+		Mailbox: DeviceToProto(m.Mailbox), Addresses: m.Addresses, Heard: toProtoTime(m.Heard),
+		Lag:       mapSlice(m.Lag, func(l domain.MeshLag) *v1.MeshLag { return &v1.MeshLag{Origin: l.Origin, Ops: l.Ops} }),
+		Connected: m.Connected, StoreBytes: m.StoreBytes,
+	}
+}
+
+func protoToMeshMailbox(pb *v1.MeshMailbox) domain.MeshMailbox {
+	return domain.MeshMailbox{
+		Mailbox: ProtoToDevice(pb.GetMailbox()), Addresses: pb.GetAddresses(), Heard: fromProtoTime(pb.GetHeard()),
+		Lag:       mapSlice(pb.GetLag(), func(l *v1.MeshLag) domain.MeshLag { return domain.MeshLag{Origin: l.GetOrigin(), Ops: l.GetOps()} }),
+		Connected: pb.GetConnected(), StoreBytes: pb.GetStoreBytes(),
 	}
 }
 
@@ -105,4 +123,36 @@ func ProtoToPairingOutcome(pb v1.PairingOutcome) (domain.PairingOutcome, bool) {
 		}
 	}
 	return 0, false
+}
+
+// ConfigSetAsideToProto converts what a bridge joining a mesh set aside of its config.
+func ConfigSetAsideToProto(s domain.ConfigSetAside) *v1.ConfigSetAside {
+	return &v1.ConfigSetAside{File: s.File, Keys: mapSlice(s.Keys, func(c domain.ConfigChange) *v1.ConfigChange {
+		return &v1.ConfigChange{Path: c.Path, Was: c.Was, Now: c.Now}
+	})}
+}
+
+// ProtoToConfigSetAside converts it back; nil is the zero value.
+func ProtoToConfigSetAside(pb *v1.ConfigSetAside) domain.ConfigSetAside {
+	return domain.ConfigSetAside{File: pb.GetFile(), Keys: mapSlice(pb.GetKeys(), func(c *v1.ConfigChange) domain.ConfigChange {
+		return domain.ConfigChange{Path: c.GetPath(), Was: c.GetWas(), Now: c.GetNow()}
+	})}
+}
+
+// ConfigConflictsToProto converts the shared config's keys in conflict.
+func ConfigConflictsToProto(cs []domain.ConfigConflict) []*v1.ConfigConflict {
+	return mapSlice(cs, func(c domain.ConfigConflict) *v1.ConfigConflict {
+		return &v1.ConfigConflict{Path: c.Path, Values: mapSlice(c.Values, func(v domain.ConfigVersion) *v1.ConfigVersion {
+			return &v1.ConfigVersion{Value: v.Value, Bridge: DeviceToProto(v.Bridge), At: toProtoTime(v.At)}
+		})}
+	})
+}
+
+// ProtoToConfigConflicts converts them back.
+func ProtoToConfigConflicts(pbs []*v1.ConfigConflict) []domain.ConfigConflict {
+	return mapSlice(pbs, func(c *v1.ConfigConflict) domain.ConfigConflict {
+		return domain.ConfigConflict{Path: c.GetPath(), Values: mapSlice(c.GetValues(), func(v *v1.ConfigVersion) domain.ConfigVersion {
+			return domain.ConfigVersion{Value: v.GetValue(), Bridge: ProtoToDevice(v.GetBridge()), At: fromProtoTime(v.GetAt())}
+		})}
+	})
 }

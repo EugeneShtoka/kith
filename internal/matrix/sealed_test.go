@@ -146,9 +146,9 @@ func TestNoCryptoRefusesEncryptedRoomsAndSendsToOthers(t *testing.T) {
 
 			var err error
 			if c.file {
-				err = b.SendFile(ctx, c.room, sampleFile(t), "photo.png", "")
+				_, err = b.SendFile(ctx, c.room, sampleFile(t), "photo.png", "")
 			} else {
-				err = b.Send(ctx, c.room, domain.Draft{Body: "the plan"})
+				_, err = b.Send(ctx, c.room, domain.Draft{Body: "the plan"})
 			}
 			sent, uploads := w.snapshot()
 			if c.refused {
@@ -182,7 +182,7 @@ func TestSendsRacingEncryptionNeverGoOutInTheClear(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			err := b.Send(ctx, sealedRoom, domain.Draft{Body: "the plan"})
+			_, err := b.Send(ctx, sealedRoom, domain.Draft{Body: "the plan"})
 			if err != nil && !errors.Is(err, api.ErrNoEncryption) {
 				t.Errorf("send: %v", err)
 			}
@@ -191,7 +191,7 @@ func TestSendsRacingEncryptionNeverGoOutInTheClear(t *testing.T) {
 	wg.Go(func() { b.wireCrypto(fakeCrypto{}) })
 	wg.Wait()
 
-	if err := b.Send(ctx, sealedRoom, domain.Draft{Body: "after"}); err != nil {
+	if _, err := b.Send(ctx, sealedRoom, domain.Draft{Body: "after"}); err != nil {
 		t.Fatalf("send once crypto is wired: %v", err)
 	}
 	sent, _ := w.snapshot()

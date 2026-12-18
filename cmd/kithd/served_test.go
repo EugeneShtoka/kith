@@ -15,6 +15,7 @@ import (
 
 	"github.com/EugeneShtoka/kith/internal/api"
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/db"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/sealeddb"
@@ -23,9 +24,14 @@ import (
 )
 
 // TestMain keeps tests off the system keyring: an in-memory one stands in, holding a
-// Matrix session and the network stores' keys for the test's life.
+// Matrix session and the network stores' keys for the test's life. The session bus is
+// none, as kithd reads from it whether the keyring is locked; a child of
+// TestALockedKeyringIsNeverAskedToUnlock keeps both real, on its private bus.
 func TestMain(m *testing.M) {
-	keyring.MockInit()
+	if os.Getenv(lockedChildEnv) == "" {
+		keyring.MockInit()
+		_ = os.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+	}
 	os.Exit(m.Run())
 }
 
@@ -493,7 +499,7 @@ func TestEveryNetworkChecksItsOwnSection(t *testing.T) {
 			t.Fatal(err)
 		}
 		relevel := func(string) { t.Errorf("%s: a refused re-read changed the log level", n.Network()) }
-		if err := reloader(slog.New(slog.DiscardHandler), configFile{path: path}, relevel, nil, backend, nil, nil, nil)(ctx); err == nil {
+		if err := reloader(slog.New(slog.DiscardHandler), configFile{path: path}, relevel, nil, backend, nil, nil, nil, nil, nil, nil, nil)(ctx); err == nil {
 			t.Errorf("%s: the re-read took a config its network refuses", n.Network())
 		}
 	}
@@ -522,7 +528,7 @@ func TestAReloadAppliesAssistAndSpell(t *testing.T) {
 	if err := config.Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}
-	reload := reloader(slog.New(slog.DiscardHandler), configFile{path: path}, func(string) {}, new(atomic.Int64), backend, w.notifications, w.names, w.paired)
+	reload := reloader(slog.New(slog.DiscardHandler), configFile{path: path}, func(string) {}, new(atomic.Int64), backend, w.state, w.streams, w.notifications, w.names, w.paired, w.backupWarning, w.standby)
 	if err := reload(ctx); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
@@ -531,6 +537,42 @@ func TestAReloadAppliesAssistAndSpell(t *testing.T) {
 	}
 	if got, err := backend.DetectLanguages(ctx); err != nil || got.Why == "" {
 		t.Errorf("after the reload DetectLanguages = %+v, %v; want spelling on", got, err)
+	}
+}
+
+// A reload drops the row of an account the config no longer names, though WhatsApp
+// reports it once more as it lets it go, and leaves the others'.
+func TestAReloadDropsARemovedAccountsStatus(t *testing.T) {
+	ctx := context.Background()
+	home := config.WhatsAppAccount{Name: "home", Phone: "+1 555 000 0001"}
+	cfg := config.Config{Profiles: everyRoom, WhatsApp: config.WhatsApp{Accounts: []config.WhatsAppAccount{home, {Name: "work", Phone: "+1 555 000 0002"}}}}
+	backend := servedFor(t, cfg, domain.Session{})
+	w, err := newWorkers(slog.New(slog.DiscardHandler), cfg, backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"home", "work"} {
+		w.state.Report(daemon.NetworkStatus{Network: string(domain.ProtocolWhatsApp), Account: name, Phase: daemon.PhaseOnline}, time.Now())
+	}
+
+	cfg.WhatsApp.Accounts = []config.WhatsAppAccount{home}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	reload := reloader(slog.New(slog.DiscardHandler), configFile{path: path}, func(string) {}, new(atomic.Int64), backend, w.state, w.streams, w.notifications, w.names, w.paired, w.backupWarning, w.standby)
+	if err := reload(ctx); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	var rows []string
+	for _, n := range w.state.Networks(ctx, time.Now()) {
+		rows = append(rows, n.Network+"/"+n.Account)
+		if n.Phase != daemon.PhaseOnline {
+			t.Errorf("after the reload %s/%s is %v, want still online", n.Network, n.Account, n.Phase)
+		}
+	}
+	if want := []string{"WhatsApp/home"}; !slices.Equal(rows, want) {
+		t.Errorf("after the reload the rows are %q, want %q", rows, want)
 	}
 }
 

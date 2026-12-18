@@ -4,7 +4,7 @@ What is left of the client topology begun 2026-10-24. Built: profiles, replay, r
 clients, bridges pairing in a mesh (its remaining steps are in
 [design-mesh.md](design-mesh.md)), and the desktop client; how they work is in
 [ARCHITECTURE.md](../ARCHITECTURE.md) and [docs/remote.md](../docs/remote.md). This file
-holds what follows: failover between bridges (Phase 3), the desktop's partial cache, an
+holds what follows: failover between bridges (Phase 3), the client's local store, an
 Android client (Phase 5), and an optional bridge on the phone (Phase 6).
 
 ## The invariant that shapes everything
@@ -23,9 +23,11 @@ history, assist, kith-mcp, scheduled sends and replay after failover all run on
 it. A device-only cache would make each of those wait for a device to be awake,
 and make every device download everything.
 
-**Each device keeps a partial cache** (not built yet): its profile's rooms and a recent
-window, for offline reading and instant start. Scrollback beyond it comes from the
-bridge. A device holding one is a replica of the mesh, syncing through its bridge.
+**Each client machine keeps a local store** (not built yet): a cache of its bridge's
+answers and of every room's history, kept by a proxy every client on the machine dials,
+for offline reading, offline search and instant start. History past what the bridge's
+cache holds comes from the bridge. The machine stays a thin device of the mesh, not a
+replica ([design-desktop-cache.md](design-desktop-cache.md)).
 
 ## Topology: one architecture, N:M
 
@@ -34,10 +36,10 @@ deployment shapes:
 
 | shape | bridges | devices |
 | --- | --- | --- |
-| "central"    | 1 (homelab/VPS) | N (laptops, phones) |
-| "mesh"       | N (one per device, colocated) | N (same boxes) |
-| "hybrid"     | M (on always-on devices) | N (M < N; others device-only) |
-| "mobile-only"| 1 (phone, if practical) | 1 |
+| "central" | 1 (homelab/VPS) | N (laptops, phones) |
+| "mesh" | N (one per device, colocated) | N (same boxes) |
+| "hybrid" | M (on always-on devices) | N (M < N; others device-only) |
+| "mobile-only" | 1 (phone, if practical) | 1 |
 | "standby" | M, one running at a time, by priority (homelab, then laptop, then phone) | N |
 
 The hybrid shape is particularly attractive: 2 bridges (home PC, work laptop) + 2
@@ -66,7 +68,8 @@ Each bridge costs linked-device slots per network. Reality:
 **The Android special case:** on a phone that already hosts the official WA /
 Signal / GM apps as master, kith-on-Android as a *linked* device alongside the
 master app:
-- WA: probably works (different app ID) — needs verifying before Phase 5
+
+- WA: probably works (different app ID) — needs verifying before Phase 6
 - Signal: same uncertainty as WA
 - GM: a web session paired with the same phone's GM app, and only while it is the
   active one; unverified
@@ -84,12 +87,13 @@ The client holds `[[bridge]]` entries and tries them in priority order on
 startup, with failover on disconnect.
 
 **Discovery sources** (in order of simplicity, not necessarily shipped order):
+
 1. Endpoints the user adds on the device (always available)
 2. The mesh's roster, which lists each bridge's addresses
 3. mDNS on LAN (nice for same-network discovery)
-4. WAN rendezvous (deferred — Tailscale is the lazy answer; a self-hosted
-   rendezvous with hole-punching is ambitious; "paste the current IP" is the
-   zero-build v1)
+4. Across the internet: Tailscale (decided 2026-11-18, open question 2). kith
+   builds nothing for it; [remote.md](../docs/remote.md#reaching-a-bridge-from-outside-its-network)
+   says how to put a bridge's tailnet address beside its LAN one.
 
 **Liveness.** TCP reachable is necessary but not sufficient — a bridge whose
 network sync is stuck is useless. Each bridge publishes a heartbeat:
@@ -101,6 +105,7 @@ or stale heartbeat, try next. Rejected (for v1): lowest-latency selection, becau
 it adds measurement overhead for no real benefit at 2–4 bridges.
 
 **Failover.**
+
 1. Current bridge disconnects, times out, or heartbeat goes stale.
 2. Device dials next bridge in priority order.
 3. On connect, device resubscribes with what it last held. To the same bridge that
@@ -144,7 +149,8 @@ Signal/WA behaviour on flaky networks and doesn't violate "no offline writes"
 bridges, picking whichever responds first — more complex, better UX for lossy
 networks, not needed day one.
 
-**Standby: one bridge runs, chosen by device priority.** (Proposed 2026-11-12.) A
+**Standby: one bridge runs, chosen by device priority.** (Proposed 2026-11-12; adopted
+2026-11-18, built in Phase 3.) A
 device that may run a bridge has a priority, such as a homelab first, a laptop second,
 a phone last; a device with none never runs one and is only a client. At most one
 bridge is *active*, connected to the networks. The others are *standby*: their network
@@ -153,8 +159,7 @@ act as clients of the active bridge. A phone then runs its own bridge only when 
 sees no other.
 
 - **Each bridge decides alone, with no vote.** It is active unless it sees a healthy
-  bridge of higher priority, directly or through whatever path WAN discovery gives
-  (open question 2). Healthy is the liveness above: a fresh heartbeat whose networks
+  bridge of higher priority, directly or over the tailnet (open question 2). Healthy is the liveness above: a fresh heartbeat whose networks
   are caught up. A reachable bridge whose sync is stuck does not count, so a phone
   takes over from a homelab that is up but not syncing.
 - **No flapping.** A bridge stands down after it has seen a healthy higher one for a
@@ -179,6 +184,67 @@ sees no other.
 - **What it does not:** each bridge still holds its own linked device per network (the
   invariant: keys never move between processes), so every device given a priority
   costs a WhatsApp and a Signal slot. Priorities are opt-in for that reason.
+
+## Heartbeat per network
+
+Proposed 2026-11-18 for open question 6, and decided 2026-11-19 as proposed. LinkedIn's
+window and Messenger's and Instagram's were left to be measured on live accounts once
+Phase 3 built the heartbeat.
+
+Measured 2026-12-02 to 12-09 from kithd's hourly `alive gaps` lines (the longest gap
+between two alive signals while online, in each hour), on two machines with their own
+connections, 23 of the 24 hours of the day covered:
+
+| network | hours | longest gap in an hour | window |
+| --- | --- | --- | --- |
+| LinkedIn | 67 | 15 s in 49, 16 s in 14, 17 s in 4 | 90 s (was 3 min) |
+| Slack | 65 | 30 s in every one | 90 s |
+
+LinkedIn's `Heartbeat` is pushed by the server about every 15 s whether or not anything
+happens, so a quiet account is not quiet on it, and 90 s (decided 2026-12-09) is five times the longest gap
+seen. Messenger and Instagram cannot be measured this way: messagix and instameow report
+the connection's state, not each keep-alive answered, so there is no gap to log. They stay
+at 90 s.
+
+A heartbeat says, for each account a bridge holds, two things: its connection to the
+network is **alive**, and it has **caught up** since connecting. Neither can be read from
+the last message's time, since a quiet account gets nothing for hours. Each network gives
+its own evidence, some of which kith already handles:
+
+| network | alive: seen within the window | caught up after connecting | kith today | window |
+| --- | --- | --- | --- | --- |
+| Matrix | a `/sync` answered; the long poll returns at least every timeout even when quiet | the first `/sync` after connecting returned | `ONLINE` after the first sync, `online_at` | 90 s |
+| WhatsApp | whatsmeow's keep-alive answered (every 20–30 s); `KeepAliveTimeout` and `KeepAliveRestored` say when it fails and comes back | `OfflineSyncCompleted` after `Connected`: the server's queue for this device is drained | `Connected` only | 90 s |
+| Signal | the helper's websocket keep-alive answered, as the helper reports it to kithd (it beats every 2 s) | `QueueEmpty` after connecting | the helper's beat to kithd, not the server's | 90 s |
+| Telegram | an MTProto ping answered | `getDifference` after connecting returned with no gap left | gaps filled by `getDifference`, in order | 3 min |
+| Slack | the RTM websocket's ping answered | the RTM connection's hello, then the history fetched since the last event | `rtm.ManageConnection` | 90 s |
+| LinkedIn | a realtime `Heartbeat` event (linkedingo's `Heartbeat` handler) | the sync-token listing after connecting returned | `RealtimeConnect`; #601's retry for a missing conversation | 90 s (was 3 min) |
+| Google Messages | the long poll open and pinged; the phone answering is separate (`PhoneNotResponding`, `PhoneRespondingAgain`) | the long poll open and the phone answering | both phone events handled | 3 min |
+| Messenger, Instagram | messagix's socket keep-alive answered | the first sync after connecting | connection state only | 90 s, cannot be measured |
+
+What follows from the table:
+
+- **One beat, every account in it.** The bridge sends one heartbeat every 30 s with,
+  per account, when it was last seen alive and whether it has caught up. A client calls
+  the bridge stale after 90 s without a beat, whatever its accounts say.
+- **Each network's own window.** An account is stuck when nothing in its "alive" column
+  was seen within its window, or it has not caught up a few minutes after connecting.
+  One number for every network would call a quiet LinkedIn account stuck, or miss a
+  WhatsApp socket that is open but no longer answers keep-alives.
+- **What is not the bridge's fault does not count against it.** A Google Messages phone
+  that stops answering, or a network that is down for everyone, is the same on every
+  bridge, so failing over or taking over (standby) gains nothing. Those accounts say so
+  in the beat and are left out of "healthy".
+- **Healthy** for failover and for standby is a fresh beat with every logged-in account
+  alive and caught up, except as above (decided 2026-11-19). One stuck account makes a
+  bridge unhealthy, whichever profile uses it, so every client and every standby bridge
+  agree on which bridge is healthy. When none is, each with a different account stuck,
+  standby and the client's choice go per account (open question 9, decided 2026-11-19):
+  each account is active on the highest-priority bridge where it is alive, a standby
+  bridge connects only the accounts stuck on every bridge above it, and a client takes
+  each account's rooms from the bridge where that account is active. *Amended
+  2026-11-25:* that per-account rule applies always, not only when no bridge is healthy
+  ([design-failover.md](design-failover.md), call 2).
 
 ## Push notifications
 
@@ -230,7 +296,7 @@ notification.
 As of 2026-10-24, from each product's public site and documentation.
 
 | | **Pantheon** | **Ferdium** | **Rambox** | **Trillian** | **kith (planned)** |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | Network protocol work | Server-side (needs Mac for iMessage, linked WA host) | Webview per service | Webview per service | Native XMPP/IRC + Astra; modern networks limited | Native in-process adapters (whatsmeow, mautrix-*, gotd), pure Go |
 | State lives | Pantheon's cloud | Per-webview localStorage | Device + Auth0 (service list only) | Astra cloud + per-device | Bridge SQLite; CRDT for soft state across devices |
 | Multi-device | Through their cloud | Each install independent | Service list syncs via Auth0 | Astra syncs across all devices | N:M bridges and devices, failover |
@@ -289,8 +355,8 @@ As of 2026-10-24, from each product's public site and documentation.
    "scheduled queue migrates between devices" problem. Transient failover gaps
    (3–5s) buffer and flush on reconnect; not considered offline.
 
-4. **The message cache stays on the bridge.** Devices keep a partial cache of
-   their profile's rooms. Rejected: moving the cache to devices, which would stop
+4. **The message cache stays on the bridge.** Client machines keep a cache of their
+   bridge's answers (design-desktop-cache.md). Rejected: moving the cache to devices, which would stop
    everything kithd does with no client open.
 
 5. **Bridge selection is pinned priority with fallback.** Not latency-measured.
@@ -302,10 +368,10 @@ As of 2026-10-24, from each product's public site and documentation.
 
 7. **Dedup on failover is by network-level stable ID.** Bounded set per room.
 
-8. **(Proposed 2026-11-12) Standby bridges by device priority.** One bridge is active;
+8. **(Adopted 2026-11-18, Phase 3) Standby bridges by device priority.** One bridge is active;
    the rest stand by, with their sessions linked, and each takes over only when it
-   sees no healthy bridge of higher priority. Two active at once is tolerated, not
-   prevented. Rejected: electing a leader by consensus, which a two- or three-bridge
+   sees no healthy bridge of higher priority; when no bridge is healthy, per account
+   (open question 9). Two active at once is tolerated, not prevented. Rejected: electing a leader by consensus, which a two- or three-bridge
    mesh split in half cannot reach.
 
 ## Phasing
@@ -318,21 +384,29 @@ client).
 bridges: steps 5–8 of [design-mesh.md](design-mesh.md).
 
 **Phase 3 — multi-bridge failover.**
-- Bridge heartbeat RPC (`Heartbeat(network, caught_up_as_of)`).
+
+Built by the steps of [design-failover.md](design-failover.md).
+
+- Bridge heartbeat RPC: one beat every 30 s, per account alive-as-of and caught up, by
+  [Heartbeat per network](#heartbeat-per-network).
 - Client-side bridge roster, pinned priority, failover on disconnect / stale
   heartbeat.
 - Resuming at another bridge, by the time last heard less a grace window.
 - Event dedup on device by network-level ID.
 - Send-buffering during failover gaps (3–5s window).
-- Standby bridges: a priority per device, standing down to a healthy higher bridge,
-  taking over when none is seen, and keeping sessions alive while on standby.
+- Standby bridges: a priority per device, each account active on the highest bridge
+  where it is alive, a standby bridge connecting only the accounts stuck above it, and
+  keeping sessions alive while on standby.
 - A client on several bridges showing everything its profile defines across them
   (design-mesh.md decision 6).
 
-**The desktop's partial cache.** Offline reading in the desktop client makes it a
-replica in the mesh, so it waits for the rest of Phase 2b.
+**The client's local store.** Offline reading, offline search and instant start for
+every client on a machine that reads a bridge elsewhere, through a proxy each of them
+dials. Designed 2026-11-21: [design-desktop-cache.md](design-desktop-cache.md). Phase 3's
+failover is built into that proxy once it exists.
 
-**Phase 5 — Android client.** Kotlin app, woken by UnifiedPush: the push sink in
+**Phase 5 — Android client.** Go and a Gio window in a thin Kotlin shell
+([design-android.md](design-android.md)), woken by UnifiedPush: the push sink in
 `notify` POSTs encrypted wakes to each profile's endpoints. Local SQLite cache for
 offline reads. Dials a remote bridge (a home server, a VPS, or a laptop bridge in
 the mesh) over TLS; falls over per Phase 3. No offline writes.
@@ -346,32 +420,46 @@ question.
 
 ## Open questions
 
-1. **Which sections a profile overrides.** Built: rooms, people, rail, archive
-   rules. Candidates: notification rules and quiet hours, display (theme, media),
-   keys, assist and `[agent.*]` room lists. List them explicitly and merge the same
-   way for each (a profile's value replaces the shared one, never deep-merges), so
-   what a profile does is readable from its block.
-2. **WAN discovery for multi-bridge.** Tailscale is lazy; self-hosted rendezvous
-   with hole-punching is ambitious; "paste the current IP" is zero-build v1.
-   Product values call.
+1. ~~**Which sections a profile overrides.**~~ *Decided 2026-11-19:* notification rules,
+   quiet hours among them, and nothing more for now. Built: rooms, people, rail, archive
+   rules. A profile's rules replace the shared ones, never deep-merge, so what a profile
+   does is readable from its block. Display, keys, assist and the `[agent.*]` room lists
+   stay shared until someone asks.
+2. ~~**WAN discovery for multi-bridge.**~~ *Decided 2026-11-18:* Tailscale, documented
+   in remote.md, nothing built. A self-hosted rendezvous and a pasted address were the
+   other options; the live relay in [design-mailbox.md](design-mailbox.md) stays an idea
+   for a paid tier.
 3. **WhatsApp-on-Android alongside the official app.** Needs verifying before
-   Phase 5. Can kith-on-Android register as a WA linked device while the official
+   Phase 6 (the client, Phase 5, dials a bridge elsewhere:
+   [design-android.md](design-android.md)). Can kith-on-Android register as a WA linked device while the official
    WA app is master on the same phone? Spike.
-4. **Push payload policy.** Wake-only is the baseline. Any room ID or badge
-   count? Any content leaks to Google/Apple. Decide the exact payload.
+4. ~~**Push payload policy.**~~ *Decided 2026-11-18:* wake only. No room ID and no
+   badge count: the push carrier would see them, and the app syncs from the bridge over
+   TLS right after waking.
 5. **Credentials on Android.** The Linux keyring holds them today, and the desktop's
    relay uses it; Android has Keystore. It needs the equivalent of
-   `internal/session`'s pickle-key story.
-6. **Heartbeat semantics.** How often, how stale is "stale", what counts as
-   "caught up" per network (Matrix sync token age? WA keep-alive seen? Telegram
-   update seq?). Per-network definition needed.
-7. **Phonebook across bridges.** Shared phonebook is a file ([phonebook](../docs/phonebook.md)). In a multi-bridge config, which bridge's phonebook is
-   canonical? Likely: file lives on each bridge independently and the mesh
-   doesn't touch it; devices resolve names from whichever bridge they're
-   currently talking to, with the shared file keeping them in rough sync. Needs
-   thought.
+   `internal/session`'s pickle-key story. For the client (Phase 5) the only credential
+   is its device key, a P-256 key Keystore holds ([design-android.md](design-android.md));
+   a bridge on the phone (Phase 6) still needs this answered.
+6. ~~**Heartbeat semantics.**~~ *Decided 2026-11-19:* the
+   [Heartbeat per network](#heartbeat-per-network) table as proposed, LinkedIn and
+   Messenger/Instagram measured when Phase 3 is built; healthy is every logged-in
+   account alive and caught up.
+7. ~~**Phonebook across bridges.**~~ *Decided 2026-11-19:* each bridge keeps its own
+   [phonebook](../docs/phonebook.md) folder and the mesh never touches it. The cards are
+   files other apps edit too, and a folder sync (Syncthing, say) already merges them; the
+   mesh would need a three-way merge of free text. A device reads names from the bridge
+   it is talking to.
 8. **Standby per network.** How long each network keeps an idle linked device before
    dropping it, and so how often a standby bridge must connect; and how long it queues
    messages for that device, so what a bridge taking over can still catch up on. The
    hold times before standing down and taking over follow from heartbeat semantics
    (6).
+9. ~~**No bridge healthy.**~~ *Decided 2026-11-19:* per account. Two bridges each with a
+   different account stuck (WhatsApp on the homelab, Signal on the laptop) would, by
+   bridge, both take over and both be passed over. Instead each account is active on the
+   highest-priority bridge where it is alive; a standby bridge connects only the accounts
+   stuck on every bridge above it; a client takes each account from the bridge where it
+   is active. Rejected: choosing one bridge (most accounts alive, or the higher one with
+   the rest shown as stuck). *Amended 2026-11-25:* this per-account rule is the only
+   rule, healthy bridge or not ([design-failover.md](design-failover.md), call 2).

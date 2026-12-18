@@ -13,19 +13,20 @@ import (
 )
 
 // Send sends draft to a chat from its account, then caches it: a message sent from this
-// device does not come back to it. A send repeated with the same TxnID goes at the same
-// sent time, which is the message's ID, so Signal's clients take it once.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+// device does not come back to it. A send repeated with the same TxnID, on this bridge or
+// another, goes at the same sent time, which is the message's ID, so Signal's clients
+// take it once.
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	self, chat, group, err := a.chatTo(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	h, err := a.sender(self)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.editOwn(ctx, room, self, chat, group, h, draft)
+		return "", a.editOwn(ctx, room, self, chat, group, h, draft)
 	}
 	sent := a.sentAt(draft.TxnID)
 	body, mentions, styles := outgoing(draft)
@@ -35,10 +36,10 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 		req.Quote = a.quote(ctx, room, draft.ReplyTo)
 	}
 	if _, err := h.client.Send(ctx, connect.NewRequest(req)); err != nil {
-		return fmt.Errorf("signal: send to %s: %w", room, err)
+		return "", fmt.Errorf("signal: send to %s: %w", room, err)
 	}
 	a.forgetTxn(draft.TxnID)
-	return a.takeMessage(ctx, self, &signalv1.Message{
+	return eventID(self, chat, group, self, sent), a.takeMessage(ctx, self, &signalv1.Message{
 		Chat: chat, Group: group, Sender: self, Sent: sent, Received: sent, Body: body, Mentions: mentions, Styles: styles, Quote: req.GetQuote(),
 		Timer: req.GetTimer(), TimerVersion: req.GetTimerVersion(),
 	})
@@ -89,19 +90,23 @@ func (a *Adapter) sender(self string) (*helper, error) {
 	return h, nil
 }
 
-// sentAt is a send's sent time: the one an earlier try with txn chose, else now.
+// sentAt is a send's sent time: the one an earlier try with txn chose, else txn's own
+// time (so another bridge sending it sends the same message), else now.
 func (a *Adapter) sentAt(txn string) uint64 {
-	now := uint64(time.Now().UnixMilli())
+	now := time.Now()
 	if txn == "" {
-		return now
+		return uint64(now.UnixMilli())
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if at, ok := a.txns[txn]; ok {
 		return at
 	}
-	a.txns[txn] = now
-	return now
+	if t, ok := domain.TxnTime(txn, now); ok {
+		now = t
+	}
+	a.txns[txn] = uint64(now.UnixMilli())
+	return a.txns[txn]
 }
 
 func (a *Adapter) forgetTxn(txn string) {

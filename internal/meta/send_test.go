@@ -38,6 +38,22 @@ func TestSentID(t *testing.T) {
 	}
 }
 
+// A send tried again with its txn, here or at another bridge, goes as the same
+// message (Meta's otid); without one, or with a txn too old to derive from, as a new one.
+func TestARetryIsTheSameMessage(t *testing.T) {
+	t.Parallel()
+	txn := domain.NewTxnID()
+	if first, again := otidFor(txn), otidFor(txn); first != again {
+		t.Errorf("a retry went as %d, the first try as %d", again, first)
+	}
+	if otidFor(txn) == otidFor(domain.NewTxnID()) {
+		t.Error("two messages went as one")
+	}
+	if one, two := otidFor(""), otidFor(""); one == two {
+		t.Error("two sends without a txn went as one")
+	}
+}
+
 // A send kith cannot make says why at once: no connection, an edit of nothing cached,
 // nothing to send, a reply to something that is not a Messenger message.
 func TestSendsThatCannotGo(t *testing.T) {
@@ -45,25 +61,25 @@ func TestSendsThatCannotGo(t *testing.T) {
 	ctx := context.Background()
 	a, c, _, _ := cachedAdapter(t)
 	room := roomID(me, dana)
-	if err := a.Send(ctx, room, domain.Draft{Body: "hi", Edits: "x"}); !errors.Is(err, errNotCached) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "hi", Edits: "x"}); !errors.Is(err, errNotCached) {
 		t.Errorf("an edit = %v", err)
 	}
-	if err := a.Send(ctx, room, domain.Draft{Body: "  "}); !errors.Is(err, errEmptyMessage) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "  "}); !errors.Is(err, errEmptyMessage) {
 		t.Errorf("nothing = %v", err)
 	}
-	if err := a.Send(ctx, "!room:matrix", domain.Draft{Body: "hi"}); !errors.Is(err, errNotAThread) {
+	if _, err := a.Send(ctx, "!room:matrix", domain.Draft{Body: "hi"}); !errors.Is(err, errNotAThread) {
 		t.Errorf("not Messenger = %v", err)
 	}
-	if err := a.Send(ctx, roomID(999, dana), domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := a.Send(ctx, roomID(999, dana), domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("an account not connected = %v", err)
 	}
 	// The connection exists but has no client yet (still loading): not connected.
-	if err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, api.ErrNetworkOff) {
 		t.Errorf("before the connection loads = %v", err)
 	}
 	// An encrypted chat before the encrypted connection is up.
 	a.take(ctx, c, encryptedThread())
-	if err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, errNoEncrypted) {
+	if _, err := a.Send(ctx, room, domain.Draft{Body: "hi"}); !errors.Is(err, errNoEncrypted) {
 		t.Errorf("an encrypted chat before its connection = %v", err)
 	}
 	if _, _, err := replyParts(&domain.Message{ID: "$matrix", Sender: "@x:y"}); !errors.Is(err, errUnknownTarget) {

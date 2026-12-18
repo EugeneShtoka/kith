@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -47,6 +48,9 @@ type fake struct {
 	withAsked []string
 	// selves is who the daemon says this person is; nil is @me:x.
 	selves []string
+	// accounts is the daemon's connected accounts; accountsCalls counts the reads.
+	accounts      []domain.Account
+	accountsCalls int
 	// files is each attachment's bytes by message; loaded records the event IDs fetched.
 	files  map[domain.EventID][]byte
 	loaded []domain.EventID
@@ -55,13 +59,24 @@ type fake struct {
 	sendErr  error
 	queueErr error
 	sent     []domain.Draft
-	queued   []domain.ScheduledMessage
-	drafts   map[domain.RoomID]domain.StoredDraft
+	// sentAs is the ID a send or file send names; empty, as on a network that names
+	// the message only once it echoes back.
+	sentAs domain.EventID
+	// filesSent is each file sent: its bytes as sent, under its name, with its caption.
+	filesSent []sentFile
+	queued    []domain.ScheduledMessage
+	drafts    map[domain.RoomID]domain.StoredDraft
 	// threadDrafts are the threads' drafts, by root.
 	threadDrafts map[domain.EventID]domain.StoredDraft
 
 	// verdicts is the tag verdicts the daemon gives: what filters moved rooms into.
 	verdicts []domain.TagVerdict
+	// members is each room's people, as kithd names them.
+	members map[domain.RoomID][]domain.Member
+}
+
+func (f *fake) MentionCandidates(_ context.Context, room domain.RoomID, _ int) ([]domain.Member, error) {
+	return f.members[room], nil
 }
 
 func (f *fake) LoadImage(_ context.Context, _ domain.RoomID, event domain.EventID) ([]byte, error) {
@@ -73,13 +88,46 @@ func (f *fake) LoadImage(_ context.Context, _ domain.RoomID, event domain.EventI
 	return data, nil
 }
 
-func (f *fake) Send(_ context.Context, room domain.RoomID, draft domain.Draft) error {
+func (f *fake) Send(_ context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	if f.sendErr != nil {
-		return f.sendErr
+		return "", f.sendErr
 	}
 	draft.Body = string(room) + " " + draft.Body
 	f.sent = append(f.sent, draft)
-	return nil
+	return f.sentAs, nil
+}
+
+type sentFile struct {
+	room                domain.RoomID
+	data                []byte
+	name, caption, path string
+}
+
+func (f *fake) SendFile(_ context.Context, room domain.RoomID, path, name, caption string) (domain.EventID, error) {
+	if f.sendErr != nil {
+		return "", f.sendErr
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	f.filesSent = append(f.filesSent, sentFile{room: room, data: data, name: name, caption: caption, path: path})
+	return f.sentAs, nil
+}
+
+// ScheduleFile queues msg with the bytes of the file at path, read now: the copy is
+// gone once the call returns.
+func (f *fake) ScheduleFile(_ context.Context, msg domain.ScheduledMessage, path string) (string, error) {
+	if f.queueErr != nil {
+		return "", f.queueErr
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	msg.KeptFile = string(data)
+	f.queued = append(f.queued, msg)
+	return "q1", nil
 }
 
 func (f *fake) Schedule(_ context.Context, msg domain.ScheduledMessage) (string, error) {
@@ -152,6 +200,10 @@ func (f *fake) Selves(context.Context) ([]string, error) {
 		return []string{"matrix:@me:x"}, nil
 	}
 	return f.selves, nil
+}
+func (f *fake) Accounts(context.Context) ([]domain.Account, error) {
+	f.accountsCalls++
+	return f.accounts, nil
 }
 func (f *fake) Spaces(context.Context) ([]domain.Space, error) {
 	f.spacesCalls++
@@ -337,6 +389,51 @@ func text(t *testing.T, body map[string]any) string {
 	first, _ := blocks[0].(map[string]any)
 	out, _ := first["text"].(string)
 	return out
+}
+
+// heldFake is the daemon as kith-proxy answers while the bridge is out of reach.
+type heldFake struct {
+	*fake
+	since time.Time
+}
+
+func (h heldFake) HeldSince(context.Context) (time.Time, error) { return h.since, nil }
+
+// While kith-proxy answers from its store, every answer says so and as of when, after
+// what it answers; answered by kithd itself, it says nothing more.
+func TestHeldAnswersSayTheyAreHeld(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 23, 14, 2, 0, 0, time.UTC)
+	encoded, err := json.Marshal(map[string]any{"name": "list_rooms"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		backend daemonCalls
+		want    int
+	}{
+		{"held", heldFake{fake: twoRooms(), since: at}, 2},
+		{"live", heldFake{fake: twoRooms()}, 1},
+		{"kithd's own", twoRooms(), 1},
+	} {
+		s := &server{backend: tc.backend, scope: shareAll, log: logging.Discard()}
+		result, rpcErr := s.call(encoded)
+		if rpcErr != nil {
+			t.Fatalf("%s: %+v", tc.name, rpcErr)
+		}
+		blocks, _ := result.(map[string]any)["content"].([]any)
+		if len(blocks) != tc.want {
+			t.Errorf("%s: %d content blocks, want %d", tc.name, len(blocks), tc.want)
+			continue
+		}
+		if tc.want == 2 {
+			note, _ := blocks[1].(map[string]any)["text"].(string)
+			if !strings.Contains(note, "Offline") || !strings.Contains(note, "2026-11-23 14:02") {
+				t.Errorf("held note = %q, want it to say offline as of 2026-11-23 14:02", note)
+			}
+		}
+	}
 }
 
 func TestHandshakeAndToolList(t *testing.T) {

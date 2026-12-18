@@ -31,7 +31,8 @@ func (a *Adapter) CheckConfig(_ context.Context, cfg config.Config) error {
 
 // useAccounts applies the account list. After Start, an added linked account
 // connects, an unlinked one can be paired, and a removed one disconnects (its cached
-// rooms stay; unlinking is done on the phone).
+// rooms stay; unlinking is done on the phone). A renamed account is both: the old name
+// disconnects and the new one connects, so its reports carry the new name.
 func (a *Adapter) useAccounts(ctx context.Context, accounts []Account) {
 	a.mu.Lock()
 	previous := a.accounts
@@ -39,7 +40,7 @@ func (a *Adapter) useAccounts(ctx context.Context, accounts []Account) {
 	started, stopped := a.started, a.stopped
 	var gone []string
 	for _, old := range previous {
-		if !slices.ContainsFunc(accounts, func(acc Account) bool { return acc.Digits == old.Digits }) {
+		if !slices.Contains(accounts, old) {
 			gone = append(gone, old.Digits)
 		}
 	}
@@ -59,7 +60,7 @@ func (a *Adapter) useAccounts(ctx context.Context, accounts []Account) {
 		return // Start connects whatever the list holds then
 	}
 	for _, account := range accounts {
-		if slices.ContainsFunc(previous, func(old Account) bool { return old.Digits == account.Digits }) {
+		if slices.Contains(previous, account) {
 			continue
 		}
 		if err := a.connectLinked(ctx, account); err != nil {

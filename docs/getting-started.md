@@ -77,8 +77,8 @@ The `.deb`, `.rpm`, `.apk` and Arch packages all install the same files:
 
 | Path | What |
 | --- | --- |
-| `/usr/bin/kith`, `kithd`, `kith-mcp`, `kith-notify` | The binaries. |
-| `/usr/lib/systemd/user/kithd.service`, `kith-notify.service` | The systemd user units, with `ExecStart=/usr/bin/…`. |
+| `/usr/bin/kith`, `kithd`, `kith-mcp`, `kith-notify`, `kith-proxy` | The binaries. |
+| `/usr/lib/systemd/user/kithd.service`, `kith-notify.service`, `kith-proxy.service` | The systemd user units, with `ExecStart=/usr/bin/…`. |
 | `/usr/share/applications/kith.desktop` | The `matrix:`, `tg:`, `whatsapp:` and `sgnl:` link handler. |
 | `/usr/share/doc/kith/` | README, ARCHITECTURE, these docs and `config.toml.example`, the annotated default config. |
 
@@ -101,11 +101,12 @@ package prints the next steps; they are [First login](#first-login), then:
 ```sh
 systemctl --user daemon-reload
 systemctl --user import-environment WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
-systemctl --user enable --now kithd kith-notify
+systemctl --user enable --now kithd kith-notify kith-proxy
 ```
 
-After an upgrade, restart both so the new binaries take over:
-`systemctl --user restart kithd kith-notify`.
+After an upgrade, restart them so the new binaries take over:
+`systemctl --user restart kithd kith-notify kith-proxy`. `kith-proxy` exits at once on
+a machine that joined no bridge ([remote.md](remote.md#using-a-bridge)).
 
 ### Arch Linux (AUR)
 
@@ -249,10 +250,10 @@ make install     # build, then install binaries, the systemd units and the matri
 
 `make install` does four things:
 
-1. Builds `kith`, `kithd`, `kith-mcp` and `kith-notify`.
+1. Builds `kith`, `kithd`, `kith-mcp`, `kith-notify` and `kith-proxy`.
 2. Copies them to `~/.local/bin` (override this with `PREFIX=` or `BINDIR=`; it uses
    `sudo` only if the target directory isn't writable).
-3. Installs `kithd.service` and `kith-notify.service` into `~/.config/systemd/user/`, with `ExecStart` set to wherever the binaries went, and
+3. Installs `kithd.service`, `kith-notify.service` and `kith-proxy.service` into `~/.config/systemd/user/`, with `ExecStart` set to wherever the binaries went, and
    runs `systemctl --user daemon-reload`.
 4. Installs `kith.desktop` into `~/.local/share/applications/` and registers it as
    the `matrix:`, `tg:`, `whatsapp:` and `sgnl:` link handler with `xdg-mime`.
@@ -363,7 +364,7 @@ queue keep working. Let systemd own it.
 ### With the Makefile
 
 ```sh
-make deploy                 # kithd.service, kith-notify.service
+make deploy                 # kithd.service, kith-notify.service, kith-proxy.service
 ```
 
 `make deploy` runs `make install`, then does the setup the unit can't do for itself:
@@ -371,7 +372,7 @@ make deploy                 # kithd.service, kith-notify.service
 - Imports `WAYLAND_DISPLAY`, `DISPLAY` and `DBUS_SESSION_BUS_ADDRESS` into the systemd
   user manager, if they are set. `kith-notify` needs them for popups, the daemon for
   the keyring and clipboard access.
-- Enables both units and restarts them, so a new binary actually takes over.
+- Enables the units and restarts them, so a new binary actually takes over.
 - Waits up to a minute for the daemon's socket to appear, then tells you whether the
   daemon came up.
 
@@ -380,10 +381,10 @@ make deploy                 # kithd.service, kith-notify.service
 This is the path to use with a release archive:
 
 ```sh
-install -Dm644 packaging/systemd/kithd.service packaging/systemd/kith-notify.service -t ~/.config/systemd/user/
+install -Dm644 packaging/systemd/kithd.service packaging/systemd/kith-notify.service packaging/systemd/kith-proxy.service -t ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user import-environment WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
-systemctl --user enable --now kithd kith-notify
+systemctl --user enable --now kithd kith-notify kith-proxy
 ```
 
 With a Linux package the units are already installed; start at `daemon-reload`.
@@ -602,7 +603,7 @@ don't reveal who is logged in.
 | Token file (opt-in only) | `~/.local/state/kith/session-<hash>-<account>.toml` | Only with `allow_token_file = true`. Mode 0600, one per account. |
 | Device key file (opt-in only) | `~/.local/state/kith/device-<hash>.key`, `client-device-<hash>.key` | Only with `allow_token_file = true` and no keyring. Mode 0600. Moved into the keyring once it answers. |
 | Media cache | `~/.cache/kith/media/` | Attachments and their rendered previews, capped at 1 GiB by default (`[display.media] cache_dir`, `cache_max_mb`, in `device.toml`). |
-| Media archive | `~/.local/share/kith/media-<hash>/` | kithd's copy of every attachment, never deleted by kith; it warns past 10 GiB (`[storage] archive_media`, `archive_warn_mb`, `[[storage.rule]] archive_media`). Kept encrypted where `encrypt_media` is on (globally or per place, off by default), under a key the cache's key makes; turning it on encrypts the copies already there. Disappearing messages' attachments are kept only where `archive_disappearing` is on (off by default). Backed up weekly, apart from the rest (`[backup.media]`). |
+| Media archive | `~/.local/share/kith/media-<hash>/` | kithd's copy of every attachment, never deleted by kith; it warns past 10 GiB (`[storage] archive_media`, `archive_warn_mb`, `[[storage.rule]] archive_media`). Kept encrypted where `encrypt_media` is on (globally or per place, off by default), under a key the cache's key makes; turning it on encrypts the copies already there. Disappearing messages' attachments are kept only where `archive_disappearing` is on (off by default). An attachment its network no longer has (its link expired, or the network answered 403, 404 or 410) is listed in the folder's `.gone` and not asked for again at each start; opening it still asks. A WhatsApp attachment whose link expired (WhatsApp's servers keep media about 30 days) is asked of the phone first, which uploads it again while it still has it; a phone that does not answer within 30 seconds is not asked again for 10 minutes. Backed up weekly, apart from the rest (`[backup.media]`). |
 | Files being sent | `~/.cache/kith/uploads-<hash>/` | What a client has sent `kithd` and it has not posted yet: removed once posted, an hour after the client stops sending it, and when `kithd` starts. |
 | Socket and lock | `$XDG_RUNTIME_DIR/kith/<hash>.sock` and `<hash>.lock` | Usually under `/run/user/<uid>/`. The socket is mode 0600 in a 0700 directory. |
 
@@ -636,9 +637,9 @@ make undeploy
 
 `make undeploy` reverses `make install` and `make deploy`. It:
 
-- stops and disables `kithd.service` and `kith-notify.service`, running or only enabled;
+- stops and disables `kithd.service`, `kith-notify.service` and `kith-proxy.service`, running or only enabled;
 - removes them from `~/.config/systemd/user/`;
-- deletes `kith`, `kithd`, `kith-mcp` and `kith-notify` from `BINDIR`;
+- deletes `kith`, `kithd`, `kith-mcp`, `kith-notify` and `kith-proxy` from `BINDIR`;
 - deletes `~/.local/share/applications/kith.desktop` and removes the
   `x-scheme-handler/matrix` and `x-scheme-handler/tg` associations from
   `mimeapps.list`, but only where they still name `kith.desktop`. A handler you
@@ -646,7 +647,7 @@ make undeploy
 
 With a package manager, remove the package instead (`apt remove kith`,
 `pacman -R kith-bin`, `brew uninstall --cask kith`, …), after
-`systemctl --user disable --now kithd kith-notify`: the package
+`systemctl --user disable --now kithd kith-notify kith-proxy`: the package
 can't reach your user session to do it for you. On macOS, `make undeploy` also
 unloads and removes the LaunchAgents.
 

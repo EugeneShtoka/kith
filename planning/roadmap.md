@@ -5,19 +5,20 @@ that defaults to today's behaviour. For what already exists, see
 [docs/README.md](../docs/README.md).
 
 **Design docs for the larger initiatives** live beside this file:
-- [design-clients.md](design-clients.md): failover between bridges, the desktop's
-  partial cache, and an Android client
-- [design-mesh.md](design-mesh.md): the mesh's remaining steps: the shared config,
-  drafts and verdicts crossing bridges, and key rotation
+
+- [design-clients.md](design-clients.md): failover between bridges, the client's
+  local store, and an Android client
+- [design-mesh.md](design-mesh.md): the mesh's steps: the shared config, drafts and
+  verdicts crossing bridges, and key rotation
 - [design-mailbox.md](design-mailbox.md): a mesh peer that holds sealed ops it cannot
-  read, for bridges that are never online at the same time (proposed, undecided)
+  read, for bridges that are never online at the same time (built: steps 9 and 10)
+- [design-desktop-cache.md](design-desktop-cache.md): the client's local store, every
+  room's history kept by a proxy every client on a machine dials, for offline reading,
+  offline search and instant start (designed 2026-11-21)
+- [design-failover.md](design-failover.md): the step-by-step plan for failover between
+  bridges (step 1b), with the calls the design left to the build (2026-11-23)
 
 Every item below is described here in full; nothing depends on notes kept elsewhere.
-
-## Now
-
-- **LinkedIn: received attachments, checked live (#100).** Attachments are sent and
-  shown; that a received one downloads has only been tested against fixtures.
 
 ## Next
 
@@ -26,10 +27,12 @@ changes a default goes while changing defaults is still free.
 
 | step | items | why these together |
 | --- | --- | --- |
-| **1: multi-device and client topology** | the rest of the mesh (shared config, drafts, verdicts, key rotation) · failover between bridges · the desktop's partial cache · Android client | **See [design-mesh.md](design-mesh.md) and [design-clients.md](design-clients.md).** Profiles, replay, remote clients, bridges pairing with read positions crossing, and the desktop client are built. The largest initiative here; the Android client takes the most calendar time. |
-| **2: names, everywhere the same way (S4)** | the rest of the name pipeline | `first_name_only` already resolves against the room's own space (the first by `[display] space_priority` when a room is in several), and identity merge and room aliases are built. What is left is the rest of a global → space → chat pipeline: more rule types beside `first_name_only` (for example stripping a bridge's suffix, or a fixed name for one person in one space), and a per-chat rung that overrides the space's rule. It goes through the single narrowest-wins scope resolver every other setting uses, rather than a resolver of its own. It changes what `first_name_only` means in a room whose space has no rule, so the default is decided before it is built. |
+| **1a: the rest of the mesh** (the mailbox) | 9: the self-hosted mailbox, a bridge admitted by pairing, a lost mesh recovered by a random recovery key | **Done** (#624, #625): `kith-mailbox`, `kith mailbox add`, `kith mesh recovery-key` and `kith mesh recover` ([design-mailbox.md](design-mailbox.md), As built). **Steps 1a–1d are multi-device and client topology; see [design-mesh.md](design-mesh.md), [design-mailbox.md](design-mailbox.md) and [design-clients.md](design-clients.md).** Profiles, replay, remote clients, bridges pairing with read positions crossing, the desktop client, every op sealed, between bridges too (5a, #609), the shared config (5, #613), drafts crossing bridges (step 6), tag and person verdicts crossing on networks that keep none (step 7), key rotation for a device or a bridge (step 8: `kith devices rotate`, the old key answered by SNI for 30 days, clients rewriting their pin), and the self-hosted mailbox (step 9: `kith-mailbox`, a bridge admitted by pairing, `kith mailbox add`) are built. Each numbered step is its own PR with a failure review. Ops written before #609 reach a mailbox only in a snapshot. Matrix's verdicts stay in account data, which already reaches every bridge. A lost key is not rotated: the device is removed and paired again. |
+| **1b: failover between bridges** (Phase 3) | a heartbeat every 30 s with each account alive-as-of and caught up, by the per-network table in design-clients.md · a client's `[[bridge]]` list, by pinned priority, failing over on disconnect or a stale heartbeat · resuming at another bridge from the time last heard, deduped by network ID · sends buffered 3–5 s with an ID that stops a second bridge sending them again · a bridge offered only once verified with its keys restored · standby bridges: one active at a time by device priority, the rest keeping their sessions alive, each account active on the highest bridge where it is alive (one rule, 2026-11-25) · a client on several bridges · notification IDs from the message · kithd's version in `Status` | The heartbeat table's windows are decided (2026-11-19); LinkedIn's and Meta's are measured as it is built. Bridges reach each other across the internet over Tailscale, which kith documents and does not build ([remote.md](../docs/remote.md)). Standby gives one Google Messages session instead of several taking it from each other, at a WhatsApp and a Signal slot per device given a priority. The step-by-step plan is [design-failover.md](design-failover.md) (2026-11-23, its calls decided 2026-11-25): six PRs, the heartbeat and kithd's version first, the hold times settings in `[failover]`. |
+| **1c: the client's local store** | 1: `kith-proxy`, one per machine, which every client dials when it answers · 2: the proxy holds its bridge's answers in one sealed store per machine, shared by every profile, held and live with hysteresis · 3: all history up to 1 GB of text, and offline search · 4: image previews scaled by the bridge, up to 256 MB · 5: reads made offline, sent before going live · then failover in the proxy with 1b | Offline reading and search, and instant start, for the window, the TUI and kith-mcp alike. The design phase is **done** ([design-desktop-cache.md](design-desktop-cache.md), decided 2026-11-21): two caches by what the clients read, so a standby laptop keeps a store too; a cache of the bridge's answers, not a mesh replica; integer keys for rooms and senders from the start; the store deleted when the bridge refuses this device or the machine leaves it. Each numbered step is its own PR with a failure review. |
+| **1d: Android client** (Phase 5) | phase one, a client of a kithd elsewhere ([design-android.md](design-android.md), decided 2026-12-18: kith's Go client and a Gio window in a thin Kotlin shell): ~~a `buf breaking` check~~ (#642) · the app's frame with its device key in Keystore · joining by `kith://pair` QR · kith-proxy's store and failover as a package the app runs · reading · sending only when connected · notifications, a `NotificationStream` backlog and a UnifiedPush sink in `notify` (encrypted, wake only, a secret endpoint per profile) · failing over per 1b. Phase two: spikes (WhatsApp, Signal and Google Messages linked beside their official apps on one phone), then a bridge on the phone (Phase 6), Matrix single sign-on from a remote client | Takes the most calendar time of step 1. The push carries a wake and nothing else: the app syncs from the bridge over TLS right after. The spikes decide only whether the phone can be a bridge, so the client does not wait on them (Eugene, 2026-11-25). |
+| **2: names, everywhere the same way (S4)** | the rest of the name pipeline | **Done** (#599): `[display] first_name_only` (off by default) and `[[display.name_rule]]` (`first_name_only`, `strip`, `name`; per space, room and person, narrowest wins), shaped by kithd for every window and notification. The whole global → space → room pipeline, each rung narrowed by sender, goes through `domain.Narrowest`, the resolver every other setting uses; a room resolves against its first home by `[display] priority`. The default was decided first: a room no rule names shows names as it did before. |
 | **3: Matrix sessions** | list an account's other sessions, rename them, sign old ones out | A lost laptop's session can only be ended from another client today. Signing out another session revokes its access token on the homeserver. |
-| **4: verifying other people** | in-room SAS verification of another person | Today kith verifies only your own sessions (`:verify`, emoji SAS). Verifying a contact is the same SAS exchange carried in the room (`m.key.verification.request` as a room message) instead of to-device. |
 
 ## Follow-ups
 
@@ -71,6 +74,11 @@ small and ships on its own.
   remote terminal client too.
 - **Keyboard-first use**: whether the desktop wants a vim-style navigation layer like
   the terminal client's, or conventional shortcuts are enough.
+- **Shown names after a home change** (#599): a room the network moves into a space, or
+  one a rule-matched tag picks up, changes home without a reload, so the window keeps
+  the old shown names until it reads them again.
+- **People-named room labels** keep whole names under `first_name_only`; only the
+  terminal client shortens them (#599).
 
 ### Terminal client and kithd
 
@@ -91,8 +99,28 @@ small and ships on its own.
   lists, streams and the queue also hold a room kithd no longer lists. So a draft in a
   room since left is listed but cannot be edited, and a room just created or joined
   from a terminal client that names a profile is refused until the next sync lists it.
+- **A profile's own notification rules.** A `[[profile]]` block may hold notification
+  rules, quiet hours among them, which replace the shared ones for that profile's rooms
+  (decided 2026-11-19; design-clients.md open question 1). Nothing else is overridden
+  yet.
 - **Words typed during a profile switch**, for a room the new profile does not hold,
   are saved only once a profile that holds it is back.
+- **Creating a room from a script**: a `create_room` tool on kith-mcp and a
+  `kith room new` command, both over kithd's existing `CreateRoom`, so a hook can open
+  a group without the app.
+- **Rooms and senders by integer key in the cache.** `messages` keeps the network's
+  room and user IDs as text in every row (38 and 24 bytes on average), and again in
+  the indexes that lead with them; Telegram's and Slack's event IDs repeat the room ID
+  as their prefix. Measured 2026-11-21 on a 401 MB cache of 238k messages: 50 MB of
+  text, 32 MB of IDs and names in the rows, 20 MB of full-text index, so most of the
+  file is IDs and their index copies. `rooms` and a new senders table get integer
+  keys, and `messages`, its indexes and the tables keyed by message reference them;
+  `room_aliases` and `MergeRoom` move to the integer key. A **migration that keeps
+  every row**, never the rebuild: the cache holds history the networks no longer
+  return. It must be a no-op on a new file, as every migration is, and an older
+  binary opening the migrated cache rebuilds it (docs/database.md), so the release
+  says not to go back, and the copy kept aside is checked before the upgrade.
+  `sender_name` stays: it names a sender who is no member of the room.
 
 ### Remote clients
 
@@ -130,8 +158,6 @@ Not ordered; taken when a reason appears.
 - **Server-side search** for history that was never cached locally (Matrix's
   `/search`, and the networks that have one), merged into the same results pane as a
   separate, slower tier.
-- **`/call` with no setup.** The Jitsi command template needs no account; offering
-  `/call` from it by default on a fresh install is undecided.
 - **iMessage**, only through a helper on a Mac (the shape of `kith-signal`); no other
   approach works today.
 

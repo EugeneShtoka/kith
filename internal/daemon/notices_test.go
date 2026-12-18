@@ -92,7 +92,9 @@ func TestANotificationArrivesAsKithdMadeIt(t *testing.T) {
 
 	n.Deliver(context.Background(), msg(room, alice, "hello"))
 	first := next(t, notes, "for the first message")
-	n.Deliver(context.Background(), msg(room, alice, "again"))
+	again := msg(room, alice, "again")
+	again.ID = mx + "$2"
+	n.Deliver(context.Background(), again)
 	burst := next(t, notes, "for the burst")
 	if first.Alert.Body != "hello" || first.Alert.Silent || first.Alert.Replaces != "" || first.Alert.Sent.IsZero() {
 		t.Errorf("first = %+v, want the message, with a sound and its time", first.Alert)
@@ -149,5 +151,39 @@ func TestAStreamToNoKithdNeverOpens(t *testing.T) {
 	}
 	if opened {
 		t.Error("no kithd: the stream was reported open")
+	}
+}
+
+// Two bridges raising one message give its notices one ID each, so a listener on both
+// shows it once; its code and the message are two notices, and one about no message
+// is each bridge's own.
+func TestOneMessageGivesOneIDOnEveryBridge(t *testing.T) {
+	t.Parallel()
+	ids := func() (message, code, backup string) {
+		n, rec := capturingDaemon(t)
+		n.Deliver(context.Background(), codeMsg(smsRoom, "Your code is 482910"))
+		n.BackupsSay("backed up")
+		for _, p := range rec.published() {
+			switch {
+			case p.Code != "":
+				code = p.ID
+			case p.Alert.Room == "kith backup":
+				backup = p.ID
+			default:
+				message = p.ID
+			}
+		}
+		return message, code, backup
+	}
+	message, code, backup := ids()
+	message2, code2, backup2 := ids()
+	if message == "" || code == "" || message == code {
+		t.Fatalf("message %q, code %q: want one ID each", message, code)
+	}
+	if message2 != message || code2 != code {
+		t.Errorf("second bridge gave %q and %q, want the first's %q and %q", message2, code2, message, code)
+	}
+	if backup == backup2 || backup == message || backup == code {
+		t.Errorf("backups %q and %q, want each bridge's own", backup, backup2)
 	}
 }

@@ -28,6 +28,7 @@ exempt=(
 	cmd/kith                                # main wiring
 	cmd/kithd                               # main wiring (daemon side); serve()'s workers are exercised through internal/daemon
 	cmd/kith-signal                         # main wiring (Signal helper); its service and heartbeat are exercised through internal/signalhelper
+	cmd/kith-gio                            # without the gio tag a stand-in that says so; the window's own tests need cgo and the tag, and run in gio-check
 	cmd/emoji-probe                           # interactive terminal diagnostic: writes glyphs to a tty and asks what you see
 )
 

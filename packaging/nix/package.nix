@@ -19,13 +19,15 @@ buildGoModule (finalAttrs: {
   # The NAR hash of `go mod vendor` for go.mod/go.sum. It changes whenever they do:
   # after a dependency bump, build once, and nix prints the right value as `got:`.
   # See docs/packaging.md, "Nix".
-  vendorHash = "sha256-QGXkms1JXMNxW5IjkW3N42pRwb3vsYspar6Ok9dvDkg=";
+  vendorHash = "sha256-jY27q+ZtB+0WHCSlB516ri2WI23I9aOmpdaslDWxsd8=";
 
   subPackages = [
     "cmd/kith"
     "cmd/kithd"
     "cmd/kith-mcp"
     "cmd/kith-notify"
+    "cmd/kith-proxy"
+    "cmd/kith-mailbox"
   ];
 
   # goolm selects mautrix's pure-Go E2EE; without it the build needs libolm and cgo.
@@ -78,6 +80,7 @@ buildGoModule (finalAttrs: {
     + lib.optionalString stdenv.hostPlatform.isDarwin ''
       install -Dm644 packaging/macos/io.github.eugeneshtoka.kithd.plist -t "$out/share/kith/"
       install -Dm644 packaging/macos/io.github.eugeneshtoka.kith-notify.plist -t "$out/share/kith/"
+      install -Dm644 packaging/macos/io.github.eugeneshtoka.kith-proxy.plist -t "$out/share/kith/"
     '';
 
   meta = {

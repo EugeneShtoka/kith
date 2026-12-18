@@ -44,7 +44,7 @@ func TestASignalLinkIsTheChatWithWhoeverItNames(t *testing.T) {
 		t.Error("a Telegram link was looked up on Signal")
 	}
 
-	if err := r.a.Send(ctx, direct(ofer), domain.Draft{Body: "hello"}); err != nil {
+	if _, err := r.a.Send(ctx, direct(ofer), domain.Draft{Body: "hello"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := r.room(direct(ofer)); !ok || got.Name != "ofer.42" {

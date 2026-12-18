@@ -132,9 +132,11 @@ func (m Model) railFromState() []group {
 // startupPrefs is the settings New starts with, before a config is applied.
 func startupPrefs(display config.Display, device config.DeviceDisplay, unreadLocal bool) prefsState {
 	clock, _ := setup.Clock(display) // validated at startup; the zero Clock is the default
+	names, _ := setup.NameRules(display)
 	return prefsState{
 		clock:       clock,
 		display:     display,
+		names:       names,
 		device:      device,
 		identities:  buildIdentities(display.Identities),
 		openInsert:  device.OpenInInsertMode(),
@@ -269,6 +271,8 @@ type prefsState struct {
 	// display is the bridge's [display], device this device's.
 	display config.Display
 	device  config.DeviceDisplay
+	// names is display's name rules, built once (setup.NameRules).
+	names domain.NameRules
 	// identities maps each merged MXID to its resolved person, from display.Identities.
 	identities map[string]resolvedIdentity
 	// roomAliases maps a room ID to its configured display name.
@@ -308,6 +312,9 @@ type configState struct {
 	// applied counts changes applied, so one kithd was still checking can tell whether it would
 	// land over a newer one (applySettings).
 	applied uint64
+	// conflicts are the keys the mesh's bridges wrote concurrently with different values,
+	// as last asked when the settings opened.
+	conflicts map[string]bool
 }
 
 // Model is the root Bubble Tea model driving the three-pane frame.
@@ -521,7 +528,9 @@ type verifyState struct {
 	txnID  string
 	stage  domain.VerificationKind
 	// ours marks a verification this session requested: nothing to accept, only cancel.
-	ours     bool
+	ours bool
+	// person marks one with another person rather than this account's own sessions.
+	person   bool
 	from     string
 	device   string
 	emojis   []domain.SASEmoji
@@ -549,6 +558,9 @@ type oneTimeOffers struct {
 	dictionaries dictionaryOffer
 	// model is the local completion model offer. See completionmodel.go.
 	model modelOffer
+	// backupWarned is the backups folders kithd's warning was shown for this run. See
+	// backupwarning.go.
+	backupWarned map[string]bool
 }
 
 // resolvedIdentity is a merged person: group key, alias (empty = none) and optional pinned color.
@@ -682,13 +694,13 @@ func (m Model) roomName(room domain.Room) string {
 // roomLabel is a room's logical-order label: alias, else name, first-named per its own space's
 // rule when named after its members.
 func (m Model) roomLabel(room domain.Room) string {
-	return m.labeled(room, m.nameRuleFor(m.ownSpace(room.ID)))
+	return m.labeled(room, m.nameRuleIn(room.ID, m.ownSpace(room.ID), ""))
 }
 
 // roomLabelHere is roomLabel for a room-list row, using the viewed space's rule so a column is
 // uniform. See firstNameOnlyHere.
 func (m Model) roomLabelHere(room domain.Room) string {
-	return m.labeled(room, m.nameRuleFor(m.listedSpace(room.ID)))
+	return m.labeled(room, m.nameRuleIn(room.ID, m.listedSpace(room.ID), ""))
 }
 
 // labeled applies an alias, else rule-based shortening of a room named after its members.
@@ -767,7 +779,7 @@ func (m Model) Init() tea.Cmd {
 		m.listenReactionsCmd(), m.listenInvitesCmd(), m.listenActivityCmd(),
 		m.listenFollowCmd(), m.listenChangesCmd(), m.listenConfigCmd(),
 		m.loadDraftsCmd(),
-		m.loadVerdictsCmd(), m.loadAccountStatesCmd(),
+		m.loadVerdictsCmd(), m.loadAccountStatesCmd(), m.loadBackupWarningCmd(), m.loadHeldCmd(),
 		m.readDNDCmd(), m.pollTickCmd(), m.refusalsCmd(),
 		m.listenAttachedCmd(),
 		m.lastMessagesCmd(),
@@ -872,7 +884,7 @@ func (m Model) handleAppMsg(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return answered(m.handleMemberChanged(msg))
 	case roomCreatedMsg, chatOffersMsg:
 		return answered(m.handleCreating(msg))
-	case configCheckedMsg, configSavedMsg, configNewsMsg, deviceSavedMsg:
+	case configCheckedMsg, configSavedMsg, configNewsMsg, deviceSavedMsg, configConflictsMsg:
 		return answered(m.handleConfigNews(msg))
 	case loginMsg, loginNetworksMsg, insteadFailedMsg, importNetworksMsg, importPreviewMsg, importedMsg,
 		exportChosenMsg, exportReadMsg, exportSendersMsg, chatImportedMsg:
@@ -1063,6 +1075,11 @@ func (m Model) handleHousekeepingMsg(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return answered(m.handlePollTick())
 	case accountStatesMsg:
 		return answered(m.handleAccountStates(msg))
+	case backupWarningMsg:
+		return answered(m.handleBackupWarning(msg))
+	case heldMsg:
+		m.link.heldSince = msg.since
+		return answered(m, nil)
 	case playerTickMsg:
 		// Forces the repaint that moves the playback bar.
 		return answered(m.handlePlayerTick())
@@ -2877,6 +2894,8 @@ func (m Model) handleConfigNews(msg tea.Msg) (Model, tea.Cmd) {
 		return m.handleConfigSaved(msg)
 	case deviceSavedMsg:
 		return m.handleDeviceSaved(msg)
+	case configConflictsMsg:
+		return m.handleConfigConflicts(msg)
 	}
 	news, _ := msg.(configNewsMsg)
 	return m.handleConfigNewsMsg(news)
@@ -3197,7 +3216,7 @@ func (m Model) handleVerify(msg verifyMsg) (Model, tea.Cmd) {
 			// Our own request echoed back; not a new one.
 			break
 		}
-		m.verify = verifyState{active: true, txnID: v.TxnID, stage: v.Kind, from: v.From, device: v.Device}
+		m.verify = verifyState{active: true, txnID: v.TxnID, stage: v.Kind, from: v.From, device: v.Device, person: v.Person}
 	case domain.VerificationSAS:
 		if m.verify.active && m.verify.txnID == v.TxnID {
 			m.verify.stage = v.Kind
@@ -3207,8 +3226,12 @@ func (m Model) handleVerify(msg verifyMsg) (Model, tea.Cmd) {
 		}
 	case domain.VerificationDone:
 		if m.verify.txnID == v.TxnID {
+			done := "✓ device verified"
+			if m.verify.person {
+				done = "✓ verified each other"
+			}
 			m.verify = verifyState{}
-			m = m.say("✓ device verified")
+			m = m.say(done)
 		}
 	case domain.VerificationCanceled:
 		if m.verify.txnID == v.TxnID {
@@ -3245,7 +3268,7 @@ func (m Model) handleVerifyStarted(msg verifyStartedMsg) (Model, tea.Cmd) {
 		return m.sayErr("could not ask", msg.err), nil
 	}
 	m.verify = verifyState{
-		active: true, ours: true, txnID: msg.txnID, stage: domain.VerificationRequested,
+		active: true, ours: true, person: msg.person, txnID: msg.txnID, stage: domain.VerificationRequested,
 	}
 	return m, nil
 }

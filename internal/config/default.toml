@@ -64,13 +64,17 @@ short_date_format = "YYYY-MM-DD"
 
 # Preference order when one home must be chosen for a room in several spaces or tags:
 # the {space} of a notification, the download folder, which [[display.space_rule]]
-# applies, which place rule counts as the room's space. Spaces as space:<name>, tags
+# and [[display.name_rule]] apply, which place rule counts as the room's space. Spaces as space:<name>, tags
 # as tag:<name>, or place:<name>. What it does not name follows the rail's order
 # ([display.rail]); what the rail does not name either goes where its "*" is: tags in
 # the order they are written, then spaces you made, then a network's own (a bridge's,
 # a WhatsApp account's, a Slack workspace's). A tag of every room (All) is a room's
 # home only when nothing else is.
 # priority = ["tag:Family", "space:Work", "place:Friends"]
+
+# Show people by their first names only ("Dana Levi" → "Dana") wherever no name
+# rule ([[display.name_rule]]) says otherwise.
+# first_name_only = false
 
 # Apply the name rules (first_name_only, …) to rooms named after their participants
 # (DMs, bridge rooms) too.
@@ -84,9 +88,30 @@ short_date_format = "YYYY-MM-DD"
 #                   homeserver counts it (a muted room badges nothing)
 unread = "messages"
 
-# Per-place rules: space is space:<name>, tag:<name> or place:<name>.
-# first_name_only shows just the first token of a sender's name. A room in two places
-# follows the one selected in the rail in the room list, else its home (see priority).
+# How people are named in one place, or one person there: match is a room ID,
+# space:<name>, tag:<name> or place:<name>; sender is one person's ID (with no match,
+# that person everywhere). A room follows its home's rule (see priority). The
+# narrowest rule naming a place wins whole: a room's over its space's, and one
+# person's over everyone's at each. Every window and notification shows names this
+# way; kith-mcp gives whole names.
+# first_name_only keeps a name's first word; unset follows [display] first_name_only.
+# strip is a regular expression removed from names, a bridge's suffix for example.
+# name is that sender's fixed name there; it needs sender.
+# [[display.name_rule]]
+# match = "space:Friends"
+# first_name_only = true
+#
+# [[display.name_rule]]
+# match = "matrix:4f1c9e2a7b3d5c60/!abcdef:example.org"
+# strip = '\s*\(WA\)$'
+#
+# [[display.name_rule]]
+# match = "tag:Family"
+# sender = "telegram:12345678"
+# name = "Sveta"
+
+# How one place's room list is drawn: space is space:<name>, tag:<name> or
+# place:<name>.
 # network_colors names each room in this place's room list in its network's color
 # ([tui.theme.networks]), true or false whatever [display] network_colors (in
 # device.toml) says.
@@ -97,7 +122,6 @@ unread = "messages"
 # member list ("Dana Levi · Meta").
 # [[display.space_rule]]
 # space = "space:Friends"
-# first_name_only = true
 # network_colors = true
 # show_archived = false
 # show_field = "company"
@@ -722,6 +746,13 @@ stop = []
 # What an AI assistant attached to kith (`kith-mcp`, stdio) may read and write. Entries
 # take the place vocabulary.
 #
+# [agent] links is the link each message the assistant reads carries: "native" opens it
+# in its network's apps where the network has a message link (matrix.to for Matrix,
+# t.me/<username> or t.me/c for a Telegram channel or supergroup, a Slack workspace's
+# archives) and in kith elsewhere; "kith" is kith's own link (kith:…) on every message.
+[agent]
+links = "native"
+
 # [agent.read] — nothing is shared until listed: empty `rooms` means none.
 #
 #   rooms = ["space:Work"]                          one space
@@ -744,8 +775,10 @@ people = false
 #   send  = ["room:Notes"]       post there, draft elsewhere
 #   rooms = ["room:Notes"]       write only in Notes
 #
-# A write entry that reading rules out is warned about at startup. `cooldown` makes a
-# second message to the same room within the window a draft instead ("0" disables).
+# A write entry that reading rules out is warned about at startup. `cooldown` is how
+# long a room rests after a message goes out to it: a message inside the window is
+# scheduled for when it ends ("0" disables). `queue_limit` is how many messages may
+# wait to go out to one room; past it, a message is drafted instead (0: none waits).
 # Everything written is logged; `kith --agent-log` prints it.
 [agent.write]
 rooms = []
@@ -753,6 +786,22 @@ except = []
 encrypted = false
 send = []
 cooldown = "1m"
+queue_limit = 10
+
+# [[agent.write.hours]] — when the assistant may send. A send outside the hours of the
+# room is scheduled for when they next open (on this machine's clock), unless the
+# assistant marks it urgent; a draft is not held back. `match` is one place entry
+# (empty: every room) and the narrowest entry naming a room is its hours; a room no
+# entry names may be sent to any time. `when` is a daily window, past midnight if the
+# end comes first; `days` are the days it opens on (empty: every day).
+#
+#   [[agent.write.hours]]
+#   when = "09:00-18:00"
+#   days = ["sun", "mon", "tue", "wed", "thu"]
+#
+#   [[agent.write.hours]]
+#   match = "space:Family"
+#   when = "08:00-22:00"
 
 # Messages written now and sent later (`/at`, `/in`). One whose time passed while
 # nothing was running is still sent if at most this many hours late, and otherwise
@@ -1068,9 +1117,9 @@ archive_disappearing = false
 [backup]
 # Scheduled backups on or off.
 enabled = true
-# The age public key (age1…) every backup is encrypted to, by hand or scheduled. Empty
+# The post-quantum age public key (age1pq1…) every backup is encrypted to, by hand or scheduled. Empty
 # uses the key your first `kith backup` made and showed you. Put only the public key
-# here, never the private one (AGE-SECRET-KEY-1…): `age-keygen -y` prints a private
+# here, never the private one (AGE-SECRET-KEY-PQ-1…): `age-keygen -y` prints a private
 # key's public half, and the key kith made is in <data_dir>/backup-<instance>.pub.
 # Changing it switches the next backups; older ones still need the key they were made to.
 key = ""
@@ -1162,6 +1211,35 @@ listen = []
 # message = 5
 # warning = 10
 # error   = 0
+
+# Failover between bridges: a client's kith-proxy listens to every bridge in its
+# device.toml's [[bridge]] list and takes each network account from the highest one
+# that holds it (connected, caught up and heard within its network's window). A
+# bridge whose connection drops loses its accounts at once; one that says nothing for
+# stale_after loses them too. An account moves back up to a higher bridge once that
+# bridge has held it for move_back_after. A device's own [failover] overrides this
+# key by key.
+[failover]
+# How long a bridge may say nothing before its accounts move to another.
+stale_after = "90s"
+# How long a higher bridge must hold an account before it moves back there.
+move_back_after = "2m"
+# Standby: a bridge with a priority (this machine's own, never shared) connects only
+# the accounts no bridge of higher priority holds; one with none, or 0, connects every
+# account, as without failover. Equal priorities go to the lower bridge ID. Clients
+# take each account from the highest bridge holding it, by the same priorities.
+# priority = 10
+# How long a higher bridge must hold an account before a standby bridge lets it go.
+stand_down_after = "2m"
+# How long a standby bridge waits with no higher bridge holding an account before it
+# connects it.
+take_over_after = "5m"
+# How often a standby bridge connects each account it stands by for, until caught up,
+# so the network does not drop it as an idle linked device.
+standby_connect_every = "24h"
+# The same for Google Messages, whose connect takes the one web session from the
+# bridge using it.
+standby_connect_gmessages_every = "240h"
 # Your own commands: `/zoom` runs the executable `zoom` in `dir`, and its stdout lands
 # in the composer for you to send or not. A non-zero exit, timeout or empty output
 # leaves the composer untouched and says why. Built-ins of the same name win.

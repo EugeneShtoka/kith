@@ -37,7 +37,8 @@ func (a *Adapter) sender(room domain.RoomID) (*conn, *instameow.Client, string, 
 }
 
 // otid is a send's offline threading ID, Instagram's own retry key: the one an earlier
-// try with txn chose, else a new one.
+// try with txn chose, else derived from txn (so another bridge sending it sends the
+// same message), else a new one.
 func (a *Adapter) otid(txn string) string {
 	if txn == "" {
 		return strconv.FormatInt(methods.GenerateEpochID(), 10)
@@ -47,9 +48,12 @@ func (a *Adapter) otid(txn string) string {
 	if id, ok := a.txns[txn]; ok {
 		return id
 	}
-	id := strconv.FormatInt(methods.GenerateEpochID(), 10)
-	a.txns[txn] = id
-	return id
+	n, ok := domain.TxnEpochID(txn, time.Now())
+	if !ok {
+		n = methods.GenerateEpochID()
+	}
+	a.txns[txn] = strconv.FormatInt(n, 10)
+	return a.txns[txn]
 }
 
 func (a *Adapter) forgetTxn(txn string) {
@@ -60,13 +64,13 @@ func (a *Adapter) forgetTxn(txn string) {
 
 // Send sends draft to a thread, then caches it under the ID Instagram gave it (its
 // echo, if it comes, is the same message). An edit replaces one of the account's.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	c, client, chat, err := a.sender(room)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.edit(ctx, c, client, chat, draft)
+		return "", a.edit(ctx, c, client, chat, draft)
 	}
 	req := &slidetypes.SendTextRequest{
 		IGThreadIGID: &chat, OfflineThreadingID: a.otid(draft.TxnID),
@@ -80,14 +84,14 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 	}
 	resp, err := client.SendMessage(ctx, req)
 	if err != nil {
-		return fmt.Errorf("instagram: send to %s: %w", room, err)
+		return "", fmt.Errorf("instagram: send to %s: %w", room, err)
 	}
 	a.forgetTxn(draft.TxnID)
 	sent := resp.GetMessage()
 	if sent.ID == "" {
-		return nil // its echo brings it
+		return "", nil // its echo brings it
 	}
-	return a.keepSent(ctx, c, chat, sent, domain.Message{Body: draft.Body, ReplyTo: replyTo})
+	return eventID(c.self, chat, sent.ID), a.keepSent(ctx, c, chat, sent, domain.Message{Body: draft.Body, ReplyTo: replyTo})
 }
 
 // keepSent caches msg, sent as Instagram named it, as the account's, reading its thread.

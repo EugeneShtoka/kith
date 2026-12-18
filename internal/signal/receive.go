@@ -140,6 +140,9 @@ func (a *Adapter) take(ctx context.Context, h *helper, ev *signalv1.EventsRespon
 	case *signalv1.EventsResponse_Connection:
 		h.setState(self, e.Connection.GetState(), e.Connection.GetDetail())
 		a.announceAll()
+		if e.Connection.GetState() == signalv1.Connection_STATE_CONNECTED {
+			go a.RefreshBlocklist(ctx) // blocks made on the phone while kith was away
+		}
 		return nil
 	case *signalv1.EventsResponse_Message:
 		return a.takeMessage(ctx, self, e.Message)
@@ -165,6 +168,9 @@ func (a *Adapter) take(ctx context.Context, h *helper, ev *signalv1.EventsRespon
 		return a.takeVote(ctx, self, e.Vote)
 	case *signalv1.EventsResponse_PollEnd:
 		return a.takePollEnd(ctx, self, e.PollEnd)
+	case *signalv1.EventsResponse_QueueEmpty:
+		h.drain(self)
+		a.caughtUp(self)
 	case *signalv1.EventsResponse_Receipt:
 		// Someone got or read the account's messages: kith shows no receipts yet.
 	}
@@ -580,6 +586,9 @@ func (h *helper) setState(aci string, state signalv1.Connection_State, detail st
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.states[aci] = connState{state, detail}
+	if state == signalv1.Connection_STATE_LOGGED_OUT {
+		delete(h.drained, aci) // linked again, its queue is a new one
+	}
 }
 
 func (h *helper) stateOf(aci string) connState {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
@@ -64,6 +65,35 @@ func (c *Cache) ChangesAfter(ctx context.Context, after int64, limit int) (strin
 	return epoch, out, nil
 }
 
+// ChangeSince is where a reader resumes to get every message whose latest change this
+// cache committed at or after since (by this machine's clock): the number before the
+// first such change, or the last number when there is none. ok is false when since is
+// before the oldest change the cache holds, or it holds none: what changed before then
+// is not known here.
+func (c *Cache) ChangeSince(ctx context.Context, since time.Time) (epoch string, after int64, ok bool, err error) {
+	// The last number first: a change committed between the two reads is numbered
+	// after it, so it is replayed.
+	epoch, after, err = c.LastChange(ctx)
+	if err != nil {
+		return "", 0, false, err
+	}
+	var oldest, first sql.NullInt64
+	if err := c.db.QueryRowContext(ctx, `
+		SELECT (SELECT min(at_ms) FROM message_change_times),
+		       (SELECT min(c.change) FROM message_change_times t
+		          JOIN message_changes c ON c.room_id = t.room_id AND c.event_id = t.event_id
+		         WHERE t.at_ms >= ?1)`, since.UnixMilli()).Scan(&oldest, &first); err != nil {
+		return "", 0, false, fmt.Errorf("db: find the changes since %v: %w", since, err)
+	}
+	if !oldest.Valid || since.UnixMilli() < oldest.Int64 {
+		return epoch, after, false, nil
+	}
+	if first.Valid {
+		after = first.Int64 - 1
+	}
+	return epoch, after, true, nil
+}
+
 // numberTouched gives each message tx touched (see messageChanges) its next number,
 // in the order first touched, and reports whether it numbered any. A message deleted
 // since it was touched gets none.
@@ -90,6 +120,15 @@ func numberTouched(ctx context.Context, tx *sql.Tx) (bool, error) {
 	n, err := res.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("db: count what changed: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO message_change_times(room_id, event_id, at_ms)
+		SELECT DISTINCT t.room_id, t.event_id, ?
+		  FROM message_touched t
+		  JOIN messages m ON m.room_id = t.room_id AND m.event_id = t.event_id
+		 WHERE true
+		ON CONFLICT(room_id, event_id) DO UPDATE SET at_ms = excluded.at_ms`, time.Now().UnixMilli()); err != nil {
+		return false, fmt.Errorf("db: note when it changed: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE change_counter SET last = last + ?", n); err != nil {
 		return false, fmt.Errorf("db: count the numbers given: %w", err)

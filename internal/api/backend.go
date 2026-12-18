@@ -166,15 +166,16 @@ type Timeline interface {
 	// Redact deletes a message, checking the redact level for others' messages. The
 	// change arrives on the sync stream.
 	Redact(ctx context.Context, roomID domain.RoomID, eventID domain.EventID, reason string) error
-	// Send posts a message; the draft carries text, mentions, reply and thread.
-	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error
+	// Send posts a message; the draft carries text, mentions, reply and thread. The ID is
+	// the sent message's, or empty where the network names it only later (or on an edit).
+	Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error)
 	// SendTyping sets or clears the typing notice for timeout.
 	SendTyping(ctx context.Context, roomID domain.RoomID, typing bool, timeout time.Duration) error
 	// SendFile uploads (encrypting where needed) and posts a file under name (its own,
 	// or a neutral one: domain.SentName). path is on the caller's machine: a client's
 	// Remote sends kithd the bytes, which a network adapter reads from kithd's staged
-	// copy. Empty caption uses the name.
-	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error
+	// copy. Empty caption uses the name. The ID is the sent message's, as Send's is.
+	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error)
 }
 
 // Unread is per-room unread state, as a cache read and a live stream.
@@ -360,6 +361,9 @@ type Verification interface {
 	// StartVerification asks this account's other devices to verify this one and
 	// returns the transaction ID.
 	StartVerification(ctx context.Context, on domain.RoomOwner) (string, error)
+	// VerifyPerson asks the other person in the direct chat roomID to verify each
+	// other, in the room, and returns the transaction ID.
+	VerifyPerson(ctx context.Context, roomID domain.RoomID) (string, error)
 	AcceptVerification(ctx context.Context, txnID string) error
 	ConfirmSAS(ctx context.Context, txnID string) error
 	CancelVerification(ctx context.Context, txnID string) error
@@ -421,6 +425,23 @@ type OwedLanguages interface {
 	// OwedLanguages is DetectLanguages when the offer is owed, and clears it; nothing
 	// owed is an empty suggestion, the cache unread.
 	OwedLanguages(ctx context.Context) (domain.SpellSuggestion, error)
+}
+
+// BackupWarnings is the daemon's warning about a scheduled backups folder that does not
+// keep them (one under /tmp), shown until dismissed for that folder.
+type BackupWarnings interface {
+	// BackupWarning is the folder warned about and the warning; "" when there is none.
+	BackupWarning(ctx context.Context) (dir, why string, err error)
+	// DismissBackupWarning stops the warning about dir for good.
+	DismissBackupWarning(ctx context.Context, dir string) error
+}
+
+// Held is whether what the daemon answers is a store's copy, kept while the bridge is
+// out of reach (kith-proxy), and as of when.
+type Held interface {
+	// HeldSince is when the bridge last answered, while the answers are held; zero while
+	// they come from kithd itself.
+	HeldSince(ctx context.Context) (time.Time, error)
 }
 
 // Maintenance is operations on the stores only the process owning them can

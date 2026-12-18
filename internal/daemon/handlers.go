@@ -33,6 +33,10 @@ type server struct {
 	windows *windows
 	// answers is which verification steps a client has answered.
 	answers answers
+	// drafts paces the drafts written into the mesh (followDrafts).
+	drafts *draftPace
+	// verdicts wakes followVerdicts.
+	verdicts chan struct{}
 }
 
 var _ backendv1connect.BackendServiceHandler = (*server)(nil)
@@ -122,6 +126,7 @@ func (s *server) MarkTag(ctx context.Context, r *req[v1.MarkTagRequest]) (*resp[
 		return nil, rpcErr(err)
 	}
 	s.Notifications.TagMarked(ctx)
+	s.pokeVerdicts()
 	return reply(&v1.MarkTagResponse{}, nil)
 }
 
@@ -131,7 +136,9 @@ func (s *server) PersonVerdicts(ctx context.Context, _ *req[v1.PersonVerdictsReq
 }
 
 func (s *server) MarkPerson(ctx context.Context, r *req[v1.MarkPersonRequest]) (*resp[v1.MarkPersonResponse], error) {
-	return reply(&v1.MarkPersonResponse{}, s.Backend.MarkPerson(ctx, pc.ProtoToPersonVerdict(r.Msg.GetVerdict())))
+	err := s.Backend.MarkPerson(ctx, pc.ProtoToPersonVerdict(r.Msg.GetVerdict()))
+	s.pokeVerdicts()
+	return reply(&v1.MarkPersonResponse{}, err)
 }
 
 func (s *server) Ignore(ctx context.Context, r *req[v1.IgnoreRequest]) (*resp[v1.IgnoreResponse], error) {
@@ -148,6 +155,7 @@ func (s *server) Ignored(ctx context.Context, _ *req[v1.IgnoredRequest]) (*resp[
 }
 
 func (s *server) RetagVerdicts(ctx context.Context, r *req[v1.RetagVerdictsRequest]) (*resp[v1.RetagVerdictsResponse], error) {
+	s.retagInMesh(ctx, r.Msg.GetFrom(), r.Msg.GetTo()) // first: a retag cut off here is finished from the mesh
 	return reply(&v1.RetagVerdictsResponse{}, s.Backend.RetagVerdicts(ctx, r.Msg.GetFrom(), r.Msg.GetTo()))
 }
 
@@ -239,7 +247,8 @@ func (s *server) FetchEventSource(ctx context.Context, r *req[v1.FetchEventSourc
 }
 
 func (s *server) Send(ctx context.Context, r *req[v1.SendRequest]) (*resp[v1.SendResponse], error) {
-	return reply(&v1.SendResponse{}, s.Backend.Send(ctx, roomID(r.Msg.GetRoomId()), pc.ProtoToDraft(r.Msg.GetDraft())))
+	id, err := s.Backend.Send(ctx, roomID(r.Msg.GetRoomId()), pc.ProtoToDraft(r.Msg.GetDraft()))
+	return reply(&v1.SendResponse{EventId: string(id)}, err)
 }
 
 func (s *server) Redact(ctx context.Context, r *req[v1.RedactRequest]) (*resp[v1.RedactResponse], error) {
@@ -276,7 +285,8 @@ func (s *server) SendFile(ctx context.Context, r *req[v1.SendFileRequest]) (*res
 	}
 	defer done()
 	name := cmp.Or(r.Msg.GetName(), own)
-	return reply(&v1.SendFileResponse{}, s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption()))
+	id, err := s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption())
+	return reply(&v1.SendFileResponse{EventId: string(id)}, err)
 }
 
 // SavePicture keeps a complete upload's staged file as a picture, and removes the file.
@@ -440,17 +450,17 @@ func (s *server) LoadPicture(ctx context.Context, r *req[v1.LoadPictureRequest])
 
 func (s *server) Members(ctx context.Context, r *req[v1.MembersRequest]) (*resp[v1.MembersResponse], error) {
 	members, err := s.Backend.Members(ctx, roomID(r.Msg.GetRoomId()), int(r.Msg.GetLimit()))
-	return reply(&v1.MembersResponse{Members: pc.MembersToProto(s.Names.members(ctx, members))}, err)
+	return reply(&v1.MembersResponse{Members: pc.MembersToProto(s.Names.members(ctx, roomID(r.Msg.GetRoomId()), members))}, err)
 }
 
 func (s *server) RefreshMembers(ctx context.Context, r *req[v1.RefreshMembersRequest]) (*resp[v1.RefreshMembersResponse], error) {
 	members, err := s.Backend.RefreshMembers(ctx, roomID(r.Msg.GetRoomId()))
-	return reply(&v1.RefreshMembersResponse{Members: pc.MembersToProto(s.Names.members(ctx, members))}, err)
+	return reply(&v1.RefreshMembersResponse{Members: pc.MembersToProto(s.Names.members(ctx, roomID(r.Msg.GetRoomId()), members))}, err)
 }
 
 func (s *server) MentionCandidates(ctx context.Context, r *req[v1.MentionCandidatesRequest]) (*resp[v1.MentionCandidatesResponse], error) {
 	members, err := s.Backend.MentionCandidates(ctx, roomID(r.Msg.GetRoomId()), int(r.Msg.GetLimit()))
-	return reply(&v1.MentionCandidatesResponse{Members: pc.MembersToProto(s.Names.members(ctx, members))}, err)
+	return reply(&v1.MentionCandidatesResponse{Members: pc.MembersToProto(s.Names.members(ctx, roomID(r.Msg.GetRoomId()), members))}, err)
 }
 
 func (s *server) SearchSenders(ctx context.Context, r *req[v1.SearchSendersRequest]) (*resp[v1.SearchSendersResponse], error) {
@@ -459,12 +469,12 @@ func (s *server) SearchSenders(ctx context.Context, r *req[v1.SearchSendersReque
 		return nil, rpcErr(err)
 	}
 	senders, err := s.Backend.SearchSenders(ctx, rooms, int(r.Msg.GetLimit()))
-	return reply(&v1.SearchSendersResponse{Members: pc.MembersToProto(s.Names.members(ctx, senders))}, err)
+	return reply(&v1.SearchSendersResponse{Members: pc.MembersToProto(s.Names.members(ctx, "", senders))}, err)
 }
 
 func (s *server) DirectCandidates(ctx context.Context, r *req[v1.DirectCandidatesRequest]) (*resp[v1.DirectCandidatesResponse], error) {
 	members, err := s.Backend.DirectCandidates(ctx, int(r.Msg.GetLimit()))
-	return reply(&v1.DirectCandidatesResponse{Members: pc.MembersToProto(s.Names.members(ctx, members))}, err)
+	return reply(&v1.DirectCandidatesResponse{Members: pc.MembersToProto(s.Names.members(ctx, "", members))}, err)
 }
 
 func (s *server) SenderSlots(ctx context.Context, r *req[v1.SenderSlotsRequest]) (*resp[v1.SenderSlotsResponse], error) {
@@ -614,6 +624,7 @@ func (s *server) ReplaceDraft(ctx context.Context, r *req[v1.ReplaceDraftRequest
 	draft, over := pc.ProtoToStoredDraft(r.Msg.GetDraft()), pc.ProtoToStoredDraft(r.Msg.GetOver())
 	var answer v1.ReplaceDraftResponse
 	var err error
+	s.oweDraft(ctx, draft) // before the save, so a write of it is owed however kithd stops
 	if !r.Msg.GetRebase() {
 		answer.Saved, err = s.Backend.ReplaceDraft(ctx, draft, over)
 	} else {
@@ -625,6 +636,7 @@ func (s *server) ReplaceDraft(ctx context.Context, r *req[v1.ReplaceDraftRequest
 			answer.Stored = pc.StoredDraftToProto(stored)
 		}
 	}
+	s.savedDraft(draft)
 	if answer.GetSaved() {
 		s.Notifications.rails.restate() // a draft is a room's state
 		s.Streams.DraftsChanged()       // every window reads it again
@@ -781,7 +793,9 @@ func (s *server) Follow(ctx context.Context, r *req[v1.FollowRequest]) (*resp[v1
 
 // Present records the room a window has open and that it was used now.
 func (s *server) Present(_ context.Context, r *req[v1.PresentRequest]) (*resp[v1.PresentResponse], error) {
-	s.windows.present(r.Msg.GetClient(), roomID(r.Msg.GetOpenRoomId()), time.Now())
+	if s.windows.present(r.Msg.GetClient(), roomID(r.Msg.GetOpenRoomId()), time.Now()) {
+		s.drafts.poke() // a room left: its draft is written now
+	}
 	return connect.NewResponse(&v1.PresentResponse{}), nil
 }
 
@@ -858,6 +872,11 @@ func (s *server) StartVerification(ctx context.Context, r *req[v1.StartVerificat
 	return reply(&v1.StartVerificationResponse{TxnId: txnID}, err)
 }
 
+func (s *server) VerifyPerson(ctx context.Context, r *req[v1.VerifyPersonRequest]) (*resp[v1.VerifyPersonResponse], error) {
+	txnID, err := s.Backend.VerifyPerson(ctx, roomID(r.Msg.GetRoomId()))
+	return reply(&v1.VerifyPersonResponse{TxnId: txnID}, err)
+}
+
 func (s *server) AcceptVerification(ctx context.Context, r *req[v1.AcceptVerificationRequest]) (*resp[v1.AcceptVerificationResponse], error) {
 	txn := r.Msg.GetTxnId()
 	return reply(&v1.AcceptVerificationResponse{}, s.answer(txn, domain.VerificationAccepted, func() error {
@@ -897,20 +916,73 @@ func (s *server) CancelVerification(ctx context.Context, r *req[v1.CancelVerific
 // ── Maintenance ──
 
 // Status answers before the daemon is ready: clients poll it while waiting.
-func (s *server) Status(_ context.Context, _ *req[v1.StatusRequest]) (*resp[v1.StatusResponse], error) {
+func (s *server) Status(ctx context.Context, _ *req[v1.StatusRequest]) (*resp[v1.StatusResponse], error) {
+	return connect.NewResponse(s.status(ctx)), nil
+}
+
+func (s *server) status(ctx context.Context) *v1.StatusResponse {
 	ready, syncedAt, lastErr := s.State.Snapshot()
-	out := &v1.StatusResponse{Ready: ready, LastError: lastErr}
+	out := &v1.StatusResponse{Ready: ready, LastError: lastErr, Version: s.Version, Priority: s.State.Priority()}
 	if !syncedAt.IsZero() {
 		out.SyncedAt = timestamppb.New(syncedAt)
 	}
-	for _, n := range s.State.Networks() {
-		row := &v1.NetworkStatus{Network: n.Network, Account: n.Account, Phase: phaseToProto(n.Phase), Detail: n.Detail}
+	networks := s.State.Networks(ctx, time.Now())
+	for i := range networks {
+		n := &networks[i]
+		row := &v1.NetworkStatus{
+			Network: n.Network, Account: n.Account, Phase: phaseToProto(n.Phase), Detail: n.Detail,
+			CaughtUp: n.CaughtUp, NotOurs: n.NotOurs, KeysReady: n.KeysReady, Standby: n.Standby, HeldBy: n.HeldBy,
+		}
 		if !n.At.IsZero() {
 			row.OnlineAt = timestamppb.New(n.At)
 		}
+		if !n.AliveAt.IsZero() {
+			row.AliveAt = timestamppb.New(n.AliveAt)
+		}
 		out.Networks = append(out.Networks, row)
 	}
-	return connect.NewResponse(out), nil
+	if dir, why := s.BackupWarning.Current(); dir != "" {
+		out.BackupWarning = &v1.BackupWarning{Dir: dir, Why: why}
+	}
+	return out
+}
+
+// beatEvery is how often Beat sends the status when nothing changed (design-clients.md,
+// Heartbeat per network).
+const beatEvery = 30 * time.Second
+
+// Beat sends the status at once, then every beatEvery and whenever an account changed.
+func (s *server) Beat(ctx context.Context, _ *req[v1.BeatRequest], st *connect.ServerStream[v1.BeatResponse]) error {
+	id, changes := s.Streams.changes.subscribeWith(subBuffer)
+	defer s.Streams.changes.release(id)
+	tick := time.NewTicker(beatEvery)
+	defer tick.Stop()
+	for {
+		if err := st.Send(&v1.BeatResponse{Status: s.status(ctx)}); err != nil {
+			return rpcErr(fmt.Errorf("send a beat: %w", err))
+		}
+	beat:
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case c, ok := <-changes:
+				if !ok {
+					return nil
+				}
+				if c.what == domain.ChangeAccounts {
+					break beat
+				}
+			case <-tick.C:
+				break beat
+			}
+		}
+	}
+}
+
+// DismissBackupWarning stops the backup folder warning for the folder named.
+func (s *server) DismissBackupWarning(_ context.Context, r *req[v1.DismissBackupWarningRequest]) (*resp[v1.DismissBackupWarningResponse], error) {
+	return reply(&v1.DismissBackupWarningResponse{}, s.BackupWarning.Dismiss(r.Msg.GetDir()))
 }
 
 func phaseToProto(p Phase) v1.NetworkPhase {
@@ -1083,7 +1155,7 @@ func (s *server) RescanPeople(ctx context.Context, r *req[v1.RescanPeopleRequest
 
 // ReloadConfig reports an unparsable config as InvalidArgument: it is the caller's input.
 func (s *server) ReloadConfig(ctx context.Context, _ *req[v1.ReloadConfigRequest]) (*resp[v1.ReloadConfigResponse], error) {
-	if err := s.Reload(ctx); err != nil {
+	if _, err := s.Config.Settle(ctx, s.Daemon.CheckConfig, s.Reload, true); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	// A hand edit: every client hears it as a written change.
@@ -1146,13 +1218,25 @@ func (s *server) CheckConfig(ctx context.Context, r *req[v1.CheckConfigRequest])
 // ── Schedule ──
 
 // Schedule assigns the ID: it is the cancel handle, and a client-chosen one could collide.
+// A message naming an upload sends that file, under the name asked for or its own.
 func (s *server) Schedule(_ context.Context, r *req[v1.ScheduleRequest]) (*resp[v1.ScheduleResponse], error) {
 	msg := pc.ProtoToScheduled(r.Msg.GetMessage())
 	msg.ID = newScheduleID()
 	if msg.Written.IsZero() {
 		msg.Written = time.Now().UTC()
 	}
-	id, err := s.Scheduler.Add(msg)
+	upload := r.Msg.GetUploadId()
+	if upload == "" {
+		id, err := s.Scheduler.Add(msg)
+		return reply(&v1.ScheduleResponse{Id: id}, err)
+	}
+	path, own, done, err := s.Uploads.take(upload)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	msg.FileName = cmp.Or(msg.FileName, own)
+	id, err := s.Scheduler.AddFile(msg, path)
 	return reply(&v1.ScheduleResponse{Id: id}, err)
 }
 

@@ -698,12 +698,12 @@ type racyDrafts struct {
 }
 
 // Send is a message going out: its words leave the draft for good.
-func (r *racyDrafts) Send(_ context.Context, room domain.RoomID, d domain.Draft) error {
+func (r *racyDrafts) Send(_ context.Context, room domain.RoomID, d domain.Draft) (domain.EventID, error) {
 	w := r.world
 	w.note("    %s sends %q in %s", r.who, d.Body, room)
 	w.sent = append(w.sent, d.Body)
 	w.unsettled[place{room: room, thread: d.ThreadRoot}] = true
-	return nil
+	return "", nil
 }
 
 func (r *racyDrafts) meddle() {

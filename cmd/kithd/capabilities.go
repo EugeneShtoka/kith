@@ -75,6 +75,7 @@ var (
 		configChecker
 		route.LinkFollower
 		route.Merger
+		hearer
 	} = (*whatsapp.Adapter)(nil)
 
 	_ interface {
@@ -98,6 +99,7 @@ var (
 		route.Threads
 		route.SignOuter
 		configChecker
+		hearer
 	} = (*slack.Adapter)(nil)
 
 	_ interface {
@@ -129,6 +131,7 @@ var (
 		roomsRewriter
 		cacheWriter
 		route.LinkFollower
+		hearer
 	} = (*telegram.Adapter)(nil)
 
 	// Messenger: threads, people, messages, history, reading, sending, editing and
@@ -152,9 +155,11 @@ var (
 		route.Encryption
 		route.SpaceLister
 		route.SignOuter
+		route.Blocker
 		configChecker
 		roomsRewriter
 		cacheWriter
+		hearer
 	} = (*meta.Adapter)(nil)
 
 	// LinkedIn: conversations, people, messages, reading, sending, editing, deleting,
@@ -181,10 +186,11 @@ var (
 		configChecker
 		roomsRewriter
 		cacheWriter
+		hearer
 	} = (*linkedin.Adapter)(nil)
 
-	// Google Messages, so far: conversations, people, messages from the cache, reading
-	// (sending and history paging come next).
+	// Google Messages: conversations, people, messages, history paging, reading, sending,
+	// reactions, typing and attachments both ways.
 	_ interface {
 		route.Adapter
 		route.AccountLister
@@ -200,6 +206,7 @@ var (
 		configChecker
 		roomsRewriter
 		cacheWriter
+		hearer
 	} = (*gmessages.Adapter)(nil)
 
 	// Signal: kith-signal kept running, accounts linked and signed out, messages
@@ -232,6 +239,8 @@ var (
 		roomsRewriter
 		cacheWriter
 		route.LinkFollower
+		route.Blocker
+		hearer
 	} = (*signal.Adapter)(nil)
 
 	// Instagram: signed in by cookies, the inbox and messages received, text sent,
@@ -254,8 +263,10 @@ var (
 		route.Encryption
 		route.SpaceLister
 		route.SignOuter
+		route.Blocker
 		configChecker
 		roomsRewriter
 		cacheWriter
+		hearer
 	} = (*instagram.Adapter)(nil)
 )

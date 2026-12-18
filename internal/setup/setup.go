@@ -29,6 +29,7 @@ func Validate(cfg config.Config) error {
 		PlaceEntries(cfg),
 		errOf(NotificationRules(cfg.Notifications)),
 		errOf(CodeRules(cfg.Codes)),
+		errOf(NameRules(d)),
 		errOf(Filters(cfg)),
 		errOf(Clock(d)),
 		errOf(UnreadSource(d.Unread)),
@@ -39,6 +40,8 @@ func Validate(cfg config.Config) error {
 		ModelLayer(cfg.Assist),
 		errOf(CompletionPick(cfg.Complete.Model)),
 		errOf(AgentCooldown(cfg.Agent)),
+		errOf(AgentQueueLimit(cfg.Agent)),
+		errOf(AgentHours(cfg.Agent)),
 		errOf(LogLevel(cfg.Log)),
 		errOf(LogTarget(cfg.Log)),
 		tagsCheck(cfg),
@@ -50,6 +53,7 @@ func Validate(cfg config.Config) error {
 		BridgeContacts(cfg.BridgeContacts),
 		DefaultAccounts(cfg),
 		GUITheme(cfg.GUI.Theme),
+		errOf(StandbyOf(cfg.Failover)),
 		identityPictures(cfg.Display.Identities),
 	} {
 		if err != nil {
@@ -83,6 +87,7 @@ func ValidateDevice(dev config.Device) error {
 		Bridges(dev.Bridges),
 		ProfileInUse(dev.ProfileInUse),
 		GUITheme(dev.GUI.Theme),
+		errOf(Failover(dev.Failover)),
 	} {
 		if err != nil {
 			return err

@@ -28,8 +28,9 @@ What is **not** in it, and why:
 | the paired devices, as signed ops | the mesh store, `mesh-<hash>.db` (`internal/mesh`, [below](#the-mesh-file)) | a rebuild must not unpair anyone |
 
 A few tables hold state that is local but cheap to lose: usage counters for the
-emoji and mention rankings, per-room sender colours, what bridges have refused, and
-unsent drafts. A rebuild resets them. Keep that list short: anything that must
+emoji and mention rankings, per-room sender colours, and what bridges have refused. A
+rebuild resets them. Unsent drafts are kept in the mesh store too, so a rebuilt cache
+takes them back (below). Keep that list short: anything that must
 survive a rebuild belongs outside this file, or in account data on the homeserver
 with this table as its mirror (see [Account-data mirrors](#account-data-mirrors)).
 
@@ -82,10 +83,17 @@ it holds writes nothing else has, so none of the rules below apply to it. For no
 paired devices (`devices-<hash>.toml` is written out from it), the accounts each
 bridge runs, the chats any bridge merged into another (`alias/<room>`: a WhatsApp
 chat known by a LID, then by the number), and the reads made in kith (`read/<room>`,
-`thread/<room>/<root>`, `marked/<room>`), which every bridge of the mesh syncs. The
+`thread/<room>/<root>`, `marked/<room>`), the shared keys of the config
+(`config/<TOML path>`, each key's value as TOML), and the drafts (`draft/<room>`,
+`threaddraft/<room>/<root>`: every version written concurrently, each with the words it
+was written over), which every bridge of the mesh syncs. The cache's `drafts` and
+`thread_drafts` are what kithd's windows and kith-mcp write; each place's draft is passed
+into the mesh, and taken from it, beside what was written here and not passed on yet,
+so a rebuilt cache takes the drafts back too. The
 cache's `room_unread` and `thread_read` follow the mesh's reads (moved forward only, for
 the rooms the cache holds), so a rebuilt cache takes them back; a read a network
-reports stays in the cache alone.
+reports stays in the cache alone. Of the mesh's mark and the cache's, the one set later
+is kept (`room_mark_times`).
 
 - Sealed like the cache (`internal/sealeddb`), under the cache's key, but a file of
   its own: a cache rebuild never touches it. Only kithd opens it; `scripts/deps-check.sh`
@@ -96,13 +104,17 @@ reports stays in the cache alone.
   concurrently, and the op that wrote each), `vv` (the version vector: per origin, the
   last op held and its hash), `peers` (each other bridge's last reported vector, when it
   was heard and its clock's gap then) and `forks` (each bridge found to have signed two
-  ops under one number, with both). The roster's ops are kept for good; every other op
+  ops under one number, with both), `rendered` (each `config.toml` kithd wrote since
+a hand edit was last read, which tells a hand edit's keys from those it never touched),
+and `drafts_taken` (per place, the draft the cache last took from the mesh or passed
+into it, the versions the mesh held then, and whether a save here is owed to the mesh,
+set before the save). The roster's ops are kept for good; every other op
   leaves `ops` once 30 days old and held by every bridge heard from in those 30 days. An
   op, its entries and its vector row are written in one transaction.
 - A backup takes it as it takes the cache: a copy made in one read transaction
   (`VACUUM INTO`, `mesh.Copy`) while kithd writes, encrypted under the backup's own key,
   checked, and written back under the restoring machine's cache key.
-- `PRAGMA user_version` is the layout, 1. A store of a later one was written by a newer
+- `PRAGMA user_version` is the layout, 4. A store of a later one was written by a newer
   kith and is refused, never read or rebuilt: kithd does not listen for paired devices
   until that kith runs again. A later layout is reached by migrations in place, never by
   a rebuild.
@@ -161,6 +173,7 @@ holds data but appears in neither list until the next refresh promotes it.
 | `message_revisions` | every version of an edited message, keyed by the event that carried it |
 | `messages_fts` | the FTS5 index over `messages.body` (see [Search](#search-and-word-completion)) |
 | `message_changes` | each message's latest change number: every write that changes what the cache returns for a message (the row or any table above it is read with) numbers it anew, so the message stream can resume from the last number a client holds. A write that changes nothing (a sync echo) is not a change |
+| `message_change_times` | when this cache committed each message's latest change (this machine's clock), a row beside each `message_changes` row, so a client failing over from another bridge resumes from the time it last heard that one. Rows numbered before v5 carry the upgrade's time |
 | `change_counter` | one row: the last change number given, and the epoch naming the numbering, made with the cache and anew by `Clear` |
 | `message_touched` | empty between transactions: a trigger on each table above records the messages a write changed, and the transaction numbers them before it commits (`numberTouched`). A trigger that numbered itself would be compiled into every statement that writes a message, tripling a save's cost; recording costs about a third more. So every write that changes what a read returns goes through `inTx` |
 
@@ -170,6 +183,7 @@ holds data but appears in neither list until the next refresh promotes it.
 | --- | --- |
 | `room_members` | members and display names, per room |
 | `room_unread` | notification and highlight counts, our read position, and the `m.marked_unread` flag |
+| `room_mark_times` | when each room's unread mark was last set: here, or by the bridge that wrote the mesh's |
 | `thread_read` | our read position in each thread |
 | `reactions` | `m.annotation` events: target, sender, and the key (column `emoji`) |
 | `drafts` | the unsent message per room, including reply/edit state, mentions, the caret, and who wrote it (you, or an assistant) |
@@ -179,7 +193,7 @@ holds data but appears in neither list until the next refresh promotes it.
 | `starred` | mirror of the `org.kith.starred` account data |
 | `tag_verdicts` | mirror of the `org.kith.tags` account data: per room and tag, the rule and filter that moved it, or a release |
 | `person_verdicts` | per person ID and tag, the rule and filter that put them there, or a release; Matrix IDs mirror each account's `org.kith.people` account data, under that account |
-| `network_blocks` | a network's server-side block list (WhatsApp's, Telegram's `contacts.blocked`, Meta's), mirrored for offline reads; the server copy wins, pulled on connect and after every block-list change |
+| `network_blocks` | a network's server-side block list (WhatsApp's, Telegram's `contacts.blocked`, Signal's as kith-signal's store keeps it), mirrored for offline reads; the server copy wins, pulled on connect and after every block-list change. Messenger and Instagram have no call listing theirs, so it holds none of theirs |
 
 ### Rankings and bookkeeping
 
@@ -343,10 +357,12 @@ A few consequences are worth knowing before you write anything:
   `--clear-cache` and the reset leaves the cache empty, so the next start resets. A
   reset that fails stops the sync instead of resuming from the old token.
 
-`schemaVersion` is `1`, and a current cache is at version 3 after two migrations:
-v2 (`thread_drafts`) keeps each thread's draft beside the room's, and v3 drops
+`schemaVersion` is `1`, and a current cache is at version 5 after four migrations:
+v2 (`thread_drafts`) keeps each thread's draft beside the room's, v3 drops
 `draft_threads`, which aimed a room's one draft at a thread (such a draft stays the
-room's).
+room's), v4 (`room_mark_times`) notes when each room's unread mark was set, so the
+mesh's mark is kept only over one set earlier, and v5 (`message_change_times`) notes when
+each message's latest change was committed, so a stream resumes from a time.
 
 ### Indexes need no migration
 

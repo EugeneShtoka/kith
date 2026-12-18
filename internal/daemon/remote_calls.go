@@ -473,9 +473,9 @@ func (r *Remote) MessageHistory(ctx context.Context, roomID domain.RoomID, event
 	return pc.ProtoToRevisions(resp.GetRevisions()), pc.ProtoToDeletion(resp.GetDeletion()), err
 }
 
-func (r *Remote) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
-	_, err := call(ctx, "send", r.c.Send, &v1.SendRequest{RoomId: string(roomID), Draft: pc.DraftToProto(draft)})
-	return err
+func (r *Remote) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
+	resp, err := call(ctx, "send", r.c.Send, &v1.SendRequest{RoomId: string(roomID), Draft: pc.DraftToProto(draft)})
+	return domain.EventID(resp.GetEventId()), err
 }
 
 func (r *Remote) SendTyping(ctx context.Context, roomID domain.RoomID, typing bool, timeout time.Duration) error {
@@ -504,14 +504,14 @@ const (
 // SendFile sends the bytes of the file at path, on this machine, which kithd may not
 // share: StartUpload, then PutUpload chunk by chunk, each retried where it was cut off,
 // then SendFile naming the upload.
-func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	id, err := r.upload(ctx, path)
 	if err != nil {
-		return fmt.Errorf("send file: %w", err)
+		return "", fmt.Errorf("send file: %w", err)
 	}
-	_, err = call(ctx, "send file", r.c.SendFile,
+	resp, err := call(ctx, "send file", r.c.SendFile,
 		&v1.SendFileRequest{RoomId: string(roomID), UploadId: id, Name: name, Caption: caption})
-	return err
+	return domain.EventID(resp.GetEventId()), err
 }
 
 // SavePicture keeps the image at path, on this machine, as an identity's picture: it is
@@ -846,6 +846,11 @@ func (r *Remote) StartVerification(ctx context.Context, on domain.RoomOwner) (st
 	return resp.GetTxnId(), err
 }
 
+func (r *Remote) VerifyPerson(ctx context.Context, roomID domain.RoomID) (string, error) {
+	resp, err := call(ctx, "verify person", r.c.VerifyPerson, &v1.VerifyPersonRequest{RoomId: string(roomID)})
+	return resp.GetTxnId(), err
+}
+
 func (r *Remote) AcceptVerification(ctx context.Context, txnID string) error {
 	_, err := call(ctx, "accept verification", r.c.AcceptVerification, &v1.AcceptVerificationRequest{TxnId: txnID})
 	return err
@@ -875,6 +880,34 @@ func (r *Remote) Status(ctx context.Context) (ready bool, syncedAt time.Time, la
 	return resp.GetReady(), syncedAt, resp.GetLastError(), nil
 }
 
+// HeldSince is Status's held_since (api.Held): set only by kith-proxy answering from its
+// store.
+func (r *Remote) HeldSince(ctx context.Context) (time.Time, error) {
+	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
+	if err != nil {
+		return time.Time{}, err
+	}
+	if ts := resp.GetHeldSince(); ts != nil {
+		return ts.AsTime().Local(), nil
+	}
+	return time.Time{}, nil
+}
+
+// BackupWarning is Status's warning about the backups folder (api.BackupWarnings).
+func (r *Remote) BackupWarning(ctx context.Context) (dir, why string, err error) {
+	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
+	if err != nil {
+		return "", "", err
+	}
+	return resp.GetBackupWarning().GetDir(), resp.GetBackupWarning().GetWhy(), nil
+}
+
+// DismissBackupWarning stops the warning about dir for good (api.BackupWarnings).
+func (r *Remote) DismissBackupWarning(ctx context.Context, dir string) error {
+	_, err := call(ctx, "dismiss the backup warning", r.c.DismissBackupWarning, &v1.DismissBackupWarningRequest{Dir: dir})
+	return err
+}
+
 // Networks is each network account the daemon serves, logged in or not.
 func (r *Remote) Networks(ctx context.Context) ([]NetworkStatus, error) {
 	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
@@ -883,24 +916,46 @@ func (r *Remote) Networks(ctx context.Context) ([]NetworkStatus, error) {
 	}
 	rows := make([]NetworkStatus, 0, len(resp.GetNetworks()))
 	for _, n := range resp.GetNetworks() {
-		row := NetworkStatus{Network: n.GetNetwork(), Account: n.GetAccount(), Phase: protoToPhase(n.GetPhase()), Detail: n.GetDetail()}
+		row := NetworkStatus{
+			Network: n.GetNetwork(), Account: n.GetAccount(), Phase: protoToPhase(n.GetPhase()), Detail: n.GetDetail(),
+			CaughtUp: n.GetCaughtUp(), NotOurs: n.GetNotOurs(), KeysReady: n.GetKeysReady(),
+			Standby: n.GetStandby(), HeldBy: n.GetHeldBy(),
+		}
 		if ts := n.GetOnlineAt(); ts != nil {
 			row.At = ts.AsTime().Local()
+		}
+		if ts := n.GetAliveAt(); ts != nil {
+			row.AliveAt = ts.AsTime().Local()
 		}
 		rows = append(rows, row)
 	}
 	return rows, nil
 }
 
+// Version is the daemon's build, as Status gives it.
+func (r *Remote) Version(ctx context.Context) (string, error) {
+	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
+	if err != nil {
+		return "", err
+	}
+	return resp.GetVersion(), nil
+}
+
 // AccountStates is Networks as the networks report them (api.AccountStates).
 func (r *Remote) AccountStates(ctx context.Context) ([]domain.AccountStatus, error) {
-	rows, err := r.Networks(ctx)
+	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]domain.AccountStatus, 0, len(rows))
-	for _, n := range rows {
-		out = append(out, domain.AccountStatus{Network: domain.Protocol(n.Network), Account: n.Account, Phase: n.Phase, Detail: n.Detail})
+	out := make([]domain.AccountStatus, 0, len(resp.GetNetworks()))
+	for _, n := range resp.GetNetworks() {
+		if n.GetStandby() {
+			continue // left to a higher bridge on purpose: not down
+		}
+		out = append(out, domain.AccountStatus{
+			Network: domain.Protocol(n.GetNetwork()), Account: n.GetAccount(), Phase: protoToPhase(n.GetPhase()),
+			Detail: n.GetDetail(), Bridge: n.GetBridge(),
+		})
 	}
 	return out, nil
 }
@@ -1082,6 +1137,18 @@ func (r *Remote) Schedule(ctx context.Context, msg domain.ScheduledMessage) (str
 	return resp.GetId(), err
 }
 
+// ScheduleFile queues the file at path, on this machine, to send as msg says (its body
+// the caption, its FileName the name): the bytes go to kithd now, as SendFile's do.
+func (r *Remote) ScheduleFile(ctx context.Context, msg domain.ScheduledMessage, path string) (string, error) {
+	id, err := r.upload(ctx, path)
+	if err != nil {
+		return "", fmt.Errorf("schedule file: %w", err)
+	}
+	resp, err := call(ctx, "schedule file", r.c.Schedule,
+		&v1.ScheduleRequest{Message: pc.ScheduledToProto([]domain.ScheduledMessage{msg})[0], UploadId: id})
+	return resp.GetId(), err
+}
+
 // ScheduledMessages is the whole queue, soonest first.
 func (r *Remote) ScheduledMessages(ctx context.Context) ([]domain.ScheduledMessage, error) {
 	resp, err := call(ctx, "list scheduled messages", r.c.ScheduledMessages, &v1.ScheduledMessagesRequest{})
@@ -1142,6 +1209,19 @@ func (r *Remote) AddDevice(ctx context.Context, id, name string) (domain.Device,
 func (r *Remote) RemoveDevice(ctx context.Context, id string) error {
 	_, err := call(ctx, "unpair the device", r.c.RemoveDevice, &v1.RemoveDeviceRequest{Id: id})
 	return err
+}
+
+// RotateDevice moves this device to the key key (PKIX), signed by both keys (rot): it
+// must be called as the old key.
+func (r *Remote) RotateDevice(ctx context.Context, key []byte, rot devicekey.Rotation) (domain.Device, error) {
+	resp, err := call(ctx, "rotate this device's key", r.c.RotateDevice, &v1.RotateDeviceRequest{Key: key, FromSig: rot.FromSig, ToSig: rot.ToSig})
+	return pc.ProtoToDevice(resp.GetDevice()), err
+}
+
+// RotateBridge moves kithd to a new device key; was and id are its old ID and its new.
+func (r *Remote) RotateBridge(ctx context.Context) (was, id string, err error) {
+	resp, err := call(ctx, "rotate the bridge's key", r.c.RotateBridge, &v1.RotateBridgeRequest{})
+	return resp.GetWas(), resp.GetId(), err
 }
 
 // StartPairing opens a pairing for a device listed as name ("" leaves it to the
@@ -1247,6 +1327,7 @@ func PairingOutcomeErr(o domain.PairingOutcome) error {
 // brings, digits with the six it shows; it returns how the pairing ended and, once
 // confirmed, the members the bridge admits from then on.
 func (r *Remote) JoinMesh(ctx context.Context, uri, name string, bringing func([]domain.Device), digits func(string),
+	setAside func(domain.ConfigSetAside),
 ) (domain.PairingOutcome, []domain.Device, error) {
 	st, err := r.c.JoinMesh(ctx, connect.NewRequest(&v1.JoinMeshRequest{Uri: uri, Name: name}))
 	if err != nil {
@@ -1264,6 +1345,8 @@ func (r *Remote) JoinMesh(ctx context.Context, uri, name string, bringing func([
 			if outcome, err = pairingOutcome("join the mesh", ev.Outcome); err != nil || outcome != domain.PairingConfirmed {
 				return outcome, nil, err
 			}
+		case *v1.JoinMeshResponse_SetAside:
+			setAside(pc.ProtoToConfigSetAside(ev.SetAside))
 		case *v1.JoinMeshResponse_Joined:
 			return outcome, pc.ProtoToDevices(ev.Joined.GetDevices()), nil
 		}
@@ -1278,6 +1361,22 @@ func (r *Remote) MeshStatus(ctx context.Context) (domain.MeshStatus, error) {
 		return domain.MeshStatus{}, err
 	}
 	return pc.ProtoToMeshStatus(resp), nil
+}
+
+// ConfigConflicts is each shared key of the bridge's config that bridges of its mesh
+// wrote concurrently with different values.
+func (r *Remote) ConfigConflicts(ctx context.Context) ([]domain.ConfigConflict, error) {
+	resp, err := call(ctx, "read the config's conflicts", r.c.ConfigConflicts, &v1.ConfigConflictsRequest{})
+	if err != nil {
+		return nil, err
+	}
+	return pc.ProtoToConfigConflicts(resp.GetConflicts()), nil
+}
+
+// KeepConfigValue ends the conflict of the key at path by keeping its index-th value.
+func (r *Remote) KeepConfigValue(ctx context.Context, path string, index int) error {
+	_, err := call(ctx, "keep a value of the config", r.c.KeepConfigValue, &v1.KeepConfigValueRequest{Path: path, Index: pc.ClampInt32(index)})
+	return err
 }
 
 // errPairingCut is a pairing stream that ended without an outcome.

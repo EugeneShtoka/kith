@@ -105,7 +105,7 @@ func TestABackupsCacheIsNeverInTheClear(t *testing.T) {
 
 	there := newMachine(t).as(t)
 	there.fill(t, "local", 10)
-	if _, err := backup.Restore(context.Background(), archivePath, there.configPath, true, func() (*age.X25519Identity, error) { return testKey, nil }, keyOf); err != nil {
+	if _, err := backup.Restore(context.Background(), archivePath, there.configPath, true, func() (backup.Opener, error) { return testKey, nil }, keyOf); err != nil {
 		t.Fatalf("Restore() error = %v", err)
 	}
 	s := there.storage(t)

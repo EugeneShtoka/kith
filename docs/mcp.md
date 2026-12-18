@@ -83,7 +83,7 @@ Nine tools: eight read, one writes. A room argument accepts a room ID or the roo
 | `get_attachment` | `room` (required), `event` (required, an event ID) | The message's file: a PNG, JPEG, GIF or WebP picture as the image itself; any other file saved under kith's cache folder (`agent-files-<instance>`) and returned as its `path`. Files over 20 MB are refused |
 | `unread_summary` | `limit` (default 20, max 100) | Rooms with unread messages, and how many |
 
-Each message carries `event_id`, `sender`, `sender_name`, `sent` (RFC 3339) and `body`, plus `mine: true` on your own messages, `thread` (the root's event ID) on a message in a thread, and `reply_to` on a reply, and `attachment` (`kind`, `name`, `mime`, `size_bytes`) on a message with a file, which `get_attachment` fetches. A deleted message has the body `(deleted)` and no attachment. People are named as you know them, as kithd names them for every client: `sender_name`, and every person a mention in `body` names, is your alias for them, the name of a chat you named after them, a name you saved for them on any account, their display name now, or the name they chose, always whole (a space's first-name rule is for the screen, not for the assistant).
+Each message carries `event_id`, `sender`, `sender_name`, `sent` (RFC 3339) and `body`, plus `mine: true` on your own messages, `thread` (the root's event ID) on a message in a thread, and `reply_to` on a reply, and `attachment` (`kind`, `name`, `mime`, `size_bytes`) on a message with a file, which `get_attachment` fetches. Each message, and each search hit, also carries `link`, which opens it: with `[agent] links = "native"` (the default) its network's own link where the network has one (`https://matrix.to/#/…` for Matrix, `https://t.me/<username>/…` for a public Telegram channel or supergroup, which anyone opens, and `https://t.me/c/…` for a private one, which its members open; `https://<workspace>.slack.com/archives/…` for Slack, or `https://app.slack.com/client/<team>/…` until the account has connected, when kithd learns the workspace's address and keeps it beside the login), and kith's own (`kith:…`, which `kith --open` follows) everywhere else; with `links = "kith"`, kith's own on every message. A deleted message has the body `(deleted)` and no attachment. People are named as you know them, as kithd names them for every client: `sender_name`, and every person a mention in `body` names, is your alias for them, the name of a chat you named after them, a name you saved for them on any account, their display name now, or the name they chose, always whole (a space's first-name rule is for the screen, not for the assistant).
 
 Search matches terms, not meaning. The tool description tells the assistant to retry with the words someone would actually have typed, in their own language, and to use `read_around` on a hit to see the full exchange.
 
@@ -92,14 +92,17 @@ Search matches terms, not meaning. The tool description tells the assistant to r
 | Parameter | Meaning |
 | --- | --- |
 | `room` | The room's ID or name |
-| `text` | The message, exactly as it should appear; nothing is added to it. Every dash longer than a hyphen (—, ―, – or ‒) is written as a hyphen (-), whether the message is sent or drafted |
+| `text` | The message, exactly as it should appear; nothing is added to it. Every dash longer than a hyphen (—, ―, – or ‒) is written as a hyphen (-), whether the message is sent or drafted. `@` and a member's name, as kithd names them or as their network does (`@Dana Levi`), mentions that person, the longest name winning, and their network notifies them as it would for a mention typed in kith |
 | `thread` | Optional: write into this thread, named by its root or any message in it |
 | `reply_to` | Optional: the event ID of the message this answers. A reply to a message in a thread goes into that thread |
 | `at` | Optional: send it at this time instead of now, RFC 3339 with its offset (`2026-10-12T09:00:00+03:00`). The daemon's send-later queue sends it, and the client lists it under `:scheduled` until then |
+| `urgent` | Optional: send it even outside the room's [working hours](#working-hours-when-it-may-send). The assistant is told to pass it only when you said the message is urgent or must go now |
+| `edit` | Optional: the event ID of one of your own messages that `text` replaces. Takes only `room` and `text` |
+| `file` | Optional: the absolute path of a file on the machine kith-mcp runs on, to send; `text`, if given, is its caption. Not with `thread`, `reply_to` or `edit` |
 
 A `thread` or `reply_to` must be a message of that room's cached history, or nothing is written: an event of any other room is not found, whatever room it is in. **A drafted thread reply stays in its thread.** Each thread has a draft of its own, apart from the room's: the assistant's words go into the draft of the thread they are aimed at, or the room's for none, and you find them when you open that thread. An empty draft takes their reply target. A draft that already answers a message keeps it: words answering another message are refused and recorded, and your draft is untouched.
 
-**A later send (`at`) goes only to a room the assistant may send to.** A room it would only draft into refuses it, recorded: a draft is reviewed before it goes, a scheduled message is not. It is recorded as `scheduled`, and rests the room for the cooldown as a send does.
+**A later send (`at`) goes only to a room the assistant may send to.** A room it would only draft into refuses it, recorded: a draft is reviewed before it goes, a scheduled message is not. It is recorded as `scheduled`, and rests the room for the cooldown around when it goes out. One inside a cooldown moves to when the room has rested, and one to a room already holding `queue_limit` waiting messages is refused.
 
 **The assistant may write only where `[agent.write]` allows**, and that is never wider than what `[agent.read]` allows. The tool's description, as the assistant receives it, spells out your write scope and send list, so it knows where it may write before it tries. A room it may read but not write is refused with an error naming `[agent.write]`. A room outside `[agent.read]` is answered as if it did not exist. Either way nothing is sent or drafted, and the refusal is recorded in the [ledger](#the-audit-trail-kith---agent-log) with the rule that refused it.
 
@@ -107,13 +110,18 @@ A `thread` or `reply_to` must be a message of that room's cached history, or not
 
 | `action` | What happened |
 | --- | --- |
-| `sent` | Posted to the room |
+| `sent` | Posted to the room. The answer carries the message's `event` ID and its `url`, the link `read_room` gives, when the network names the message as it goes out; Google Messages, and Slack for a file, name it only later, and then the answer has neither |
 | `queued` | The homeserver refused it for now; the daemon is retrying it |
 | `drafted` | Left in that room's composer for you to send, or not |
+| `edited` | One of your messages was replaced |
 
 The answer includes a `reason` whenever the result was not a plain send. The assistant is told to pass the outcome on to you rather than assume a message went out.
 
-**Nothing can edit or delete.** kith-mcp can add to a conversation, but it cannot change or remove anything that was already said, including its own messages.
+**An edit changes only your own messages.** `edit` names a message of that room's cached history that you sent (`mine` in what the read tools return); anyone else's, or one of another room, is refused and nothing is written. The write scope and `send` list decide as for a new message: a room that is sent to takes the edit at once, without waiting for the cooldown or working hours, since it adds no message; any other writable room gets it as an edit waiting in the composer of that message's timeline, as if you had started correcting it, but only when that composer is empty. Your draft is never replaced by one.
+
+**A file is sent or scheduled, never drafted.** It goes as a message would: now, or at `at`, or, inside the room's cooldown or outside its working hours, when they allow, and a failed send goes to the retry queue. A scheduled file is uploaded to kithd when it is scheduled, kept beside the send-later queue until it goes out or you cancel it, and listed under `:scheduled` by its name and caption. A composer cannot hold a file, so a room drafted into refuses it, and so does a room whose queue is full; each refusal is recorded with the file's path. It goes as the client sends with `[display.media] anonymize` on, whatever that setting says: under a neutral name (`photo.jpg`, `document.pdf`), and a JPEG, PNG or WebP picture as a copy without where and when it was taken. A HEIC picture, whose metadata kith cannot remove, is refused. The file can be any file kith-mcp can read, as the words of a message can be anything the assistant can read; your write scope is what bounds where either goes.
+
+**Nothing can delete.** kith-mcp can add to a conversation and correct your own messages, but it cannot remove anything that was already said.
 
 ## Scope: where the assistant may read and write
 
@@ -132,6 +140,12 @@ except    = []      # deny list, used only when rooms is empty
 encrypted = false   # whether it may write into encrypted rooms it can read
 send      = []      # of those, rooms that are sent to rather than drafted into
 cooldown  = "1m"    # rest after a message goes out to a room
+queue_limit = 10    # how many messages may wait to go out to one room
+
+[[agent.write.hours]] # when it may send; outside them a send waits (any number of these)
+match = ""            # one place entry; empty = every room
+when  = "09:00-18:00" # a daily window
+days  = []            # "mon".."sun"; empty = every day
 ```
 
 Reading and writing are separate tables because the useful policy is usually lopsided: an assistant that reads your whole account to tell you what you missed, and writes only in your own notes room.
@@ -143,6 +157,7 @@ Reading and writing are separate tables because the useful policy is usually lop
 | May it read this room? | `[agent.read]` |
 | May it write here at all? | `[agent.read]`, then `[agent.write]` `rooms`/`except`/`encrypted` |
 | Sent or drafted? | `[agent.write] send`, then `cooldown` |
+| Sent now or later? | `cooldown`, then `[[agent.write.hours]]` unless `urgent` |
 
 The two tables read their lists differently. **Reading is least privilege**; writing reads its lists the way `[assist]` does, inside what reading allows:
 
@@ -254,7 +269,28 @@ Of the rooms the assistant may write to, a room that `send` names is **sent to**
 
 ### `cooldown`: stopping a runaway
 
-After a message is sent to a room, that room rests for `cooldown`. A second message inside the window is **drafted instead**, and the answer says why. A loop sends its next message within milliseconds, so any cooldown stops one. A person who asks for two messages a minute apart loses only a keystroke. `"0"` turns the cooldown off.
+Around each message that goes out to a room, sent or scheduled, that room rests for `cooldown`. A message inside a rest is **scheduled for the first time clear of every rest**, so messages sent in a burst go out a cooldown apart, in order. The working hours still apply to that time, unless the time was asked for (`at`). The answer comes back at once: `scheduled`, with `at` (when it goes out) and a `reason` naming the cooldown. `"0"` turns the cooldown off.
+
+`queue_limit` (10 by default) is how many messages may wait to go out to one room. A message that would wait past it is **drafted instead**, or refused if it carries an `at`, and the answer says why. A loop sends its next message within milliseconds, so it fills the queue, and from then on what it writes lands in the composer. `0` lets no message wait, so nothing is scheduled. A message that can go now is never held back by a full queue.
+
+### Working hours: when it may send
+
+```toml
+[[agent.write.hours]]
+when = "09:00-18:00"
+days = ["sun", "mon", "tue", "wed", "thu"]
+
+[[agent.write.hours]]
+match = "space:Family"
+when  = "08:00-22:00"
+```
+
+A send to a room outside its working hours is **scheduled for when they next open**, and the answer says so: `scheduled`, with a `reason` naming the working hours and the time it goes out. A later send (`at`) keeps the time asked for even outside them: you chose it. The answer then notes that it falls outside the working hours, and the assistant is asked to tell you, in case you did not mean it. The cooldown still moves it. Drafts are not held back: a person still presses send.
+
+- The **narrowest entry naming the room** is its hours (a room over its space, a space over an entry with no `match`), the first of equals. A room that no entry names may be sent to any time, so an entry with no `match` is the default for every room.
+- `when` is a daily window on this machine's clock; an end before the start runs past midnight, and those small hours belong to the day the window opened on. `days` are the days it opens on (`mon` to `sun`), every day when empty.
+- **`urgent`** sends it now whatever the hours. The assistant is told to pass it only when you said it is urgent. It does not skip the cooldown or the `send` list.
+- When the daemon cannot say which spaces or tags a room is in and an entry names one, the message is drafted, as a `send` list naming one does: guessing could pick a wider entry's hours.
 
 ### Failed sends
 
@@ -270,8 +306,8 @@ kith --agent-log
 
 ```text
 2026-09-24T10:02:11+03:00  sent     Notes  [claude-code 2.1.0]  Remember to renew the domain
-2026-09-24T10:02:40+03:00  drafted  Notes  [claude-code 2.1.0]  And the certificate
-  ↳ a message went to this room 29s ago and [agent.write] cooldown is 1m, so this one waits in the composer
+2026-09-24T10:02:40+03:00  scheduled  Notes  [claude-code 2.1.0]  And the certificate
+  ↳ a message went out to this room at 2026-09-24T10:02:11+03:00 and [agent.write] cooldown is 1m, so this one waits for the room to rest; it goes out at 2026-09-24T10:03:11+03:00; the daemon sends it, and the client lists it under :scheduled until then
 2026-09-24T10:03:05+03:00  refused  Board  [claude-code 2.1.0]  Summary of today
   ↳ this room is outside what [agent.write] allows: its rooms/except lists do not admit it
 

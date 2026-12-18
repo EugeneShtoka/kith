@@ -83,3 +83,59 @@ func TestPlaceEntriesChecksEveryAgentList(t *testing.T) {
 		t.Errorf("well-formed agent lists were refused: %v", err)
 	}
 }
+
+func TestAgentKithLinks(t *testing.T) {
+	t.Parallel()
+
+	for spelled, want := range map[string]bool{"": false, "native": false, "kith": true} {
+		if got, err := setup.AgentKithLinks(config.Agent{Links: spelled}); err != nil || got != want {
+			t.Errorf("AgentKithLinks(%q) = %v, %v; want %v", spelled, got, err, want)
+		}
+	}
+	// A typo must not silently pick one.
+	if _, err := setup.AgentKithLinks(config.Agent{Links: "slack"}); err == nil || !strings.Contains(err.Error(), "agent.links") {
+		t.Errorf("AgentKithLinks(\"slack\") error = %v, want one naming the setting", err)
+	}
+}
+
+// [[agent.write.hours]] resolve to their windows and days; a bad window or day is
+// refused naming the entry.
+func TestAgentHours(t *testing.T) {
+	t.Parallel()
+	hours := func(h ...config.AgentHours) config.Agent { return config.Agent{Write: config.AgentWrite{Hours: h}} }
+	got, err := setup.AgentHours(hours(
+		config.AgentHours{When: "09:00-18:00", Days: []string{"Sun", " thu "}},
+		config.AgentHours{Match: "space:Family", When: "22:00-07:30"},
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Start != 9*time.Hour || got[0].End != 18*time.Hour ||
+		len(got[0].Days) != 2 || got[0].Days[0] != time.Sunday || got[0].Days[1] != time.Thursday ||
+		got[1].Match != "space:Family" || got[1].End != 7*time.Hour+30*time.Minute || got[1].Days != nil {
+		t.Errorf("got %+v", got)
+	}
+	for _, bad := range []config.AgentHours{
+		{When: ""}, {When: "9-18"}, {When: "09:00-09:00"}, {When: "09:00-18:00", Days: []string{"monday"}},
+	} {
+		if _, err := setup.AgentHours(hours(config.AgentHours{When: "08:00-09:00"}, bad)); err == nil || !strings.Contains(err.Error(), "agent.write.hours[1]") {
+			t.Errorf("%+v: err = %v, want one naming agent.write.hours[1]", bad, err)
+		}
+	}
+}
+
+// Unset is the default; zero lets nothing wait; negative is refused.
+func TestAgentQueueLimit(t *testing.T) {
+	t.Parallel()
+
+	limit := func(n int) config.Agent { return config.Agent{Write: config.AgentWrite{QueueLimit: &n}} }
+	if got, err := setup.AgentQueueLimit(config.Agent{}); err != nil || got != setup.DefaultAgentQueueLimit {
+		t.Errorf("unset = %d, %v; want the default", got, err)
+	}
+	if got, err := setup.AgentQueueLimit(limit(0)); err != nil || got != 0 {
+		t.Errorf("0 = %d, %v; want 0", got, err)
+	}
+	if _, err := setup.AgentQueueLimit(limit(-1)); err == nil || !strings.Contains(err.Error(), "agent.write.queue_limit") {
+		t.Errorf("-1: %v, want an error naming the setting", err)
+	}
+}

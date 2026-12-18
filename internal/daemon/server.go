@@ -54,6 +54,8 @@ type Daemon struct {
 	Logins api.Logins
 	// Languages is the dictionary offer owed once a new account's history arrived.
 	Languages *Languages
+	// BackupWarning is the warning about a backups folder that does not keep them.
+	BackupWarning *BackupWarning
 	// Uploads keeps the files clients send until each is posted.
 	Uploads *Uploads
 	// Paired is the devices paired with kithd and the TLS listeners serving them the
@@ -62,6 +64,8 @@ type Daemon struct {
 	// Log receives every failed call with procedure and reason, so a failure a client
 	// only counted reaches the journal.
 	Log *slog.Logger
+	// Version is kithd's build (buildinfo.Short), which Status and Beat carry.
+	Version string
 }
 
 // missing names the parts d lacks.
@@ -72,7 +76,7 @@ func (d *Daemon) missing() []string {
 		"Notifications": d.Notifications == nil, "Reload": d.Reload == nil,
 		"CheckConfig": d.CheckConfig == nil, "Config": d.Config == nil,
 		"Scheduler": d.Scheduler == nil, "Logins": d.Logins == nil, "Uploads": d.Uploads == nil, "Log": d.Log == nil,
-		"Paired": d.Paired == nil, "Languages": d.Languages == nil,
+		"Paired": d.Paired == nil, "Languages": d.Languages == nil, "BackupWarning": d.BackupWarning == nil,
 	} {
 		if absent {
 			out = append(out, name)
@@ -94,7 +98,7 @@ func Serve(ctx context.Context, ln net.Listener, d *Daemon) error {
 	// can end them while the caller's ctx is still live.
 	ctx, cancelHandlers := context.WithCancel(ctx)
 	defer cancelHandlers()
-	served := &server{Daemon: d, lifetime: ctx, windows: newWindows()}
+	served := &server{Daemon: d, lifetime: ctx, windows: newWindows(), drafts: newDraftPace(), verdicts: make(chan struct{}, 1)}
 	mux := served.handlers()
 	defer served.startRails(ctx)() // ended with the handlers, before the stores close
 	defer served.startMesh(ctx)()

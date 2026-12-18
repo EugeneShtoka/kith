@@ -1,9 +1,11 @@
 # Design: the mailbox, a mesh peer that cannot read (an addition to Phase 2b)
 
-Status: proposed 2026-11-01, nothing decided yet (the questions are at the end). It adds to
-[design-mesh.md](design-mesh.md), which it does not change except where
-[What steps 5–8 must not assume](#what-steps-58-must-not-assume) says so. Nothing here is
-built yet.
+Status: proposed 2026-11-01; its questions (at the end) all decided by 2026-11-18. Built:
+step 5a (sealed ops, #609), step 9 (the mailbox, #624) and step 10 (a recovery key, #625). It
+adds to [design-mesh.md](design-mesh.md), which it does not change except where
+[What steps 5–8 must not assume](#what-steps-58-must-not-assume) says so. The sections
+below stay as the design; [As built (step 9)](#as-built-step-9) and
+[As built (step 10)](#as-built-step-10) record where they differ or add to it.
 
 ## Goal
 
@@ -76,9 +78,12 @@ message Sealed {
   holds both for every op.
 - **Additional data binds the clear fields**: a mailbox that moves a box to another
   origin or seq produces an envelope that does not open.
-- **Padding**: `body ‖ sig` is padded to the next of 256 B, 1 KiB, 4 KiB, then a
-  multiple of 4 KiB, so a read position, a draft and a config write do not tell
-  themselves apart by size. The 1 MiB bound on an op stays.
+- **Padding**: `body ‖ sig` is padded to the next multiple of 4 KiB, so a read
+  position, a draft and a config write do not tell themselves apart by size. The 1 MiB
+  bound on an op stays.
+- **The cipher** is AES-256-GCM from the standard library, the media archive's cipher.
+  Its 96-bit nonces are random, which stays safe only well below 2³² boxes under one
+  key, so a bridge makes a new epoch once it has sealed 2²⁸ under the current one (Keys).
 - **The clock and the context are inside the box.** The mailbox cannot order ops by
   causality. It does not need to: it sends each origin's ops in seq order, and the
   receiver holds back what it cannot apply yet, as it already does (causal delivery).
@@ -124,6 +129,8 @@ exchange them in Hello.
   (it held those keys), and none after. That is the best a shared key can do, and it
   matches the mesh's rule for a removal (it stops new writes, and undoes none): here it
   stops new reads, and undoes none;
+- **when a bridge has sealed 2²⁸ ops** under the current epoch, by that bridge, so that
+  random AES-GCM nonces never come near a collision;
 - **when a bridge joins**: the confirming bridge adds a wrap for the newcomer to the
   current epoch's record. The newcomer starts from a snapshot sealed under that epoch, so
   it never needs older keys.
@@ -149,7 +156,7 @@ of a mailbox that cannot read. A user may choose to keep a way back:
   adopts them today, `adopt` in `internal/mesh`), and starts a new epoch.
   The old roster is kept as history. Devices pair again.
 - **A passphrase instead of a key** would let whoever runs the mailbox try passwords
-  offline against the wrap. It is not offered unless a question below decides otherwise.
+  offline against the wrap. It is not offered (question 3).
 
 ## Admission
 
@@ -277,6 +284,85 @@ without reading them. A later design can add:
 
 Nothing in the mesh depends on it.
 
+## As built (step 9)
+
+- **One binary, one file.** `kith-mailbox serve` keeps envelopes, sealed snapshots (each
+  whole, as the frame that carries it), epoch records and admission in one SQLite store
+  (`mailbox.db`, encrypted under a key derived from its device key `key.pem`); no blob
+  folder. `internal/mailbox` is its store and its half of a session; it reads only an
+  envelope's clear origin and seq, a snapshot's maker and vector, and a record's wraps.
+- **The protocol** is the mesh's, raised to 3: a bridge of protocol 2 would refuse a
+  roster naming a mailbox. A mailbox's Hello carries `MailboxState` (snapshot due, store
+  size); envelopes cross alone (`Envelopes`, forks flagged), snapshots as
+  `SealedSnapshot` a box per frame, who is admitted as `Admission`.
+- **Blind vectors.** A bridge tells a mailbox seqs only, in its Hello and its Acks: the
+  hash of an op's body would let whoever runs it confirm a guess at what the op says.
+  The mailbox's own vector carries envelope hashes, which a bridge checks at the
+  mailbox's head and answers with its own envelope where they differ: that is how both
+  halves of a fork reach one mailbox, which then tells every bridge of both.
+- **Sealed snapshots** are the snapshot's own frame, length-prefixed, padded and cut
+  into boxes of at most 1 MiB, each head (the additional data) naming the maker, a
+  random snapshot ID, the box's place and the epoch; the maker signs the maker, the
+  clear vector and every box. A bridge refuses one whose signature is not its maker's,
+  a bridge of its roster (or of the snapshot's, when it does not know the maker yet): a
+  removed bridge still holds old content keys, so the boxes alone prove nothing. Each box
+  counts as a seal under the epoch, and sealing one makes an epoch when none serves.
+- **What the mailbox sends a bridge behind it** is, for each origin it cannot fill with
+  envelopes, the kept snapshot that brings it furthest there, then the next, each once a
+  session: snapshots of two makers may each cover what the other does not.
+- **Admission is state, not requests.** Pairing by hand (`kith-mailbox pair`, then `kith
+  mailbox add` on the bridge, six digits) admits a key; after that, each session a bridge
+  says which keys are bridges of its roster and which were removed, after what it
+  leaves, and again when that changes. A key never revoked is admitted on an admitted
+  bridge's word; a revoked one only by pairing it again, so a bridge that has not heard
+  of a removal cannot let the key back in. The word is the TLS-authenticated session's,
+  not a signed `Revoke`. Revoking a key cuts its sessions and drops the snapshots it made,
+  which the bridges would refuse while the mailbox went on counting what they cover.
+  The admission list is in the store, not a file.
+- **Wants cross a mailbox.** A bridge's epochs whose key it lacks are kept per bridge
+  and passed to the others (`Epochs.for`), and the wrap one makes goes back through it.
+- **A rotated bridge** the mailbox does not know yet syncs once as the key it rotated
+  from (kithd keeps it 30 days), which tells the mailbox of the new key.
+- **The mailbox's clock** is logged when it is off, and decides only what it keeps.
+- **Each bridge lists the mailbox itself** (`kith mailbox add` there) unless it meets one
+  that did: the entry is a roster write like any other.
+- **Left:** envelopes or a snapshot waiting for a key are tried again within a session
+  (the model's sessions never overlap, so a key arriving mid-session is not generated;
+  the next session sends them again regardless); a mailbox that loses everything while
+  the last copy of an op is on a revoked bridge loses it for the mesh (a revoked key may
+  not even leave; the review generated this only before leaving came before admitting).
+
+## As built (step 10)
+
+- **The key in the mesh** is `recovery`, a register any bridge writes, holding the
+  public half of an X25519 key derived from the 32 bytes (SHA-256 over a label and the
+  bytes). Concurrent writes all stand and are all wrapped for; a write over them
+  replaces them, and the old keys still open the epochs wrapped for them.
+- **Wraps.** Whenever a bridge seals (an op, a snapshot), it first wraps every epoch it
+  holds the key of, the one it has just made too, for each recovery key that no record
+  of the epoch wraps it for yet: one record per epoch, signed by that bridge, its wrap
+  named by `crdt.RecoveryID(public half)`. So what the mailbox held before the key was
+  made opens too, once any bridge holding those epochs writes once.
+- **The written form** is kithd's recovery key's (`devicekey.Secret`), its check taken
+  over the kind (`devicekey.MeshRecovery`) and the bytes, so either key typed for the
+  other does not check out.
+- **Recovering** (`kith mesh recover`, `Store.Recover`) runs on a kithd whose roster
+  lists no other bridge, paired with the mailbox (`kith mailbox add`). It asks the
+  mailbox for everything (a Hello holding nothing) and reads to the mailbox's first Ack,
+  which a mailbox now sends once it has passed on all it held when a session began. It
+  opens each epoch wrapped for the key, merges each snapshot that opens and is signed by
+  its maker, a bridge of its roster, then applies each envelope that opens, every op
+  judged as a bridge judges a peer's, in a mesh of its own. It writes that mesh's
+  entries as its own ops (each key's latest value; the accounts, each old bridge's own,
+  stay behind), the old roster's members as removed (but itself, so a kithd restored
+  from the old one's key keeps its ID, and the mailboxes), and so the recovery key
+  itself, which goes on opening the new mesh. Ops after the newest snapshot come back
+  too, not only the snapshot.
+- **Left:** a fresh epoch made for a snapshot, with no op sealed under it after, is
+  wrapped in the same seal; the review never generates that case, so its mutant
+  survives. Recovery takes the latest of a key's concurrent values, so a draft written
+  on two bridges at once comes back as the later one.
+
 ## Plan
 
 Each PR lands working, with a failure review as design-mesh.md asks.
@@ -301,18 +387,38 @@ Each PR lands working, with a failure review as design-mesh.md asks.
   new genesis from the newest snapshot. **Failure review**: recovery from a mailbox
   alone, from a mailbox holding an old snapshot, and with a wrong key.
 
+## A relay to a bridge behind NAT (an idea, undecided)
+
+A bridge at home behind NAT cannot be dialled from a phone on mobile data. A relay that
+both dial out to, and that passes the TLS stream between them live, would let them reach
+each other without port forwarding or Tailscale. It stores nothing, so unlike the
+mailbox it holds no ops, sealed or not, and it never sees inside the pinned mutual TLS.
+It came up as part of a possible paid tier (one subscription tiered by backup size, with
+the mailbox and the relay included); that is not decided. It answers the same need as
+design-clients.md's open question 2 (WAN discovery), which is decided for now as
+Tailscale, documented and not built (2026-11-18); the relay stays an idea for the paid
+tier.
+
 ## Questions to decide
 
-1. **Seal between bridges too**, so there is one format and every op carries its
-   envelope (proposed), or seal only for mailboxes?
-2. **The cipher**: XChaCha20-Poly1305, whose random 192-bit nonces are safe without
-   counters (proposed), or AES-256-GCM?
-3. **Recovery**: a random recovery key only (proposed), also a passphrase (weaker against
-   the mailbox), or nothing?
-4. **Padding buckets** as above, or none (smaller, and leaks the kind of write)?
-5. **Ops already written by steps 1–4** reach a mailbox only through a snapshot
-   (proposed), or are re-sealed by a migration? The mesh has no release behind it yet.
-6. **Admission to a self-hosted mailbox** by pairing, as above (proposed), or by a token
-   in its config?
-7. **Where this goes in the order**: step 5a before step 5 (proposed, so the config never
-   crosses unsealed), with the mailbox itself after step 8?
+Decided 2026-11-10 (Eugene): 1, seal between bridges too; 4, pad every op to a multiple
+of 4 KiB; 7, step 5a before step 5. Decided 2026-11-17: 2, AES-256-GCM. Decided
+2026-11-18: 3, a random recovery key only; 5, old ops only through a snapshot; 6,
+admission by pairing; 7, the mailbox itself (step 9) after step 8. Every question here
+is decided.
+
+1. ~~**Seal between bridges too**~~, so there is one format and every op carries its
+   envelope. *Decided: yes.*
+2. ~~**The cipher**~~: AES-256-GCM, standard library only, the media archive's cipher.
+   *Decided.* (XChaCha20-Poly1305 was proposed.)
+3. ~~**Recovery**~~: a random recovery key only, as kithd's own recovery key is.
+   *Decided.* (A passphrase as well was weaker against whoever holds the mailbox's data;
+   no recovery at all was the other option.)
+4. ~~**Padding**~~: every op padded to a multiple of 4 KiB. *Decided.*
+5. ~~**Ops already written by steps 1–4**~~ reach a mailbox only through a snapshot.
+   *Decided.* No migration re-seals them; the mesh has no release behind it.
+6. ~~**Admission to a self-hosted mailbox**~~ by pairing, as a device pairs with a bridge.
+   *Decided.* (A token in its config was the other option.)
+7. ~~**Where this goes in the order**~~: step 5a before step 5, so the config never
+   crosses unsealed. *Decided.* The mailbox itself (step 9) follows step 8. *Decided
+   2026-11-18.*

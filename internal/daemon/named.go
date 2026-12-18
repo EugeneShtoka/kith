@@ -106,7 +106,7 @@ var namedFields = map[protoreflect.FullName]nameKind{
 
 	// What a message says, and who it names: text, a person, an emoji, a reason.
 	"backend.v1.Draft.body": notARoom, "backend.v1.Draft.txn_id": notARoom, "backend.v1.Mention.user_id": notARoom,
-	"backend.v1.Mention.name": notARoom, "backend.v1.Mention.known": notARoom, "backend.v1.Mention.known_as": notARoom, "backend.v1.RedactRequest.reason": notARoom,
+	"backend.v1.Mention.name": notARoom, "backend.v1.Mention.known": notARoom, "backend.v1.Mention.known_as": notARoom, "backend.v1.Mention.shown_as": notARoom, "backend.v1.RedactRequest.reason": notARoom,
 	"backend.v1.SendFileRequest.caption": notARoom, "backend.v1.SendFileRequest.name": notARoom,
 	"backend.v1.StartUploadRequest.name": notARoom, "backend.v1.PreviewChatImportRequest.upload_id": notARoom,
 	"backend.v1.PreviewChatImportRequest.zone": notARoom, "backend.v1.ChatImportSendersRequest.upload_id": notARoom,
@@ -137,7 +137,8 @@ var namedFields = map[protoreflect.FullName]nameKind{
 	"backend.v1.PutUploadRequest.upload_id": notARoom, "backend.v1.SavePictureRequest.upload_id": notARoom,
 	"backend.v1.SetIdentityRequest.id": notARoom, "backend.v1.SetIdentityRequest.alias": notARoom,
 	"backend.v1.SetIdentityRequest.color": notARoom, "backend.v1.SetIdentityRequest.picture": notARoom,
-	"backend.v1.SendFileRequest.upload_id": notARoom,
+	"backend.v1.SendFileRequest.upload_id": notARoom, "backend.v1.ScheduleRequest.upload_id": notARoom,
+	"backend.v1.ScheduledMessage.file_name": notARoom,
 	// A sender's color slot in the room the request names.
 	"backend.v1.SenderSlot.key": notARoom,
 	// Search terms and people; the rooms searched are narrowed.
@@ -175,7 +176,7 @@ var namedFields = map[protoreflect.FullName]nameKind{
 	// An account (domain.RoomOwner), a network: every profile's.
 	"backend.v1.PublicRoomsRequest.on": notARoom, "backend.v1.CreateRoomRequest.on": notARoom,
 	"backend.v1.ResolveLinkRequest.on": notARoom, "backend.v1.JoinLinkRequest.on": notARoom,
-	"backend.v1.StartVerificationRequest.on": notARoom, "backend.v1.BeginLoginRequest.network": notARoom,
+	"backend.v1.StartVerificationRequest.on": notARoom, "backend.v1.VerifyPersonRequest.room_id": aRoom, "backend.v1.BeginLoginRequest.network": notARoom,
 	"backend.v1.BeginLoginRequest.account": notARoom, "backend.v1.PreviewGroupingsRequest.network": notARoom,
 	"backend.v1.PreviewGroupingsRequest.account": notARoom, "backend.v1.ApplyGroupingsRequest.network": notARoom,
 	"backend.v1.ApplyGroupingsRequest.account": notARoom,
@@ -190,10 +191,12 @@ var namedFields = map[protoreflect.FullName]nameKind{
 	"backend.v1.CheckConfigRequest.config": notARoom, "backend.v1.UpdateConfigRequest.base_revision": notARoom,
 	"backend.v1.UpdateConfigRequest.config": notARoom, "backend.v1.InstallDictionaryRequest.tag": notARoom,
 	"backend.v1.InstallFrequenciesRequest.tag": notARoom, "backend.v1.InstallModelRequest.tag": notARoom,
+	// A backups folder whose warning is dismissed.
+	"backend.v1.DismissBackupWarningRequest.dir": notARoom,
 	// One setting of the bridge's config: its path, a revision, and its value as text or a
 	// list, none a list of places (configsettings.go excludes those).
 	"backend.v1.SetConfigSettingRequest.base_revision": notARoom, "backend.v1.SetConfigSettingRequest.path": notARoom,
-	"backend.v1.ConfigValue.text": notARoom, "backend.v1.ConfigList.entries": notARoom,
+	"backend.v1.ConfigValue.text": notARoom, "backend.v1.ConfigList.entries": notARoom, "backend.v1.KeepConfigValueRequest.path": notARoom,
 	"backend.v1.TempRule.name": notARoom, "backend.v1.TempRule.match": notARoom, "backend.v1.TempRule.sender": notARoom,
 	"backend.v1.ClearDNDRequest.match": notARoom, "backend.v1.ClearDNDRequest.sender": notARoom,
 	// The window speaking: its client ID for links.
@@ -204,6 +207,8 @@ var namedFields = map[protoreflect.FullName]nameKind{
 	"backend.v1.PairRequest.token": notARoom, "backend.v1.PairRequest.name": notARoom,
 	"backend.v1.PairRequest.role": notARoom, "backend.v1.PairRequest.addresses": notARoom,
 	"backend.v1.JoinMeshRequest.uri": notARoom, "backend.v1.JoinMeshRequest.name": notARoom,
+	"backend.v1.AddMailboxRequest.uri": notARoom, "backend.v1.AddMailboxRequest.name": notARoom,
+	"backend.v1.RecoverMeshRequest.key": notARoom,
 }
 
 // roomless are requests no field of which names a room, classified whole: an account's

@@ -81,7 +81,7 @@ func (a *Adapter) JoinLink(ctx context.Context, uri string, on domain.RoomOwner)
 		if !ok {
 			return "", fmt.Errorf("telegram: @%s is not a group or channel to join", link.Username)
 		}
-		joined, err = c.client.API().ChannelsJoinChannel(ctx, &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash})
+		joined, err = c.client.API().ChannelsJoinChannel(ctx, &tg.ChannelsJoinChannelRequest{Channel: &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}})
 		if err != nil {
 			return "", fmt.Errorf("telegram: join @%s: %w", link.Username, err)
 		}

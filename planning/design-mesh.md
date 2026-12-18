@@ -1,10 +1,12 @@
 # Design: the mesh CRDT, what is left (Phase 2b of design-clients.md)
 
-Status: steps 1–4 built (#407, #422, #424, #427): bridges pair and sync, the roster is
-kept as signed ops, a WhatsApp DM known by its LID joins its number's room, and read
-positions cross bridges. How that works is in `internal/mesh` and
-[docs/remote.md](../docs/remote.md). This file holds the steps still to build: the shared
-config, drafts, verdicts, and key rotation. Failover between bridges stays Phase 3.
+Status: steps 1–8 built (#407, #422, #424, #427, #609 for 5a, then steps 5 to 8):
+bridges pair and sync, the roster is kept as signed ops, a WhatsApp DM known by its LID
+joins its number's room, read positions cross bridges, every op is sealed, the config's
+shared keys cross, so do drafts and verdicts, and keys rotate. How that works is in
+`internal/mesh` and [docs/remote.md](../docs/remote.md). The Config, Drafts, Verdicts
+and Key rotation sections stay as their design, with what was built otherwise noted.
+Failover between bridges stays Phase 3.
 
 ## What is left to cross
 
@@ -112,12 +114,64 @@ room's draft at once too.
   seconds, or the room is left, not per keystroke, which keeps the op log small.
 - **Bounded**: a draft over an op's 1 MiB stays on its bridge, and says so.
 
+As built (step 6), where it differs from the above or adds to it:
+
+- **A send writes a version that clears** (a value, `{"over": …}` with no words), not a
+  bare delete: with only the concurrent append left, a read could not tell its base was
+  sent. Over a clearing version every other version gives only what it added, so the
+  append comes back alone. A place whose draft was sent keeps that one small entry.
+- **What a version added counts only over words the newest had seen** (written over the
+  same words, holding them, or written over words that held them); else the version is
+  kept whole. A bridge that wrote twice before the bridges met replaces its first
+  version, and the second's base, its first, survives nowhere else: taking only the
+  second's addition lost words (`TestDraftsSurviveEveryInterleavingAcrossBridges`, "a
+  room left mid-save"). Text may repeat; none is lost.
+- **The room left** is a window's Present naming another room: a place's draft is
+  written at once when no window has its room open, which also covers kith-mcp's appends.
+- **The cache stays the working copy** every window rebases against. The mesh store keeps
+  per place what the cache last took or passed on (`drafts_taken`), and whether a save
+  here is owed, recorded before the save, so a draft saved and not passed on survives a
+  restart. A version arriving is taken over a save not passed on with the save's words
+  first (`domain.TakeDraft`); a write waits while the mesh holds versions not taken yet.
+  A place the cache lost while owing nothing (a rebuild) takes the mesh's draft back,
+  once its room is in the cache again; a room the cache does not hold is left alone.
+
 ## Verdicts
 
 On networks that keep no verdicts of their own, `Router.keeperFor`'s store keeper writes
 `tag/<room>/<tag>` and `person/<person>/<tag>`; Matrix's stay in account data (decision
 4). Of concurrent verdicts the newest wins, silently: two bridges' filters firing on
 the same message write the same verdict, and equal values are no conflict.
+
+As built (step 7), where it differs from the above or adds to it:
+
+- **A release wins over a move whenever either was made**; otherwise the later by the
+  verdict's own time, then by rule and filter, so every bridge reads siblings alike
+  (`domain.TagVerdict.Beats`). The newest by `(clock, origin)` alone would let a filter
+  firing on a bridge that had not seen a release put the room back, which no filter
+  may. Two values differing only in their time are the same verdict.
+- **The cache stays the working copy**, as the router's store keeper writes it. kithd's
+  follower offers each side the other's differing values every pass (at start, on a
+  change to the mesh or the rooms, on a release or a mark made here, and every
+  minute), and each keeps only what wins over its own, checked as it writes: the mesh
+  under its lock, the cache in its transaction. So a sync landing between a pass's read
+  and its write, or a release made here meanwhile, is never written over by what it
+  wins over. A key the mesh holds none of takes the cache's (verdicts made before this
+  step, and a joining bridge's own, cross so); a cache rebuilt takes the mesh's back. A
+  room the cache does not hold is left alone, as for reads.
+- **A rename or deletion is a retag op** (`retag/<tag>`, naming the new tag or none),
+  written before the cache's own retag. A bridge whose view of the mesh's shared config
+  no longer has the old tag moves what the mesh holds under it as `domain.Retagged`
+  does (a release wins over the new name's move), deleting the old keys, and moves the
+  cache's likewise. The deletion covers only what that bridge had seen, so a verdict
+  written under the old name concurrently on another bridge survives it and is moved
+  at the next pass. The check reads the mesh's config, which reached every bridge
+  holding the retag, so a bridge whose config.toml lags does not write the old name
+  back; a tag renamed back, or made anew, ends the retag. Clearing in the cache is
+  dated just after the entry when that entry's clock was ahead.
+- **A merged room's verdicts** move under the room it joined in the mesh with its reads
+  and drafts (`PublishAliases`), each unless the joined room's own wins; the follower
+  leaves the merged room's alone in the cache, which its network merges.
 
 ## Key rotation
 
@@ -131,11 +185,40 @@ the new one otherwise; every dialing client sends its pinned ID as SNI (`<id>.ki
 and on connecting with the old ID it reads the roster and rewrites the pin in
 `device.toml`. A lost key is not rotated: remove the device and pair again.
 
+As built (step 8):
+
+- **The rotation is two roster writes in one op**: the old entry removed with
+  `rotated_to` naming the new one, and the new entry carrying the rotation (the old key
+  and both signatures, `devicekey.Rotation`), which every replica checks. A device's is
+  written by its bridge; a bridge's own by its new key, which the roster admits as the
+  op's signer only through that rotation, while the old key is a bridge as of the op.
+- **A removal wins over a rotation**: a plain removal of the old key beats the
+  rotation's removal whatever the clocks, and a new key whose old entry does not stand as
+  rotated to it is read as removed (`crdt.settle`), along a chain of rotations too. So a
+  removal concurrent with a rotation takes the new key along, one of two concurrent
+  rotations of a key stands, and the old key paired again takes the new one down.
+- **Sealing**: a rotation is no removal for epochs (`State.Since`), and an epoch made by
+  a key rotated to a member that stands still serves (`crdt.Successor`). When no epoch
+  serves at a bridge's rotation, its old key makes one first, so the others take its
+  record before they know the new key (`Store.RotateSelf`); a record signed by a
+  rotated-out key is never taken.
+- **A peer pinning the old key** reaches the bridge by SNI and is told it is the old key
+  (`Store.SyncAs`); everything written in that session is still the new key's. kithd
+  keeps one old key (`<instance>|device-rotated`, with when), for 30 days (the horizon).
+- **Clients follow at start**: `kith`, `kith-notify`, `kith-mcp` and the relay ask the
+  bridge its ID over the pinned connection before they dial (`daemon.FollowRotation`)
+  and rewrite `device.toml` when it differs; one that has not started for 30 days is
+  refused, the refusal saying to join again.
+- **Left as is**: a device's rotation whose answer is lost leaves the device to join
+  again (it keeps the new key only once the bridge answered); a device's other clients
+  hold the old key until restarted; a bridge rotating twice within 30 days strands a
+  device that has not started since the first.
+
 ## Plan
 
 Each PR lands working. A pure package lands with its first caller (`deadcode`).
 
-5. **feat: the shared config crosses bridges.** `config.Local`, per-key registers,
+- **5. feat: the shared config crosses bridges.** `config.Local`, per-key registers,
    rendering, the three-way read of a hand edit, conflicts (`kith config conflicts`,
    the settings screen), a merged config that does not check, the join's
    `config.toml.pre-mesh` with its printed list, log warning and popup;
@@ -147,18 +230,18 @@ Each PR lands working. A pure package lands with its first caller (`deadcode`).
    (never crosses), a hand edit while kithd renders, an invalid hand edit, two concurrent
    writes of equal values (no conflict), a deleted key against an edited one, a join
    whose config differs in no key and in every key.
-6. **feat: drafts cross bridges.** Drafts move from the cache into the mesh (the
+- **6. feat: drafts cross bridges** (built). Drafts move from the cache into the mesh (the
    `drafts` tables become its read model; a rebuild no longer loses them), siblings, the
    5-second cadence. **Failure review** (merges writers):
    `TestDraftsSurviveEveryInterleaving` gains a second bridge with its own window and
    kith-mcp, partitions and a send on one side; it asserts no typed or appended word is
    lost and every bridge reads the same draft; plus a draft over 1 MiB, a send
    concurrent with an append, a room left mid-save.
-7. **feat: verdicts cross bridges on networks that keep none.** **Failure review**
+- **7. feat: verdicts cross bridges on networks that keep none** (built). **Failure review**
    (merges writers): a filter firing on both bridges for one message, a release
    concurrent with a move, a retag (`domain.Retagged`) concurrent with a move under the
    old name.
-8. **feat: keys rotate.** `kith devices rotate`, the rotation op, a bridge answering on
+- **8. feat: keys rotate** (built). `kith devices rotate`, the rotation op, a bridge answering on
    its old key by SNI for the horizon, clients rewriting their pin. **Failure review**
    (enforces scope): a rotation signed by one key only, a rotated-out key connecting
    after the rotation arrived, a rotation concurrent with the device's removal, a client
@@ -171,12 +254,12 @@ write over both, verdicts as writes.
 
 - **A client on several bridges**, showing everything its profile defines across them
   (decision 6), and **failover**: Phase 3.
-- **Store-holding clients** (the desktop's partial cache, Android): they pair with a
-  replica role and sync through their bridge; syncing device to device directly waits
-  for them.
+- **Store-holding clients**: the desktop's, the TUI's and kith-mcp's store is a cache of
+  the bridge's answers, not a replica (design-desktop-cache.md). Android may still want
+  a replica role; syncing device to device directly waits for that.
 - **Bridges that are never online at the same time**: a mailbox, a mesh peer that holds
-  sealed ops it cannot read, and the envelopes every op would need first
-  ([design-mailbox.md](design-mailbox.md), proposed, undecided).
+  sealed ops it cannot read, and a recovery key ([design-mailbox.md](design-mailbox.md),
+  built as steps 9 and 10).
 - **A text CRDT for drafts**: only if keeping every sibling repeats text in practice.
 - **WAN reach between bridges**: as for devices, addresses or a tailnet
   (design-clients.md open question 2).
@@ -212,4 +295,4 @@ Decided by the user on 2026-10-30.
 7. **Bridges rotate keys too** (step 8), the old key answered by SNI for the horizon.
    Rejected: devices only, a bridge re-paired.
 8. **No HTTP/2 on the socket (h2c) yet**: it lands when a replica first sits beside its
-   bridge (the desktop's relay with a store). Bridge to bridge is TLS, already HTTP/2.
+   bridge. The client's local store is not one (design-desktop-cache.md). Bridge to bridge is TLS, already HTTP/2.

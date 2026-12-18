@@ -76,6 +76,18 @@ func (s Storage) LanguagesPath() string {
 	return filepath.Join(s.StateDir, "languages-"+s.Instance+".toml")
 }
 
+// StandbyPath is what a standby bridge learned of each account: whose it is and when
+// it was last caught up here.
+func (s Storage) StandbyPath() string {
+	return filepath.Join(s.StateDir, "standby-"+s.Instance+".toml")
+}
+
+// DismissedBackupFoldersPath is the backup folders whose warning was dismissed: a
+// folder is this machine's, so the record is too.
+func (s Storage) DismissedBackupFoldersPath() string {
+	return filepath.Join(s.StateDir, "backup-warnings-"+s.Instance+".toml")
+}
+
 // BackupKeyPath is the public key backups are encrypted to. It is not secret: it can
 // only lock a backup, and the private key that opens one is the user's, never kept
 // here. It sits beside the cache, which a restore recreates, rather than with the
@@ -121,6 +133,23 @@ func (s Storage) LockPath() string { return filepath.Join(s.RuntimeDir, s.Instan
 // notifications on this machine.
 func (s Storage) NotifierLockPath() string {
 	return filepath.Join(s.RuntimeDir, s.Instance+"-notify.lock")
+}
+
+// ProxySocketPath is kith-proxy's socket, where every client on this machine reaches
+// the bridge it joined.
+func (s Storage) ProxySocketPath() string {
+	return filepath.Join(s.RuntimeDir, s.Instance+"-proxy.sock")
+}
+
+// ProxyStorePath is kith-proxy's store of the bridge's answers (clientstore): one per
+// machine, whatever bridge it reads.
+func (s Storage) ProxyStorePath() string {
+	return filepath.Join(s.DataDir, "proxy-"+s.Instance+".db")
+}
+
+// ProxyLockPath is kith-proxy's single-instance lock, beside its socket.
+func (s Storage) ProxyLockPath() string {
+	return filepath.Join(s.RuntimeDir, s.Instance+"-proxy.lock")
 }
 
 // LogPath is where a program of this instance logs when it logs to a file.

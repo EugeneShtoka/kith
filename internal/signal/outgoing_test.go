@@ -44,7 +44,7 @@ func TestEditingOwnMessages(t *testing.T) {
 	ctx := context.Background()
 	mine := id(dana, me, "1700000000100")
 	for _, body := range []string{"two", "three"} {
-		if err := r.a.Send(ctx, direct(dana), domain.Draft{Body: body, Edits: mine}); err != nil {
+		if _, err := r.a.Send(ctx, direct(dana), domain.Draft{Body: body, Edits: mine}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,7 +56,7 @@ func TestEditingOwnMessages(t *testing.T) {
 		t.Errorf("cached %+v", msgs)
 	}
 	// Someone else's message: neither edited nor deleted, nothing sent.
-	if err := r.a.Send(ctx, direct(dana), domain.Draft{Body: "x", Edits: id(dana, dana, "1")}); err == nil {
+	if _, err := r.a.Send(ctx, direct(dana), domain.Draft{Body: "x", Edits: id(dana, dana, "1")}); err == nil {
 		t.Error("edited Dana's message")
 	}
 	if err := r.a.Redact(ctx, direct(dana), id(dana, dana, "1"), ""); err == nil {

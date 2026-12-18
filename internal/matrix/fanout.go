@@ -312,6 +312,21 @@ func (m *Adapter) StartVerification(ctx context.Context, on domain.RoomOwner) (s
 	return txn, err
 }
 
+// VerifyPerson asks the other person in a direct chat to verify each other.
+func (m *Adapter) VerifyPerson(ctx context.Context, roomID domain.RoomID) (string, error) {
+	r, err := m.runnerOf(string(roomID))
+	if err != nil {
+		return "", err
+	}
+	txn, err := r.VerifyPerson(ctx, roomID)
+	if err == nil {
+		m.mu.Lock()
+		m.txns[txn] = r
+		m.mu.Unlock()
+	}
+	return txn, err
+}
+
 // verifying is the runner verification txnID is on.
 func (m *Adapter) verifying(txnID string) (*runner, error) {
 	m.mu.Lock()
@@ -577,14 +592,12 @@ func (m *Adapter) Redact(ctx context.Context, roomID domain.RoomID, eventID doma
 	return err
 }
 
-func (m *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
-	_, err := onRoom(m, roomID, func(r *runner) (struct{}, error) { return struct{}{}, r.Send(ctx, roomID, draft) })
-	return err
+func (m *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
+	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.Send(ctx, roomID, draft) })
 }
 
-func (m *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
-	_, err := onRoom(m, roomID, func(r *runner) (struct{}, error) { return struct{}{}, r.SendFile(ctx, roomID, path, name, caption) })
-	return err
+func (m *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
+	return onRoom(m, roomID, func(r *runner) (domain.EventID, error) { return r.SendFile(ctx, roomID, path, name, caption) })
 }
 
 func (m *Adapter) SendReaction(ctx context.Context, roomID domain.RoomID, target domain.EventID, key string) error {

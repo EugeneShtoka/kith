@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// Backup is [backup]: kithd's scheduled backups. Enabled nil is on. Key is an age
-// public key (age1…); empty is the one the first `kith backup` kept. Dir empty is
+// Backup is [backup]: kithd's scheduled backups. Enabled nil is on. Key is a post-quantum
+// age public key (age1pq1…); empty is the one the first `kith backup` kept. Dir empty is
 // <export_dir>/backups. Every is a duration ("6h", "7d") and Cron a five-field cron
 // expression ("0 3 * * *"), one or the other; neither is every 24h. Keep nil is 7.
 type Backup struct {

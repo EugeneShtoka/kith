@@ -16,7 +16,7 @@ import { helpSections } from "./help";
 import { HelpOverlay } from "./HelpOverlay";
 import { roomPicture } from "./media";
 import { type Action, keyName, Keymap, moved, typing } from "./keymap";
-import { OfferDialog } from "./Offer";
+import { BackupWarningDialog, OfferDialog } from "./Offer";
 import { PeopleDialog, PersonDialog } from "./People";
 import { colorClass, drawsPictures, themeCSS, modeOf, roomColor } from "./theme";
 import { namesRow, rowUnread } from "./rail";
@@ -62,6 +62,9 @@ export function App() {
       <VerifyDialog verify={view.verify} session={session} />
       {view.offers.prompt && (
         <OfferDialog key={view.offers.prompt.kind} prompt={view.offers.prompt} session={session} />
+      )}
+      {view.backupWarning && !view.offers.prompt && (
+        <BackupWarningDialog warning={view.backupWarning} session={session} />
       )}
       {running && view.filing && <FilingDialog filing={view.filing} keys={view.keys} session={session} />}
       {running && view.naming && <RoomNameDialog naming={view.naming} keys={view.keys} session={session} />}
@@ -1159,7 +1162,7 @@ function Invites({ invites, session }: { invites: readonly Room[]; session: Sess
               {r.invitedBy && (
                 <span className="detail" dir="auto">
                   {" "}
-                  from {r.invitedByKnownAs || r.invitedBy}
+                  from {r.invitedByShownAs || r.invitedByKnownAs || r.invitedBy}
                 </span>
               )}
             </span>
@@ -1346,6 +1349,15 @@ function Badge({ count, mentions }: { count: number; mentions: number }) {
   );
 }
 
+/** FailedOver names the bridges kith-proxy serves the accounts from, when that is not just the one joined. */
+function FailedOver({ status, bridge }: { status: StatusResponse | undefined; bridge: string }) {
+  const via = [...new Set((status?.networks ?? []).map((n) => n.bridge).filter((b) => b !== ""))];
+  if (via.length === 0 || (via.length === 1 && via[0] === bridge)) {
+    return null;
+  }
+  return <p className="banner">Accounts served via bridge {via.join(", ")}.</p>;
+}
+
 function Banner({ link, status, bridge }: { link: Link; status: StatusResponse | undefined; bridge: string }) {
   if (status?.waiting) {
     return <p className="banner waiting">kithd is waiting: {status.waiting}</p>;
@@ -1361,7 +1373,15 @@ function Banner({ link, status, bridge }: { link: Link; status: StatusResponse |
         </p>
       );
     case "attached":
-      return null;
+      // kith-proxy answers from its store while the bridge is out of reach.
+      if (status?.heldSince) {
+        return (
+          <p className="banner waiting">
+            Offline: showing what this device held at {when.format(timestampDate(status.heldSince))}.
+          </p>
+        );
+      }
+      return <FailedOver status={status} bridge={bridge} />;
   }
 }
 
@@ -1404,8 +1424,17 @@ function Network({ network }: { network: NetworkStatus }) {
       <td>{network.network}</td>
       <td dir="auto">{network.account}</td>
       <td>
-        {phases[network.phase]}
-        {network.detail && <span className="detail">: {network.detail}</span>}
+        {network.standby ? (
+          <>
+            on standby
+            {network.heldBy && <span className="detail">: {network.heldBy} holds it</span>}
+          </>
+        ) : (
+          <>
+            {phases[network.phase]}
+            {network.detail && <span className="detail">: {network.detail}</span>}
+          </>
+        )}
       </td>
     </tr>
   );

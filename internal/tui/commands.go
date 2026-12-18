@@ -435,7 +435,7 @@ type editedMsg struct {
 func (m Model) editCmd(roomID domain.RoomID, revision domain.Draft) tea.Cmd {
 	ctx, backend := m.ctx, m.backend
 	return func() tea.Msg {
-		err := backend.Send(ctx, roomID, revision)
+		_, err := backend.Send(ctx, roomID, revision)
 		return editedMsg{roomID: roomID, err: err}
 	}
 }
@@ -619,7 +619,8 @@ func (m Model) fetchEventCmd(roomID domain.RoomID, eventID domain.EventID) tea.C
 func (m Model) sendCmd(roomID domain.RoomID, draft domain.Draft) tea.Cmd {
 	ctx, backend := m.ctx, m.backend
 	return func() tea.Msg {
-		return sentMsg{err: backend.Send(ctx, roomID, draft), roomID: roomID, draft: draft}
+		_, err := backend.Send(ctx, roomID, draft)
+		return sentMsg{err: err, roomID: roomID, draft: draft}
 	}
 }
 
@@ -1021,10 +1022,20 @@ func (m Model) startVerifyCmd(on domain.RoomOwner) tea.Cmd {
 	}
 }
 
-// verifyStartedMsg is the outcome of startVerifyCmd.
+// verifyPersonCmd asks the other person in the direct chat room to verify each other.
+func (m Model) verifyPersonCmd(room domain.RoomID) tea.Cmd {
+	ctx, backend := m.ctx, m.backend
+	return func() tea.Msg {
+		txnID, err := backend.VerifyPerson(ctx, room)
+		return verifyStartedMsg{txnID: txnID, err: err, person: true}
+	}
+}
+
+// verifyStartedMsg is the outcome of startVerifyCmd or verifyPersonCmd.
 type verifyStartedMsg struct {
-	txnID string
-	err   error
+	txnID  string
+	err    error
+	person bool
 }
 
 func (m Model) acceptVerifyCmd(txnID string) tea.Cmd {

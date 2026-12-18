@@ -36,7 +36,7 @@ func groupWithTimer(seconds uint32) *signalv1.EventsResponse {
 // sentTimer is the timer and its number the send of body carried.
 func (r *rig) sentTimer(room domain.RoomID, body string) (uint32, uint32) {
 	r.t.Helper()
-	if err := r.a.Send(context.Background(), room, domain.Draft{Body: body}); err != nil {
+	if _, err := r.a.Send(context.Background(), room, domain.Draft{Body: body}); err != nil {
 		r.t.Fatal(err)
 	}
 	for _, s := range r.sends() {

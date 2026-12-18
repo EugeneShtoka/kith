@@ -184,7 +184,7 @@ func TestChangesNeedAConnection(t *testing.T) {
 	for name, err := range map[string]error{
 		"Redact":       a.Redact(ctx, danaChat, msg, ""),
 		"SendReaction": a.SendReaction(ctx, danaChat, msg, "👍"),
-		"edit":         a.Send(ctx, danaChat, domain.Draft{Body: "x", Edits: msg}),
+		"edit":         func() error { _, err := a.Send(ctx, danaChat, domain.Draft{Body: "x", Edits: msg}); return err }(),
 	} {
 		if !errors.Is(err, api.ErrNetworkOff) {
 			t.Errorf("%s with nothing connected = %v", name, err)

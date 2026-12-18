@@ -346,6 +346,9 @@ const (
 	// BackendServiceStartVerificationProcedure is the fully-qualified name of the BackendService's
 	// StartVerification RPC.
 	BackendServiceStartVerificationProcedure = "/backend.v1.BackendService/StartVerification"
+	// BackendServiceVerifyPersonProcedure is the fully-qualified name of the BackendService's
+	// VerifyPerson RPC.
+	BackendServiceVerifyPersonProcedure = "/backend.v1.BackendService/VerifyPerson"
 	// BackendServiceAcceptVerificationProcedure is the fully-qualified name of the BackendService's
 	// AcceptVerification RPC.
 	BackendServiceAcceptVerificationProcedure = "/backend.v1.BackendService/AcceptVerification"
@@ -357,6 +360,11 @@ const (
 	BackendServiceCancelVerificationProcedure = "/backend.v1.BackendService/CancelVerification"
 	// BackendServiceStatusProcedure is the fully-qualified name of the BackendService's Status RPC.
 	BackendServiceStatusProcedure = "/backend.v1.BackendService/Status"
+	// BackendServiceBeatProcedure is the fully-qualified name of the BackendService's Beat RPC.
+	BackendServiceBeatProcedure = "/backend.v1.BackendService/Beat"
+	// BackendServiceDismissBackupWarningProcedure is the fully-qualified name of the BackendService's
+	// DismissBackupWarning RPC.
+	BackendServiceDismissBackupWarningProcedure = "/backend.v1.BackendService/DismissBackupWarning"
 	// BackendServiceSelvesProcedure is the fully-qualified name of the BackendService's Selves RPC.
 	BackendServiceSelvesProcedure = "/backend.v1.BackendService/Selves"
 	// BackendServiceDirectoryProcedure is the fully-qualified name of the BackendService's Directory
@@ -449,6 +457,12 @@ const (
 	// BackendServiceSetConfigSettingProcedure is the fully-qualified name of the BackendService's
 	// SetConfigSetting RPC.
 	BackendServiceSetConfigSettingProcedure = "/backend.v1.BackendService/SetConfigSetting"
+	// BackendServiceConfigConflictsProcedure is the fully-qualified name of the BackendService's
+	// ConfigConflicts RPC.
+	BackendServiceConfigConflictsProcedure = "/backend.v1.BackendService/ConfigConflicts"
+	// BackendServiceKeepConfigValueProcedure is the fully-qualified name of the BackendService's
+	// KeepConfigValue RPC.
+	BackendServiceKeepConfigValueProcedure = "/backend.v1.BackendService/KeepConfigValue"
 	// BackendServiceScheduleProcedure is the fully-qualified name of the BackendService's Schedule RPC.
 	BackendServiceScheduleProcedure = "/backend.v1.BackendService/Schedule"
 	// BackendServiceScheduledMessagesProcedure is the fully-qualified name of the BackendService's
@@ -468,6 +482,12 @@ const (
 	// BackendServiceRemoveDeviceProcedure is the fully-qualified name of the BackendService's
 	// RemoveDevice RPC.
 	BackendServiceRemoveDeviceProcedure = "/backend.v1.BackendService/RemoveDevice"
+	// BackendServiceRotateDeviceProcedure is the fully-qualified name of the BackendService's
+	// RotateDevice RPC.
+	BackendServiceRotateDeviceProcedure = "/backend.v1.BackendService/RotateDevice"
+	// BackendServiceRotateBridgeProcedure is the fully-qualified name of the BackendService's
+	// RotateBridge RPC.
+	BackendServiceRotateBridgeProcedure = "/backend.v1.BackendService/RotateBridge"
 	// BackendServiceStartPairingProcedure is the fully-qualified name of the BackendService's
 	// StartPairing RPC.
 	BackendServiceStartPairingProcedure = "/backend.v1.BackendService/StartPairing"
@@ -481,6 +501,15 @@ const (
 	// BackendServiceMeshStatusProcedure is the fully-qualified name of the BackendService's MeshStatus
 	// RPC.
 	BackendServiceMeshStatusProcedure = "/backend.v1.BackendService/MeshStatus"
+	// BackendServiceAddMailboxProcedure is the fully-qualified name of the BackendService's AddMailbox
+	// RPC.
+	BackendServiceAddMailboxProcedure = "/backend.v1.BackendService/AddMailbox"
+	// BackendServiceMakeMeshRecoveryKeyProcedure is the fully-qualified name of the BackendService's
+	// MakeMeshRecoveryKey RPC.
+	BackendServiceMakeMeshRecoveryKeyProcedure = "/backend.v1.BackendService/MakeMeshRecoveryKey"
+	// BackendServiceRecoverMeshProcedure is the fully-qualified name of the BackendService's
+	// RecoverMesh RPC.
+	BackendServiceRecoverMeshProcedure = "/backend.v1.BackendService/RecoverMesh"
 )
 
 // BackendServiceClient is a client for the backend.v1.BackendService service.
@@ -801,6 +830,8 @@ type BackendServiceClient interface {
 	Verifications(context.Context, *connect.Request[v1.VerificationsRequest]) (*connect.ServerStreamForClient[v1.VerificationsResponse], error)
 	// StartVerification asks this account's other devices to verify this one.
 	StartVerification(context.Context, *connect.Request[v1.StartVerificationRequest]) (*connect.Response[v1.StartVerificationResponse], error)
+	// VerifyPerson asks the other person in a direct chat to verify each other, in the room.
+	VerifyPerson(context.Context, *connect.Request[v1.VerifyPersonRequest]) (*connect.Response[v1.VerifyPersonResponse], error)
 	// AcceptVerification accepts an incoming request, advancing toward the SAS
 	// comparison.
 	AcceptVerification(context.Context, *connect.Request[v1.AcceptVerificationRequest]) (*connect.Response[v1.AcceptVerificationResponse], error)
@@ -811,6 +842,12 @@ type BackendServiceClient interface {
 	// Maintenance
 	// Status reports whether the daemon is ready to serve, and why not if it isn't.
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
+	// Beat is the bridge's heartbeat: its whole status at once, then every 30 s and on
+	// any account's change. A client calls the bridge stale after 90 s without one.
+	Beat(context.Context, *connect.Request[v1.BeatRequest]) (*connect.ServerStreamForClient[v1.BeatResponse], error)
+	// DismissBackupWarning stops the backup folder warning for that folder, on this
+	// machine, for good; another folder warns again.
+	DismissBackupWarning(context.Context, *connect.Request[v1.DismissBackupWarningRequest]) (*connect.Response[v1.DismissBackupWarningResponse], error)
 	// Selves is every ID that is this person, on every network served; it grows as
 	// accounts log in.
 	Selves(context.Context, *connect.Request[v1.SelvesRequest]) (*connect.Response[v1.SelvesResponse], error)
@@ -908,6 +945,13 @@ type BackendServiceClient interface {
 	// PERMISSION_DENIED; a value of another kind, out of bounds, not among the choices, or
 	// a config kithd would not run with is INVALID_ARGUMENT, and nothing is written.
 	SetConfigSetting(context.Context, *connect.Request[v1.SetConfigSettingRequest]) (*connect.Response[v1.SetConfigSettingResponse], error)
+	// ConfigConflicts lists each shared key of the config that bridges of the mesh wrote
+	// concurrently with different values: every value, the bridge that wrote it and when.
+	ConfigConflicts(context.Context, *connect.Request[v1.ConfigConflictsRequest]) (*connect.Response[v1.ConfigConflictsResponse], error)
+	// KeepConfigValue ends a key's conflict by keeping one of its values: a write that has
+	// seen them all, so every bridge ends it. A key in no conflict, or no such value, is
+	// FAILED_PRECONDITION.
+	KeepConfigValue(context.Context, *connect.Request[v1.KeepConfigValueRequest]) (*connect.Response[v1.KeepConfigValueResponse], error)
 	// Schedule
 	// Schedule queues a message.
 	Schedule(context.Context, *connect.Request[v1.ScheduleRequest]) (*connect.Response[v1.ScheduleResponse], error)
@@ -924,6 +968,10 @@ type BackendServiceClient interface {
 	AddDevice(context.Context, *connect.Request[v1.AddDeviceRequest]) (*connect.Response[v1.AddDeviceResponse], error)
 	// RemoveDevice unpairs a device and closes its live connections.
 	RemoveDevice(context.Context, *connect.Request[v1.RemoveDeviceRequest]) (*connect.Response[v1.RemoveDeviceResponse], error)
+	// RotateDevice moves the calling device to a new key, signed by both keys.
+	RotateDevice(context.Context, *connect.Request[v1.RotateDeviceRequest]) (*connect.Response[v1.RotateDeviceResponse], error)
+	// RotateBridge moves this kithd to a new device key: over the socket only.
+	RotateBridge(context.Context, *connect.Request[v1.RotateBridgeRequest]) (*connect.Response[v1.RotateBridgeResponse], error)
 	// Pairing
 	// StartPairing makes a pairing token, reports the device that answers it and how
 	// the pairing ends; closing the stream ends the pairing.
@@ -940,6 +988,14 @@ type BackendServiceClient interface {
 	// MeshStatus is this bridge's view of its mesh: its peers, the accounts each runs,
 	// when each was last heard, lag, clock gaps and the store's size.
 	MeshStatus(context.Context, *connect.Request[v1.MeshStatusRequest]) (*connect.Response[v1.MeshStatusResponse], error)
+	// AddMailbox pairs this kithd with a mailbox and adds it to the mesh: over the
+	// socket only.
+	AddMailbox(context.Context, *connect.Request[v1.AddMailboxRequest]) (*connect.ServerStreamForClient[v1.AddMailboxResponse], error)
+	// MakeMeshRecoveryKey makes a recovery key for the mesh: over the socket only.
+	MakeMeshRecoveryKey(context.Context, *connect.Request[v1.MakeMeshRecoveryKeyRequest]) (*connect.Response[v1.MakeMeshRecoveryKeyResponse], error)
+	// RecoverMesh starts the mesh anew from a mailbox, with its recovery key: over the
+	// socket only.
+	RecoverMesh(context.Context, *connect.Request[v1.RecoverMeshRequest]) (*connect.Response[v1.RecoverMeshResponse], error)
 }
 
 // NewBackendServiceClient constructs a client for the backend.v1.BackendService service. By
@@ -1637,6 +1693,12 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(backendServiceMethods.ByName("StartVerification")),
 			connect.WithClientOptions(opts...),
 		),
+		verifyPerson: connect.NewClient[v1.VerifyPersonRequest, v1.VerifyPersonResponse](
+			httpClient,
+			baseURL+BackendServiceVerifyPersonProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("VerifyPerson")),
+			connect.WithClientOptions(opts...),
+		),
 		acceptVerification: connect.NewClient[v1.AcceptVerificationRequest, v1.AcceptVerificationResponse](
 			httpClient,
 			baseURL+BackendServiceAcceptVerificationProcedure,
@@ -1659,6 +1721,18 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+BackendServiceStatusProcedure,
 			connect.WithSchema(backendServiceMethods.ByName("Status")),
+			connect.WithClientOptions(opts...),
+		),
+		beat: connect.NewClient[v1.BeatRequest, v1.BeatResponse](
+			httpClient,
+			baseURL+BackendServiceBeatProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("Beat")),
+			connect.WithClientOptions(opts...),
+		),
+		dismissBackupWarning: connect.NewClient[v1.DismissBackupWarningRequest, v1.DismissBackupWarningResponse](
+			httpClient,
+			baseURL+BackendServiceDismissBackupWarningProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("DismissBackupWarning")),
 			connect.WithClientOptions(opts...),
 		),
 		selves: connect.NewClient[v1.SelvesRequest, v1.SelvesResponse](
@@ -1853,6 +1927,18 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(backendServiceMethods.ByName("SetConfigSetting")),
 			connect.WithClientOptions(opts...),
 		),
+		configConflicts: connect.NewClient[v1.ConfigConflictsRequest, v1.ConfigConflictsResponse](
+			httpClient,
+			baseURL+BackendServiceConfigConflictsProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("ConfigConflicts")),
+			connect.WithClientOptions(opts...),
+		),
+		keepConfigValue: connect.NewClient[v1.KeepConfigValueRequest, v1.KeepConfigValueResponse](
+			httpClient,
+			baseURL+BackendServiceKeepConfigValueProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("KeepConfigValue")),
+			connect.WithClientOptions(opts...),
+		),
 		schedule: connect.NewClient[v1.ScheduleRequest, v1.ScheduleResponse](
 			httpClient,
 			baseURL+BackendServiceScheduleProcedure,
@@ -1895,6 +1981,18 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(backendServiceMethods.ByName("RemoveDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		rotateDevice: connect.NewClient[v1.RotateDeviceRequest, v1.RotateDeviceResponse](
+			httpClient,
+			baseURL+BackendServiceRotateDeviceProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("RotateDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateBridge: connect.NewClient[v1.RotateBridgeRequest, v1.RotateBridgeResponse](
+			httpClient,
+			baseURL+BackendServiceRotateBridgeProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("RotateBridge")),
+			connect.WithClientOptions(opts...),
+		),
 		startPairing: connect.NewClient[v1.StartPairingRequest, v1.StartPairingResponse](
 			httpClient,
 			baseURL+BackendServiceStartPairingProcedure,
@@ -1923,6 +2021,24 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+BackendServiceMeshStatusProcedure,
 			connect.WithSchema(backendServiceMethods.ByName("MeshStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		addMailbox: connect.NewClient[v1.AddMailboxRequest, v1.AddMailboxResponse](
+			httpClient,
+			baseURL+BackendServiceAddMailboxProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("AddMailbox")),
+			connect.WithClientOptions(opts...),
+		),
+		makeMeshRecoveryKey: connect.NewClient[v1.MakeMeshRecoveryKeyRequest, v1.MakeMeshRecoveryKeyResponse](
+			httpClient,
+			baseURL+BackendServiceMakeMeshRecoveryKeyProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("MakeMeshRecoveryKey")),
+			connect.WithClientOptions(opts...),
+		),
+		recoverMesh: connect.NewClient[v1.RecoverMeshRequest, v1.RecoverMeshResponse](
+			httpClient,
+			baseURL+BackendServiceRecoverMeshProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("RecoverMesh")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -2044,10 +2160,13 @@ type backendServiceClient struct {
 	notificationStream    *connect.Client[v1.NotificationStreamRequest, v1.NotificationStreamResponse]
 	verifications         *connect.Client[v1.VerificationsRequest, v1.VerificationsResponse]
 	startVerification     *connect.Client[v1.StartVerificationRequest, v1.StartVerificationResponse]
+	verifyPerson          *connect.Client[v1.VerifyPersonRequest, v1.VerifyPersonResponse]
 	acceptVerification    *connect.Client[v1.AcceptVerificationRequest, v1.AcceptVerificationResponse]
 	confirmSAS            *connect.Client[v1.ConfirmSASRequest, v1.ConfirmSASResponse]
 	cancelVerification    *connect.Client[v1.CancelVerificationRequest, v1.CancelVerificationResponse]
 	status                *connect.Client[v1.StatusRequest, v1.StatusResponse]
+	beat                  *connect.Client[v1.BeatRequest, v1.BeatResponse]
+	dismissBackupWarning  *connect.Client[v1.DismissBackupWarningRequest, v1.DismissBackupWarningResponse]
 	selves                *connect.Client[v1.SelvesRequest, v1.SelvesResponse]
 	directory             *connect.Client[v1.DirectoryRequest, v1.DirectoryResponse]
 	clearCache            *connect.Client[v1.ClearCacheRequest, v1.ClearCacheResponse]
@@ -2080,6 +2199,8 @@ type backendServiceClient struct {
 	configChanged         *connect.Client[v1.ConfigChangedRequest, v1.ConfigChangedResponse]
 	configSettings        *connect.Client[v1.ConfigSettingsRequest, v1.ConfigSettingsResponse]
 	setConfigSetting      *connect.Client[v1.SetConfigSettingRequest, v1.SetConfigSettingResponse]
+	configConflicts       *connect.Client[v1.ConfigConflictsRequest, v1.ConfigConflictsResponse]
+	keepConfigValue       *connect.Client[v1.KeepConfigValueRequest, v1.KeepConfigValueResponse]
 	schedule              *connect.Client[v1.ScheduleRequest, v1.ScheduleResponse]
 	scheduledMessages     *connect.Client[v1.ScheduledMessagesRequest, v1.ScheduledMessagesResponse]
 	cancelScheduled       *connect.Client[v1.CancelScheduledRequest, v1.CancelScheduledResponse]
@@ -2087,11 +2208,16 @@ type backendServiceClient struct {
 	devices               *connect.Client[v1.DevicesRequest, v1.DevicesResponse]
 	addDevice             *connect.Client[v1.AddDeviceRequest, v1.AddDeviceResponse]
 	removeDevice          *connect.Client[v1.RemoveDeviceRequest, v1.RemoveDeviceResponse]
+	rotateDevice          *connect.Client[v1.RotateDeviceRequest, v1.RotateDeviceResponse]
+	rotateBridge          *connect.Client[v1.RotateBridgeRequest, v1.RotateBridgeResponse]
 	startPairing          *connect.Client[v1.StartPairingRequest, v1.StartPairingResponse]
 	confirmPairing        *connect.Client[v1.ConfirmPairingRequest, v1.ConfirmPairingResponse]
 	pair                  *connect.Client[v1.PairRequest, v1.PairResponse]
 	joinMesh              *connect.Client[v1.JoinMeshRequest, v1.JoinMeshResponse]
 	meshStatus            *connect.Client[v1.MeshStatusRequest, v1.MeshStatusResponse]
+	addMailbox            *connect.Client[v1.AddMailboxRequest, v1.AddMailboxResponse]
+	makeMeshRecoveryKey   *connect.Client[v1.MakeMeshRecoveryKeyRequest, v1.MakeMeshRecoveryKeyResponse]
+	recoverMesh           *connect.Client[v1.RecoverMeshRequest, v1.RecoverMeshResponse]
 }
 
 // Rooms calls backend.v1.BackendService.Rooms.
@@ -2664,6 +2790,11 @@ func (c *backendServiceClient) StartVerification(ctx context.Context, req *conne
 	return c.startVerification.CallUnary(ctx, req)
 }
 
+// VerifyPerson calls backend.v1.BackendService.VerifyPerson.
+func (c *backendServiceClient) VerifyPerson(ctx context.Context, req *connect.Request[v1.VerifyPersonRequest]) (*connect.Response[v1.VerifyPersonResponse], error) {
+	return c.verifyPerson.CallUnary(ctx, req)
+}
+
 // AcceptVerification calls backend.v1.BackendService.AcceptVerification.
 func (c *backendServiceClient) AcceptVerification(ctx context.Context, req *connect.Request[v1.AcceptVerificationRequest]) (*connect.Response[v1.AcceptVerificationResponse], error) {
 	return c.acceptVerification.CallUnary(ctx, req)
@@ -2682,6 +2813,16 @@ func (c *backendServiceClient) CancelVerification(ctx context.Context, req *conn
 // Status calls backend.v1.BackendService.Status.
 func (c *backendServiceClient) Status(ctx context.Context, req *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error) {
 	return c.status.CallUnary(ctx, req)
+}
+
+// Beat calls backend.v1.BackendService.Beat.
+func (c *backendServiceClient) Beat(ctx context.Context, req *connect.Request[v1.BeatRequest]) (*connect.ServerStreamForClient[v1.BeatResponse], error) {
+	return c.beat.CallServerStream(ctx, req)
+}
+
+// DismissBackupWarning calls backend.v1.BackendService.DismissBackupWarning.
+func (c *backendServiceClient) DismissBackupWarning(ctx context.Context, req *connect.Request[v1.DismissBackupWarningRequest]) (*connect.Response[v1.DismissBackupWarningResponse], error) {
+	return c.dismissBackupWarning.CallUnary(ctx, req)
 }
 
 // Selves calls backend.v1.BackendService.Selves.
@@ -2844,6 +2985,16 @@ func (c *backendServiceClient) SetConfigSetting(ctx context.Context, req *connec
 	return c.setConfigSetting.CallUnary(ctx, req)
 }
 
+// ConfigConflicts calls backend.v1.BackendService.ConfigConflicts.
+func (c *backendServiceClient) ConfigConflicts(ctx context.Context, req *connect.Request[v1.ConfigConflictsRequest]) (*connect.Response[v1.ConfigConflictsResponse], error) {
+	return c.configConflicts.CallUnary(ctx, req)
+}
+
+// KeepConfigValue calls backend.v1.BackendService.KeepConfigValue.
+func (c *backendServiceClient) KeepConfigValue(ctx context.Context, req *connect.Request[v1.KeepConfigValueRequest]) (*connect.Response[v1.KeepConfigValueResponse], error) {
+	return c.keepConfigValue.CallUnary(ctx, req)
+}
+
 // Schedule calls backend.v1.BackendService.Schedule.
 func (c *backendServiceClient) Schedule(ctx context.Context, req *connect.Request[v1.ScheduleRequest]) (*connect.Response[v1.ScheduleResponse], error) {
 	return c.schedule.CallUnary(ctx, req)
@@ -2879,6 +3030,16 @@ func (c *backendServiceClient) RemoveDevice(ctx context.Context, req *connect.Re
 	return c.removeDevice.CallUnary(ctx, req)
 }
 
+// RotateDevice calls backend.v1.BackendService.RotateDevice.
+func (c *backendServiceClient) RotateDevice(ctx context.Context, req *connect.Request[v1.RotateDeviceRequest]) (*connect.Response[v1.RotateDeviceResponse], error) {
+	return c.rotateDevice.CallUnary(ctx, req)
+}
+
+// RotateBridge calls backend.v1.BackendService.RotateBridge.
+func (c *backendServiceClient) RotateBridge(ctx context.Context, req *connect.Request[v1.RotateBridgeRequest]) (*connect.Response[v1.RotateBridgeResponse], error) {
+	return c.rotateBridge.CallUnary(ctx, req)
+}
+
 // StartPairing calls backend.v1.BackendService.StartPairing.
 func (c *backendServiceClient) StartPairing(ctx context.Context, req *connect.Request[v1.StartPairingRequest]) (*connect.ServerStreamForClient[v1.StartPairingResponse], error) {
 	return c.startPairing.CallServerStream(ctx, req)
@@ -2902,6 +3063,21 @@ func (c *backendServiceClient) JoinMesh(ctx context.Context, req *connect.Reques
 // MeshStatus calls backend.v1.BackendService.MeshStatus.
 func (c *backendServiceClient) MeshStatus(ctx context.Context, req *connect.Request[v1.MeshStatusRequest]) (*connect.Response[v1.MeshStatusResponse], error) {
 	return c.meshStatus.CallUnary(ctx, req)
+}
+
+// AddMailbox calls backend.v1.BackendService.AddMailbox.
+func (c *backendServiceClient) AddMailbox(ctx context.Context, req *connect.Request[v1.AddMailboxRequest]) (*connect.ServerStreamForClient[v1.AddMailboxResponse], error) {
+	return c.addMailbox.CallServerStream(ctx, req)
+}
+
+// MakeMeshRecoveryKey calls backend.v1.BackendService.MakeMeshRecoveryKey.
+func (c *backendServiceClient) MakeMeshRecoveryKey(ctx context.Context, req *connect.Request[v1.MakeMeshRecoveryKeyRequest]) (*connect.Response[v1.MakeMeshRecoveryKeyResponse], error) {
+	return c.makeMeshRecoveryKey.CallUnary(ctx, req)
+}
+
+// RecoverMesh calls backend.v1.BackendService.RecoverMesh.
+func (c *backendServiceClient) RecoverMesh(ctx context.Context, req *connect.Request[v1.RecoverMeshRequest]) (*connect.Response[v1.RecoverMeshResponse], error) {
+	return c.recoverMesh.CallUnary(ctx, req)
 }
 
 // BackendServiceHandler is an implementation of the backend.v1.BackendService service.
@@ -3222,6 +3398,8 @@ type BackendServiceHandler interface {
 	Verifications(context.Context, *connect.Request[v1.VerificationsRequest], *connect.ServerStream[v1.VerificationsResponse]) error
 	// StartVerification asks this account's other devices to verify this one.
 	StartVerification(context.Context, *connect.Request[v1.StartVerificationRequest]) (*connect.Response[v1.StartVerificationResponse], error)
+	// VerifyPerson asks the other person in a direct chat to verify each other, in the room.
+	VerifyPerson(context.Context, *connect.Request[v1.VerifyPersonRequest]) (*connect.Response[v1.VerifyPersonResponse], error)
 	// AcceptVerification accepts an incoming request, advancing toward the SAS
 	// comparison.
 	AcceptVerification(context.Context, *connect.Request[v1.AcceptVerificationRequest]) (*connect.Response[v1.AcceptVerificationResponse], error)
@@ -3232,6 +3410,12 @@ type BackendServiceHandler interface {
 	// Maintenance
 	// Status reports whether the daemon is ready to serve, and why not if it isn't.
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
+	// Beat is the bridge's heartbeat: its whole status at once, then every 30 s and on
+	// any account's change. A client calls the bridge stale after 90 s without one.
+	Beat(context.Context, *connect.Request[v1.BeatRequest], *connect.ServerStream[v1.BeatResponse]) error
+	// DismissBackupWarning stops the backup folder warning for that folder, on this
+	// machine, for good; another folder warns again.
+	DismissBackupWarning(context.Context, *connect.Request[v1.DismissBackupWarningRequest]) (*connect.Response[v1.DismissBackupWarningResponse], error)
 	// Selves is every ID that is this person, on every network served; it grows as
 	// accounts log in.
 	Selves(context.Context, *connect.Request[v1.SelvesRequest]) (*connect.Response[v1.SelvesResponse], error)
@@ -3329,6 +3513,13 @@ type BackendServiceHandler interface {
 	// PERMISSION_DENIED; a value of another kind, out of bounds, not among the choices, or
 	// a config kithd would not run with is INVALID_ARGUMENT, and nothing is written.
 	SetConfigSetting(context.Context, *connect.Request[v1.SetConfigSettingRequest]) (*connect.Response[v1.SetConfigSettingResponse], error)
+	// ConfigConflicts lists each shared key of the config that bridges of the mesh wrote
+	// concurrently with different values: every value, the bridge that wrote it and when.
+	ConfigConflicts(context.Context, *connect.Request[v1.ConfigConflictsRequest]) (*connect.Response[v1.ConfigConflictsResponse], error)
+	// KeepConfigValue ends a key's conflict by keeping one of its values: a write that has
+	// seen them all, so every bridge ends it. A key in no conflict, or no such value, is
+	// FAILED_PRECONDITION.
+	KeepConfigValue(context.Context, *connect.Request[v1.KeepConfigValueRequest]) (*connect.Response[v1.KeepConfigValueResponse], error)
 	// Schedule
 	// Schedule queues a message.
 	Schedule(context.Context, *connect.Request[v1.ScheduleRequest]) (*connect.Response[v1.ScheduleResponse], error)
@@ -3345,6 +3536,10 @@ type BackendServiceHandler interface {
 	AddDevice(context.Context, *connect.Request[v1.AddDeviceRequest]) (*connect.Response[v1.AddDeviceResponse], error)
 	// RemoveDevice unpairs a device and closes its live connections.
 	RemoveDevice(context.Context, *connect.Request[v1.RemoveDeviceRequest]) (*connect.Response[v1.RemoveDeviceResponse], error)
+	// RotateDevice moves the calling device to a new key, signed by both keys.
+	RotateDevice(context.Context, *connect.Request[v1.RotateDeviceRequest]) (*connect.Response[v1.RotateDeviceResponse], error)
+	// RotateBridge moves this kithd to a new device key: over the socket only.
+	RotateBridge(context.Context, *connect.Request[v1.RotateBridgeRequest]) (*connect.Response[v1.RotateBridgeResponse], error)
 	// Pairing
 	// StartPairing makes a pairing token, reports the device that answers it and how
 	// the pairing ends; closing the stream ends the pairing.
@@ -3361,6 +3556,14 @@ type BackendServiceHandler interface {
 	// MeshStatus is this bridge's view of its mesh: its peers, the accounts each runs,
 	// when each was last heard, lag, clock gaps and the store's size.
 	MeshStatus(context.Context, *connect.Request[v1.MeshStatusRequest]) (*connect.Response[v1.MeshStatusResponse], error)
+	// AddMailbox pairs this kithd with a mailbox and adds it to the mesh: over the
+	// socket only.
+	AddMailbox(context.Context, *connect.Request[v1.AddMailboxRequest], *connect.ServerStream[v1.AddMailboxResponse]) error
+	// MakeMeshRecoveryKey makes a recovery key for the mesh: over the socket only.
+	MakeMeshRecoveryKey(context.Context, *connect.Request[v1.MakeMeshRecoveryKeyRequest]) (*connect.Response[v1.MakeMeshRecoveryKeyResponse], error)
+	// RecoverMesh starts the mesh anew from a mailbox, with its recovery key: over the
+	// socket only.
+	RecoverMesh(context.Context, *connect.Request[v1.RecoverMeshRequest]) (*connect.Response[v1.RecoverMeshResponse], error)
 }
 
 // NewBackendServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -4054,6 +4257,12 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		connect.WithSchema(backendServiceMethods.ByName("StartVerification")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backendServiceVerifyPersonHandler := connect.NewUnaryHandler(
+		BackendServiceVerifyPersonProcedure,
+		svc.VerifyPerson,
+		connect.WithSchema(backendServiceMethods.ByName("VerifyPerson")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backendServiceAcceptVerificationHandler := connect.NewUnaryHandler(
 		BackendServiceAcceptVerificationProcedure,
 		svc.AcceptVerification,
@@ -4076,6 +4285,18 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		BackendServiceStatusProcedure,
 		svc.Status,
 		connect.WithSchema(backendServiceMethods.ByName("Status")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceBeatHandler := connect.NewServerStreamHandler(
+		BackendServiceBeatProcedure,
+		svc.Beat,
+		connect.WithSchema(backendServiceMethods.ByName("Beat")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceDismissBackupWarningHandler := connect.NewUnaryHandler(
+		BackendServiceDismissBackupWarningProcedure,
+		svc.DismissBackupWarning,
+		connect.WithSchema(backendServiceMethods.ByName("DismissBackupWarning")),
 		connect.WithHandlerOptions(opts...),
 	)
 	backendServiceSelvesHandler := connect.NewUnaryHandler(
@@ -4270,6 +4491,18 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		connect.WithSchema(backendServiceMethods.ByName("SetConfigSetting")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backendServiceConfigConflictsHandler := connect.NewUnaryHandler(
+		BackendServiceConfigConflictsProcedure,
+		svc.ConfigConflicts,
+		connect.WithSchema(backendServiceMethods.ByName("ConfigConflicts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceKeepConfigValueHandler := connect.NewUnaryHandler(
+		BackendServiceKeepConfigValueProcedure,
+		svc.KeepConfigValue,
+		connect.WithSchema(backendServiceMethods.ByName("KeepConfigValue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backendServiceScheduleHandler := connect.NewUnaryHandler(
 		BackendServiceScheduleProcedure,
 		svc.Schedule,
@@ -4312,6 +4545,18 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		connect.WithSchema(backendServiceMethods.ByName("RemoveDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backendServiceRotateDeviceHandler := connect.NewUnaryHandler(
+		BackendServiceRotateDeviceProcedure,
+		svc.RotateDevice,
+		connect.WithSchema(backendServiceMethods.ByName("RotateDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceRotateBridgeHandler := connect.NewUnaryHandler(
+		BackendServiceRotateBridgeProcedure,
+		svc.RotateBridge,
+		connect.WithSchema(backendServiceMethods.ByName("RotateBridge")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backendServiceStartPairingHandler := connect.NewServerStreamHandler(
 		BackendServiceStartPairingProcedure,
 		svc.StartPairing,
@@ -4340,6 +4585,24 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		BackendServiceMeshStatusProcedure,
 		svc.MeshStatus,
 		connect.WithSchema(backendServiceMethods.ByName("MeshStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceAddMailboxHandler := connect.NewServerStreamHandler(
+		BackendServiceAddMailboxProcedure,
+		svc.AddMailbox,
+		connect.WithSchema(backendServiceMethods.ByName("AddMailbox")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceMakeMeshRecoveryKeyHandler := connect.NewUnaryHandler(
+		BackendServiceMakeMeshRecoveryKeyProcedure,
+		svc.MakeMeshRecoveryKey,
+		connect.WithSchema(backendServiceMethods.ByName("MakeMeshRecoveryKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceRecoverMeshHandler := connect.NewUnaryHandler(
+		BackendServiceRecoverMeshProcedure,
+		svc.RecoverMesh,
+		connect.WithSchema(backendServiceMethods.ByName("RecoverMesh")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/backend.v1.BackendService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -4572,6 +4835,8 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceVerificationsHandler.ServeHTTP(w, r)
 		case BackendServiceStartVerificationProcedure:
 			backendServiceStartVerificationHandler.ServeHTTP(w, r)
+		case BackendServiceVerifyPersonProcedure:
+			backendServiceVerifyPersonHandler.ServeHTTP(w, r)
 		case BackendServiceAcceptVerificationProcedure:
 			backendServiceAcceptVerificationHandler.ServeHTTP(w, r)
 		case BackendServiceConfirmSASProcedure:
@@ -4580,6 +4845,10 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceCancelVerificationHandler.ServeHTTP(w, r)
 		case BackendServiceStatusProcedure:
 			backendServiceStatusHandler.ServeHTTP(w, r)
+		case BackendServiceBeatProcedure:
+			backendServiceBeatHandler.ServeHTTP(w, r)
+		case BackendServiceDismissBackupWarningProcedure:
+			backendServiceDismissBackupWarningHandler.ServeHTTP(w, r)
 		case BackendServiceSelvesProcedure:
 			backendServiceSelvesHandler.ServeHTTP(w, r)
 		case BackendServiceDirectoryProcedure:
@@ -4644,6 +4913,10 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceConfigSettingsHandler.ServeHTTP(w, r)
 		case BackendServiceSetConfigSettingProcedure:
 			backendServiceSetConfigSettingHandler.ServeHTTP(w, r)
+		case BackendServiceConfigConflictsProcedure:
+			backendServiceConfigConflictsHandler.ServeHTTP(w, r)
+		case BackendServiceKeepConfigValueProcedure:
+			backendServiceKeepConfigValueHandler.ServeHTTP(w, r)
 		case BackendServiceScheduleProcedure:
 			backendServiceScheduleHandler.ServeHTTP(w, r)
 		case BackendServiceScheduledMessagesProcedure:
@@ -4658,6 +4931,10 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceAddDeviceHandler.ServeHTTP(w, r)
 		case BackendServiceRemoveDeviceProcedure:
 			backendServiceRemoveDeviceHandler.ServeHTTP(w, r)
+		case BackendServiceRotateDeviceProcedure:
+			backendServiceRotateDeviceHandler.ServeHTTP(w, r)
+		case BackendServiceRotateBridgeProcedure:
+			backendServiceRotateBridgeHandler.ServeHTTP(w, r)
 		case BackendServiceStartPairingProcedure:
 			backendServiceStartPairingHandler.ServeHTTP(w, r)
 		case BackendServiceConfirmPairingProcedure:
@@ -4668,6 +4945,12 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceJoinMeshHandler.ServeHTTP(w, r)
 		case BackendServiceMeshStatusProcedure:
 			backendServiceMeshStatusHandler.ServeHTTP(w, r)
+		case BackendServiceAddMailboxProcedure:
+			backendServiceAddMailboxHandler.ServeHTTP(w, r)
+		case BackendServiceMakeMeshRecoveryKeyProcedure:
+			backendServiceMakeMeshRecoveryKeyHandler.ServeHTTP(w, r)
+		case BackendServiceRecoverMeshProcedure:
+			backendServiceRecoverMeshHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -5133,6 +5416,10 @@ func (UnimplementedBackendServiceHandler) StartVerification(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.StartVerification is not implemented"))
 }
 
+func (UnimplementedBackendServiceHandler) VerifyPerson(context.Context, *connect.Request[v1.VerifyPersonRequest]) (*connect.Response[v1.VerifyPersonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.VerifyPerson is not implemented"))
+}
+
 func (UnimplementedBackendServiceHandler) AcceptVerification(context.Context, *connect.Request[v1.AcceptVerificationRequest]) (*connect.Response[v1.AcceptVerificationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.AcceptVerification is not implemented"))
 }
@@ -5147,6 +5434,14 @@ func (UnimplementedBackendServiceHandler) CancelVerification(context.Context, *c
 
 func (UnimplementedBackendServiceHandler) Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.Status is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) Beat(context.Context, *connect.Request[v1.BeatRequest], *connect.ServerStream[v1.BeatResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.Beat is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) DismissBackupWarning(context.Context, *connect.Request[v1.DismissBackupWarningRequest]) (*connect.Response[v1.DismissBackupWarningResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.DismissBackupWarning is not implemented"))
 }
 
 func (UnimplementedBackendServiceHandler) Selves(context.Context, *connect.Request[v1.SelvesRequest]) (*connect.Response[v1.SelvesResponse], error) {
@@ -5277,6 +5572,14 @@ func (UnimplementedBackendServiceHandler) SetConfigSetting(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.SetConfigSetting is not implemented"))
 }
 
+func (UnimplementedBackendServiceHandler) ConfigConflicts(context.Context, *connect.Request[v1.ConfigConflictsRequest]) (*connect.Response[v1.ConfigConflictsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.ConfigConflicts is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) KeepConfigValue(context.Context, *connect.Request[v1.KeepConfigValueRequest]) (*connect.Response[v1.KeepConfigValueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.KeepConfigValue is not implemented"))
+}
+
 func (UnimplementedBackendServiceHandler) Schedule(context.Context, *connect.Request[v1.ScheduleRequest]) (*connect.Response[v1.ScheduleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.Schedule is not implemented"))
 }
@@ -5305,6 +5608,14 @@ func (UnimplementedBackendServiceHandler) RemoveDevice(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.RemoveDevice is not implemented"))
 }
 
+func (UnimplementedBackendServiceHandler) RotateDevice(context.Context, *connect.Request[v1.RotateDeviceRequest]) (*connect.Response[v1.RotateDeviceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.RotateDevice is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) RotateBridge(context.Context, *connect.Request[v1.RotateBridgeRequest]) (*connect.Response[v1.RotateBridgeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.RotateBridge is not implemented"))
+}
+
 func (UnimplementedBackendServiceHandler) StartPairing(context.Context, *connect.Request[v1.StartPairingRequest], *connect.ServerStream[v1.StartPairingResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.StartPairing is not implemented"))
 }
@@ -5323,4 +5634,16 @@ func (UnimplementedBackendServiceHandler) JoinMesh(context.Context, *connect.Req
 
 func (UnimplementedBackendServiceHandler) MeshStatus(context.Context, *connect.Request[v1.MeshStatusRequest]) (*connect.Response[v1.MeshStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.MeshStatus is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) AddMailbox(context.Context, *connect.Request[v1.AddMailboxRequest], *connect.ServerStream[v1.AddMailboxResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.AddMailbox is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) MakeMeshRecoveryKey(context.Context, *connect.Request[v1.MakeMeshRecoveryKeyRequest]) (*connect.Response[v1.MakeMeshRecoveryKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.MakeMeshRecoveryKey is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) RecoverMesh(context.Context, *connect.Request[v1.RecoverMeshRequest]) (*connect.Response[v1.RecoverMeshResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.RecoverMesh is not implemented"))
 }

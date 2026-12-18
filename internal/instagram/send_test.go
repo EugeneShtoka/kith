@@ -40,6 +40,18 @@ func TestARetryIsTheSameMessage(t *testing.T) {
 	if one, two := a.otid(""), a.otid(""); one == two {
 		t.Error("two sends without a TxnID shared an ID")
 	}
+
+	// Another bridge sending the same txn sends the same message; a txn too old to
+	// derive from is still the same message on a retry here.
+	txn := domain.NewTxnID()
+	here, elsewhere := a.otid(txn), New(nil, newSecrets(), nil, nil).otid(txn)
+	if here != elsewhere {
+		t.Errorf("one txn went as %s here and %s on another bridge", here, elsewhere)
+	}
+	stale := "kith-1000-0a1b"
+	if first := a.otid(stale); a.otid(stale) != first {
+		t.Error("a retry of a stale txn went as a new message")
+	}
 }
 
 // With the account not connected, nothing is sent or cached, and the scheduler hears
@@ -51,11 +63,11 @@ func TestNothingIsSentWhileNotConnected(t *testing.T) {
 	room := roomID(self, danaChat)
 	ctx := context.Background()
 	for name, err := range map[string]error{
-		"send":    r.a.Send(ctx, room, domain.Draft{Body: "lost"}),
+		"send":    func() error { _, err := r.a.Send(ctx, room, domain.Draft{Body: "lost"}); return err }(),
 		"react":   r.a.SendReaction(ctx, room, eventID(self, danaChat, "m1"), "👍"),
 		"unsend":  r.a.Redact(ctx, room, eventID(self, danaChat, "m1"), ""),
 		"typing":  r.a.SendTyping(ctx, room, true, 0),
-		"no chat": r.a.Send(ctx, "instagram:nope", domain.Draft{Body: "x"}),
+		"no chat": func() error { _, err := r.a.Send(ctx, "instagram:nope", domain.Draft{Body: "x"}); return err }(),
 	} {
 		if err == nil || (name != "no chat" && !errors.Is(err, api.ErrNetworkOff)) {
 			t.Errorf("%s = %v", name, err)
@@ -183,8 +195,12 @@ func TestASendIsCachedAsInstagramNamedIt(t *testing.T) {
 	room, ctx := roomID(self, danaChat), context.Background()
 
 	f.data[sendText] = sent("m2", 2*time.Minute)
-	if err := r.a.Send(ctx, room, domain.Draft{Body: "yes", ReplyTo: eventID(self, danaChat, "m1"), TxnID: "t1"}); err != nil {
+	sentAs, err := r.a.Send(ctx, room, domain.Draft{Body: "yes", ReplyTo: eventID(self, danaChat, "m1"), TxnID: "t1"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if sentAs != eventID(self, danaChat, "m2") {
+		t.Errorf("Send named %q, want the message it sent", sentAs)
 	}
 	calls := f.called(sendText)
 	if len(calls) != 1 || field(calls[0], "ig_thread_igid") != danaChat || field(calls[0], "text.sensitive_string_value") != "yes" ||
@@ -204,7 +220,7 @@ func TestASendIsCachedAsInstagramNamedIt(t *testing.T) {
 	}
 
 	f.refuse[sendText] = true
-	if err := r.a.Send(ctx, room, domain.Draft{Body: "again", TxnID: "t2"}); err == nil {
+	if _, err := r.a.Send(ctx, room, domain.Draft{Body: "again", TxnID: "t2"}); err == nil {
 		t.Fatal("a refused send succeeded")
 	}
 	if n := len(r.messages(danaChat)); n != 2 {
@@ -212,7 +228,7 @@ func TestASendIsCachedAsInstagramNamedIt(t *testing.T) {
 	}
 	f.refuse[sendText] = false
 	f.data[sendText] = sent("m3", 3*time.Minute)
-	if err := r.a.Send(ctx, room, domain.Draft{Body: "again", TxnID: "t2"}); err != nil {
+	if _, err := r.a.Send(ctx, room, domain.Draft{Body: "again", TxnID: "t2"}); err != nil {
 		t.Fatal(err)
 	}
 	calls = f.called(sendText)
@@ -230,7 +246,7 @@ func TestAnEditReplacesTheText(t *testing.T) {
 	r.thread(dm())
 	r.delta(danaChat, &slidetypes.NewMessageEvent{Message: text("m1", 1000, time.Minute, "lunch at 1")})
 	room, ctx := roomID(self, danaChat), context.Background()
-	if err := r.a.Send(ctx, room, domain.Draft{Body: "lunch at 2", Edits: eventID(self, danaChat, "m1")}); err != nil {
+	if _, err := r.a.Send(ctx, room, domain.Draft{Body: "lunch at 2", Edits: eventID(self, danaChat, "m1")}); err != nil {
 		t.Fatal(err)
 	}
 	calls := f.called(editText)
@@ -240,11 +256,11 @@ func TestAnEditReplacesTheText(t *testing.T) {
 	if got, _, _ := r.cache.MessageByID(ctx, room, eventID(self, danaChat, "m1")); got.Body != "lunch at 2" || !got.Edited {
 		t.Errorf("cached %+v", got)
 	}
-	if err := r.a.Send(ctx, room, domain.Draft{Body: "x", Edits: "signal:nope"}); err == nil {
+	if _, err := r.a.Send(ctx, room, domain.Draft{Body: "x", Edits: "signal:nope"}); err == nil {
 		t.Error("edited a message that is not Instagram's")
 	}
 	f.refuse[editText] = true
-	if err := r.a.Send(ctx, room, domain.Draft{Body: "lunch at 3", Edits: eventID(self, danaChat, "m1")}); err == nil {
+	if _, err := r.a.Send(ctx, room, domain.Draft{Body: "lunch at 3", Edits: eventID(self, danaChat, "m1")}); err == nil {
 		t.Error("a refused edit succeeded")
 	}
 	if got, _, _ := r.cache.MessageByID(ctx, room, eventID(self, danaChat, "m1")); got.Body != "lunch at 2" {

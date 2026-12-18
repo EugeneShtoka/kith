@@ -38,24 +38,24 @@ var (
 )
 
 // Send sends a draft's text, as a reply when it is one, or as an edit of your message.
-func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	self, thread, ok := threadOf(room)
 	if !ok {
-		return fmt.Errorf("%w: %s", errNotAThread, room)
+		return "", fmt.Errorf("%w: %s", errNotAThread, room)
 	}
 	body := draft.Body
 	if draft.Emote {
 		body = "/me " + body
 	}
 	if strings.TrimSpace(body) == "" {
-		return errEmptyMessage
+		return "", errEmptyMessage
 	}
 	c := a.connOf(self)
 	if c == nil {
-		return errNotConnected
+		return "", errNotConnected
 	}
 	if draft.Edits != "" {
-		return a.sendEdit(ctx, c, room, thread, draft.Edits, body)
+		return "", a.sendEdit(ctx, c, room, thread, draft.Edits, body)
 	}
 	c.applying.Lock()
 	t := c.inbox.threads[thread]
@@ -70,18 +70,18 @@ func (a *Adapter) Send(ctx context.Context, room domain.RoomID, draft domain.Dra
 	var sent domain.Message
 	var err error
 	if encrypted {
-		sent, err = a.sendEncrypted(ctx, c, thread, group, body, reply)
+		sent, err = a.sendEncrypted(ctx, c, thread, group, body, reply, draft.TxnID)
 	} else {
-		sent, err = a.sendPlain(ctx, c, thread, request, body, reply)
+		sent, err = a.sendPlain(ctx, c, thread, request, body, reply, draft.TxnID)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if a.cache != nil {
 		a.cacheMessages(ctx, c, map[domain.RoomID][]domain.Message{room: {sent}}, []domain.Message{sent}, map[domain.RoomID]bool{})
 		a.recount(ctx, room)
 	}
-	return nil
+	return sent.ID, nil
 }
 
 // replyParts is a cached reply target's Meta message ID and sender.
@@ -96,14 +96,14 @@ func replyParts(reply *domain.Message) (mid string, sender int64, err error) {
 
 // sendPlain sends text to a plain thread; request marks a message request, which
 // replying accepts.
-func (a *Adapter) sendPlain(ctx context.Context, c *conn, thread int64, request bool, body string, reply *domain.Message) (domain.Message, error) {
+func (a *Adapter) sendPlain(ctx context.Context, c *conn, thread int64, request bool, body string, reply *domain.Message, txn string) (domain.Message, error) {
 	c.mu.Lock()
 	client := c.client
 	c.mu.Unlock()
 	if client == nil {
 		return domain.Message{}, errNotConnected
 	}
-	otid := methods.GenerateEpochID()
+	otid := otidFor(txn)
 	task := &socket.SendMessageTask{
 		ThreadId: thread, Otid: otid, Source: table.MESSENGER_INBOX_IN_THREAD, InitiatingSource: table.FACEBOOK_INBOX,
 		SendType: table.TEXT, SyncGroup: 1, Text: body,
@@ -144,6 +144,18 @@ func (a *Adapter) sendPlain(ctx context.Context, c *conn, thread int64, request 
 	return msg, nil
 }
 
+// otidFor is the ID a send of txn goes as, Meta's retry key: derived from txn, so a
+// retry on this bridge or another is the same message; a new one when txn has no fresh
+// time (domain.TxnTime).
+// shortcut: a retry past txn's freshness goes as a new message; remember each unfinished
+// send's ID, as Instagram does, if Messenger retries come that late.
+func otidFor(txn string) int64 {
+	if id, ok := domain.TxnEpochID(txn, time.Now()); ok {
+		return id
+	}
+	return methods.GenerateEpochID()
+}
+
 // sentID is the ID Meta gave the message sent as otid, or why it refused it.
 func sentID(resp *table.LSTable, otid int64) (string, error) {
 	if resp == nil {
@@ -165,7 +177,7 @@ func sentID(resp *table.LSTable, otid int64) (string, error) {
 }
 
 // sendEncrypted sends text to an encrypted chat over the encrypted connection.
-func (a *Adapter) sendEncrypted(ctx context.Context, c *conn, thread int64, group bool, body string, reply *domain.Message) (domain.Message, error) {
+func (a *Adapter) sendEncrypted(ctx context.Context, c *conn, thread int64, group bool, body string, reply *domain.Message, txn string) (domain.Message, error) {
 	c.mu.Lock()
 	wa := c.e2ee
 	c.mu.Unlock()
@@ -187,7 +199,7 @@ func (a *Adapter) sendEncrypted(ctx context.Context, c *conn, thread int64, grou
 		meta.QuotedMessage = &waMsgApplication.MessageApplication_Metadata_QuotedMessage{StanzaID: &mid, Participant: &participant}
 		msg.ReplyTo = reply.ID
 	}
-	id := strconv.FormatInt(methods.GenerateEpochID(), 10)
+	id := strconv.FormatInt(otidFor(txn), 10)
 	var resp whatsmeow.SendResponse
 	err := a.guard("sending an encrypted message", func() error {
 		var err error

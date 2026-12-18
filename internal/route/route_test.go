@@ -40,9 +40,9 @@ func perRoomCalls(ctx context.Context, r *Router, room domain.RoomID) map[string
 	_, calls["Timeline"] = r.Timeline(ctx, room, "", 10)
 	_, calls["FetchEvent"] = r.FetchEvent(ctx, room, mx+"$e")
 	calls["Redact"] = r.Redact(ctx, room, mx+"$e", "")
-	calls["Send"] = r.Send(ctx, room, domain.Draft{Body: "hi"})
+	_, calls["Send"] = r.Send(ctx, room, domain.Draft{Body: "hi"})
 	calls["SendTyping"] = r.SendTyping(ctx, room, true, time.Second)
-	calls["SendFile"] = r.SendFile(ctx, room, "/f", "f", "")
+	_, calls["SendFile"] = r.SendFile(ctx, room, "/f", "f", "")
 	calls["SendReaction"] = r.SendReaction(ctx, room, mx+"$e", "👍")
 	_, calls["LoadImage"] = r.LoadImage(ctx, room, mx+"$e")
 	_, calls["Members"] = r.Members(ctx, room, 0)
@@ -658,6 +658,7 @@ func TestWithoutMatrixNothingLiveReachesIt(t *testing.T) {
 		_, actions["ThreadPage"] = r.ThreadPage(ctx, matrixRoomID, mx+"$r", "", 10)
 		actions["MarkThreadRead"] = r.MarkThreadRead(ctx, matrixRoomID, mx+"$r", mx+"$e", false)
 		_, actions["StartVerification"] = r.StartVerification(ctx, domain.RoomOwner(mx))
+		_, actions["VerifyPerson"] = r.VerifyPerson(ctx, matrixRoomID)
 		actions["AcceptVerification"] = r.AcceptVerification(ctx, "t")
 		actions["ConfirmSAS"] = r.ConfirmSAS(ctx, "t")
 		actions["CancelVerification"] = r.CancelVerification(ctx, "t")
@@ -815,7 +816,7 @@ func TestANetworkWithoutACapabilityRefusesWhatNeedsIt(t *testing.T) {
 	r := routed(m, map[domain.Protocol]Adapter{domain.ProtocolTelegram: bare{newFake("telegram")}})
 	room := domain.RoomID("telegram:42/-1001")
 	for name, err := range map[string]error{
-		"send":    r.Send(ctx, room, domain.Draft{Body: "hi"}),
+		"send":    func() error { _, err := r.Send(ctx, room, domain.Draft{Body: "hi"}); return err }(),
 		"mark":    r.MarkRead(ctx, room, "", false),
 		"star":    r.StarMessage(ctx, room, "telegram:42/-1001/7", true),
 		"members": func() error { _, err := r.Members(ctx, room, 5); return err }(),

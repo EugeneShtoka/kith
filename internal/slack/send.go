@@ -16,13 +16,13 @@ import (
 // draft replaces its message (changes.go). A draft in a thread posts there; a reply goes
 // in its target's thread (Slack has no other kind). The message is cached and streamed
 // here; Slack's websocket echo is the same message.
-func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) error {
+func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.Draft) (domain.EventID, error) {
 	w, channel, err := a.conversation(roomID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if draft.Edits != "" {
-		return a.edit(ctx, w, roomID, channel, draft)
+		return "", a.edit(ctx, w, roomID, channel, draft)
 	}
 	text := composed(draft, w.creds.Team)
 	options := []slackgo.MsgOption{slackgo.MsgOptionText(text, false)}
@@ -32,7 +32,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	}
 	_, ts, err := w.client.PostMessageContext(ctx, channel, options...)
 	if err != nil {
-		return fmt.Errorf("slack: send to %s: %w", roomID, err)
+		return "", fmt.Errorf("slack: send to %s: %w", roomID, err)
 	}
 	// The draft names its mentions; Slack is asked only for the rest.
 	for _, mention := range draft.LiveMentions() {
@@ -44,7 +44,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 	a.learnPeople(ctx, w, people([]slackgo.Msg{m}))
 	sent, ok := incoming(channel, &m, w.names())
 	if !ok {
-		return nil
+		return "", nil
 	}
 	if a.cache != nil {
 		if _, ok := a.record(ctx, w, roomID, []domain.Message{sent}); ok {
@@ -53,7 +53,7 @@ func (a *Adapter) Send(ctx context.Context, roomID domain.RoomID, draft domain.D
 		}
 	}
 	emit(a, a.messages, sent)
-	return nil
+	return sent.ID, nil
 }
 
 // threadOf is the thread ts a reply to replyTo goes in: the thread replyTo is in or

@@ -34,6 +34,10 @@ type numberedCache struct {
 	whileRead func()
 	// slowStart is how long saying where the numbering stands takes.
 	slowStart time.Duration
+	// now is the time a commit is made at, and committed when each message's latest
+	// change was.
+	now       time.Time
+	committed map[domain.EventID]time.Time
 }
 
 // commit numbers msgs in one commit.
@@ -44,6 +48,10 @@ func (c *numberedCache) commit(msgs ...domain.Message) {
 		c.changes = slices.DeleteFunc(c.changes, func(old domain.MessageChange) bool { return old.Message.ID == m.ID })
 		c.last++
 		c.changes = append(c.changes, domain.MessageChange{Number: c.last, Message: *m})
+		if c.committed == nil {
+			c.committed = map[domain.EventID]time.Time{}
+		}
+		c.committed[m.ID] = c.now
 	}
 	streams := c.streams
 	c.mu.Unlock()
@@ -121,6 +129,26 @@ func (c *numberedCache) ChangesAfter(_ context.Context, after int64, limit int) 
 	return epoch, out, nil
 }
 
+func (c *numberedCache) ChangeSince(_ context.Context, since time.Time) (string, int64, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.changes) == 0 {
+		return c.epoch, c.last, false, nil
+	}
+	after, oldest, found := c.last, c.now, false
+	for i := range c.changes { // in number order
+		ch := &c.changes[i]
+		at := c.committed[ch.Message.ID]
+		if at.Before(oldest) {
+			oldest = at
+		}
+		if !found && !at.Before(since) {
+			after, found = ch.Number-1, true
+		}
+	}
+	return c.epoch, after, !since.Before(oldest), nil
+}
+
 func (c *numberedCache) RoomsOf(_ context.Context, event domain.EventID) ([]domain.RoomID, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -153,8 +181,14 @@ func openMessages(t *testing.T, h *harness, epoch string, change int64) (<-chan 
 // openMessagesIn is openMessages for a client naming profile ("" none).
 func openMessagesIn(t *testing.T, h *harness, profile, epoch string, change int64) (<-chan frame, frame) {
 	t.Helper()
+	return openRequest(t, h, profile, &v1.MessagesRequest{SinceEpoch: epoch, SinceChange: change})
+}
+
+// openRequest is openMessages for a request as given.
+func openRequest(t *testing.T, h *harness, profile string, since *v1.MessagesRequest) (<-chan frame, frame) {
+	t.Helper()
 	c := backendv1connect.NewBackendServiceClient(daemon.Dial(h.path), "http://kithd")
-	req := connect.NewRequest(&v1.MessagesRequest{SinceEpoch: epoch, SinceChange: change})
+	req := connect.NewRequest(since)
 	if profile != "" {
 		req.Header().Set("Kith-Profile", profile)
 	}
@@ -307,6 +341,50 @@ func TestAReaderWithoutANumberStartsAtTheNewest(t *testing.T) {
 	cache.commit(message("after"))
 	if f := nextFrame(t, frames); f.readAgain || f.msg == nil || f.msg.Body != "after" {
 		t.Fatalf("first frame %+v, want the message after it opened", f)
+	}
+}
+
+// A reader coming from another bridge's stream, with the time it last heard it, gets
+// every message this cache changed since then less the grace, each once, and what
+// follows; one asking from before the oldest change the cache holds, or with no time, is
+// told to read again.
+func TestAReaderFromAnotherBridgeResumesFromItsTime(t *testing.T) {
+	t.Parallel()
+	heard := time.UnixMilli(1_000_000_000)
+	h, cache := serveNumbered(t)
+	cache.now = heard.Add(-time.Hour)
+	cache.commit(message("long before"))
+	cache.now = heard.Add(-2*time.Minute - time.Millisecond)
+	cache.commit(message("just outside the grace"))
+	cache.now = heard.Add(-2 * time.Minute)
+	cache.commit(message("at the grace"), message("in the same commit"))
+	cache.now = heard.Add(time.Minute)
+	cache.commit(message("after"))
+	epoch, last := cache.at()
+
+	frames, f := openRequest(t, h, "", &v1.MessagesRequest{SinceEpoch: "other bridge", SinceChange: last, SinceUnixMs: heard.UnixMilli()})
+	if f.readAgain || f.epoch != epoch || f.change != 2 {
+		t.Fatalf("first frame %+v, want %s/2", f, epoch)
+	}
+	for _, want := range []string{"at the grace", "in the same commit", "after"} {
+		if f := nextFrame(t, frames); f.msg == nil || f.msg.Body != want {
+			t.Fatalf("then %+v, want %q", f, want)
+		}
+	}
+	h.waitStreams(1)
+	cache.commit(message("new"))
+	if f := nextFrame(t, frames); f.msg == nil || f.msg.Body != "new" {
+		t.Fatalf("then %+v, want the new message", f)
+	}
+
+	for name, ms := range map[string]int64{
+		"before the oldest change": heard.Add(-time.Hour + 2*time.Minute - time.Millisecond).UnixMilli(),
+		"no time":                  0,
+	} {
+		_, f := openRequest(t, h, "", &v1.MessagesRequest{SinceEpoch: "other bridge", SinceUnixMs: ms})
+		if epoch, last := cache.at(); !f.readAgain || f.epoch != epoch || f.change != last {
+			t.Errorf("%s: first frame %+v, want read again at %s/%d", name, f, epoch, last)
+		}
 	}
 }
 

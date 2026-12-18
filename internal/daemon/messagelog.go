@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -17,6 +18,9 @@ import (
 type MessageLog interface {
 	LastChange(ctx context.Context) (epoch string, last int64, err error)
 	ChangesAfter(ctx context.Context, after int64, limit int) (epoch string, changes []domain.MessageChange, err error)
+	// ChangeSince is where to resume to read every message changed at or after since;
+	// ok is false when the log does not reach back that far.
+	ChangeSince(ctx context.Context, since time.Time) (epoch string, after int64, ok bool, err error)
 	RoomsOf(ctx context.Context, event domain.EventID) ([]domain.RoomID, error)
 }
 
@@ -26,6 +30,10 @@ const (
 	// tailBehind is how many numbers a resume may be behind before the client is told
 	// to read again rather than sent the backlog.
 	tailBehind = 5000
+	// resumeGrace is how far before the time asked for a resume from another bridge's
+	// stream reads: clocks apart, and a message the other bridge took a moment before
+	// this one.
+	resumeGrace = 2 * time.Minute
 )
 
 // Messages streams the cache's changes from since, or from the newest, and then each
@@ -83,20 +91,33 @@ func (s *server) Messages(ctx context.Context, r *req[v1.MessagesRequest], st *c
 	}
 }
 
-// resumeAt is where a stream asking for since reads from: there, or, when the cache
-// cannot resume from it (another epoch, a number it never gave, too far behind), the
+// resumeAt is where a stream asking for since reads from: there; in another epoch, the
+// changes since its time less resumeGrace; or, when the cache cannot resume from it (no
+// time, older than the cache knows, a number it never gave, too far behind), the
 // newest, the client to be told to read again.
 func (s *server) resumeAt(ctx context.Context, since *v1.MessagesRequest) (epoch string, at int64, readAgain bool, err error) {
 	epoch, last, err := s.MessageLog.LastChange(ctx)
 	if err != nil {
 		return "", 0, false, rpcErr(err)
 	}
-	if since.GetSinceEpoch() == "" {
+	if since.GetSinceEpoch() == "" && since.GetSinceUnixMs() == 0 {
 		return epoch, last, false, nil
 	}
 	from := since.GetSinceChange()
-	if since.GetSinceEpoch() == epoch && from <= last && last-from <= tailBehind {
-		return epoch, from, false, nil
+	if since.GetSinceEpoch() == epoch {
+		if from <= last && last-from <= tailBehind {
+			return epoch, from, false, nil
+		}
+		return epoch, last, true, nil
+	}
+	if ms := since.GetSinceUnixMs(); ms != 0 {
+		now, after, ok, err := s.MessageLog.ChangeSince(ctx, time.UnixMilli(ms).Add(-resumeGrace))
+		if err != nil {
+			return "", 0, false, rpcErr(err)
+		}
+		if ok {
+			return now, after, false, nil
+		}
 	}
 	return epoch, last, true, nil
 }

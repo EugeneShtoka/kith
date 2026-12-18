@@ -306,6 +306,47 @@ when `kithd` restarts:
 systemctl --user restart kithd
 ```
 
+### Bridges of a mesh share the config
+
+On bridges paired as a [mesh](remote.md#bridges-in-a-mesh), `config.toml` has two
+owners. **The keys that name this machine stay in its file** and never leave it:
+
+- `allow_token_file`, `bridge_contacts`;
+- `[storage]`, `[remote]`, `[log]` and `[backup]`, whole;
+- the paths and the local model: `[commands] dir`, `[phonebook] dir`, `[spell] command`,
+  and `[complete.model]` `command`, `model`, `threads` and `port`;
+- each network's accounts and default (`[[matrix.account]]`, `[matrix] default`, and so
+  on for every network).
+
+**Every other key is shared** by the bridges of the mesh: each key of a table on its own,
+and each list whole (`[[tag]]`, `[[filter]]`, `[[profile]]`, `[[notifications.rule]]`, a
+list of rooms). kithd writes the file as this machine's keys plus the mesh's shared
+ones, and writes it again when another bridge changes a shared key.
+
+- **A change in the settings screen** is made on the file as it was read, as above;
+  what changed crosses to every bridge.
+- **An edit by hand** is read when the file is saved. A shared key counts as edited
+  only if its value differs from every version kithd wrote since the last hand edit, so
+  an editor opened before another bridge's change arrived does not undo it by saving a
+  key it never touched. The file is then written again (comments go, as above).
+- **Two bridges that change one key at once**, each before seeing the other's change,
+  with different values, are a **conflict**: the later is in force, both are kept. `kith
+  config conflicts` lists each such key with every value, the bridge that wrote it and
+  when, and the settings screen marks the key. `kith config keep <key> <n>` keeps one,
+  which ends the conflict on every bridge; so does any later change of the key.
+- **Two changes each fine but not together** (a profile naming a tag removed meanwhile)
+  are not applied: each bridge keeps running its last valid config, writes nothing,
+  and says so in a popup and its log, until a later change fixes it.
+- **A bridge that joins a mesh takes the mesh's shared keys**, not merged with its own.
+  Its file as it was is kept, whole, in `config.toml.pre-mesh` (nothing reads it), and
+  `kith join --bridge` lists each shared key whose value differed, as `key: this
+  bridge's value → the mesh's`. kithd logs it and a popup says how many keys were set
+  aside. Copy back what you want to keep, in the settings screen or by hand.
+
+A new key that names this machine is listed in `config.Local`
+([`internal/config/shared.go`](../internal/config/shared.go)); every key not listed there is
+shared.
+
 ## Sections
 
 Each top-level section, which file it is in, and what it's for. The linked page covers
@@ -316,7 +357,7 @@ key.
 | --- | --- | --- | --- |
 | *(top level)* | config, but `terminal` and `profile_in_use` device | `allow_token_file`, `terminal`, `bridge_contacts`, and `profile_in_use`, the profile a window runs in. | [getting-started.md](getting-started.md), [Profiles](#profiles) |
 | `[matrix]` | config | The Matrix accounts (`[[matrix.account]]`) and which is the default. | [Matrix accounts](#matrix-accounts) |
-| `[display]` | config: `time_format`, `long_date_format`, `short_date_format`, `priority`, `room_name_rules`, `unread`, `[[display.space_rule]]`, `[[display.identity]]`, `[[display.name]]`; device: the rest, `[[display.read_rule]]` included | How the client looks and reads: name widths, mouse, links, the unread line, typing notices, read receipts, what a badge counts, the `priority` of homes, name rules, identities, your own names for things, how times and dates are written (`time_format`, `long_date_format`, `short_date_format`), and the emoji skin tone (`skin_tone`). | [usage.md](usage.md) |
+| `[display]` | config: `time_format`, `long_date_format`, `short_date_format`, `priority`, `first_name_only`, `room_name_rules`, `unread`, `[[display.name_rule]]`, `[[display.space_rule]]`, `[[display.identity]]`, `[[display.name]]`; device: the rest, `[[display.read_rule]]` included | How the client looks and reads: name widths, mouse, links, the unread line, typing notices, read receipts, what a badge counts, the `priority` of homes, name rules, identities, your own names for things, how times and dates are written (`time_format`, `long_date_format`, `short_date_format`), and the emoji skin tone (`skin_tone`). | [usage.md](usage.md) |
 | `[display.emoji]` | device | Emoji set size (`curated`, `standard`, `complete`) and your own shortcodes. | [composer.md](composer.md) |
 | `[display.tracked]` | config | Words highlighted wherever they are said and listed by `/tracked`, optionally with notifications. | [search.md](search.md) |
 | `[display.rail]` | config | Order, dividers and visibility of the spaces rail. | [usage.md](usage.md) |
@@ -328,7 +369,7 @@ key.
 | `[display.reactions]` | device | The quick-react palette and how it ranks by your usage. | [usage.md](usage.md) |
 | `[display.threads]` | device | Which threads appear as rows under their room. | [usage.md](usage.md) |
 | `[display.direction]` | device | Which rooms read right to left, mirrored with names on the right: set by place, or guessed per room (`auto`). | [usage.md](usage.md#the-timeline) |
-| `[notifications]` | config: `max_per_room`, `rate_window`, `[[notifications.rule]]`; device: `enabled`, `desktop`, `command`, `sound`, `sound_command`, `[notifications.sounds]`, `timeout`, `title`, `body` | Desktop delivery (D-Bus popup, command hook, sound, timeout, rate limit) and `[[notifications.rule]]`, the rules that decide what notifies. | [notifications.md](notifications.md) |
+| `[notifications]` | config: `max_per_room`, `rate_window`, `[[notifications.rule]]`; device: `enabled`, `desktop`, `command`, `sound`, `sound_command`, `[notifications.sounds]`, `timeout`, `title`, `body`, `profiles` | Desktop delivery (D-Bus popup, command hook, sound, timeout, rate limit) and `[[notifications.rule]]`, the rules that decide what notifies. | [notifications.md](notifications.md) |
 | `[clipboard]` | config: `auto_copy`; device: the rest | The copy command, link opener, window focusing, unattended code copy, copying saved-file paths. | [usage.md](usage.md) |
 | `[codes]` | config | Where verification codes are looked for and what one looks like. | [notifications.md](notifications.md) |
 | `[[profile]]` | config | Named setups, each with its own rooms, archive, rail and notification topic. | [Profiles](#profiles) |
@@ -337,10 +378,10 @@ key.
 | `[spell]` | config: `enabled`, `command`, `dictionaries`, `flag_rare_words`, `rare_ratio`; device: the rest | Spell-checking engine, dictionaries, rare-word detection, check before sending. | [composer.md](composer.md) |
 | `[complete]`, `[complete.model]` | `[complete]` device; `[complete.model]` config, but its `declined` device | Word completion and ghost text, and the local llama.cpp model behind it. | [composer.md](composer.md) |
 | `[assist]` and its sub-tables | config, but `name_threads` and `name_threads_after` device | The optional remote language model for `/summary`, `:todo`, rewrites and thread names: endpoint, scope, budgets, prompts. | [assist.md](assist.md) |
-| `[agent.read]`, `[agent.write]` | config | What `kith-mcp` may read (**nothing until you list rooms** — the one room list where empty means none); where it may write (never wider than what it may read), where it sends instead of drafting, its cooldown. Write entries that reading rules out are warned about at startup. | [mcp.md](mcp.md) |
+| `[agent]`, `[agent.read]`, `[agent.write]` | config | The link each message carries (`links`: its network's or kith's own); what `kith-mcp` may read (**nothing until you list rooms** — the one room list where empty means none); where it may write (never wider than what it may read), where it sends instead of drafting, its cooldown and queue limit, the working hours a send waits for. Write entries that reading rules out are warned about at startup. | [mcp.md](mcp.md) |
 | `[commands]`, `[[command]]` | `[commands] dir` config; `[commands] timeout` and `[[command]]` device | Your own slash commands: their folder and timeout; per command, its context, output (compose, send, …) and keys. | [commands.md](commands.md) |
 | `[schedule]` | config | Send-later messages: `overdue_cutoff_hours` (default 24) holds back messages that come due too late. | [usage.md](usage.md) |
-| `[backup]` | config | kithd's scheduled backups: on or off (`enabled`), the age public key they are encrypted to (`key`, never the private one), the folder (`dir`), when (`every`, an interval with `7d` for days, or `cron`, a cron expression; one of them) and how many are kept (`keep`). Changes apply without a restart. | [usage.md](usage.md#backing-up-and-moving-to-a-new-machine) |
+| `[backup]` | config | kithd's scheduled backups: on or off (`enabled`), the age public key they are encrypted to (`key`, never the private one), the folder (`dir`; one under `/tmp` is allowed but warned about, since kithd's sandbox empties it when kithd stops), when (`every`, an interval with `7d` for days, or `cron`, a cron expression; one of them) and how many are kept (`keep`). Changes apply without a restart. | [usage.md](usage.md#backing-up-and-moving-to-a-new-machine) |
 | `[remote]` | config | `listen`: the `host:port` addresses kithd serves paired devices on, over TLS 1.3 (default none: the socket only). `0.0.0.0` or `[::]` must be written out; a bare `:port` is refused. Changes apply without a restart. | [remote.md](remote.md) |
 | `[[bridge]]` | device | A kithd on another machine this device dials: `name`, `addresses` (`host:port`, tried in order) and `id`, the device ID its key must have. `kith join` writes one when it pairs. | [remote.md](remote.md#pairing-by-qr-code) |
 | `[log]` | config | `level`: how much the daemon, the client and `kith-mcp` log (`debug`, `info`, `warn`, `error`; default `info`). `--log-level` and `KITH_LOG_LEVEL` override it. `target`: where the client and a daemon it started log (`auto`, `journal`, `file`; default `auto`, the journal when there is one). `--log-target` and `KITH_LOG_TARGET` override it. | [troubleshooting.md](troubleshooting.md#where-the-log-goes) |
@@ -349,6 +390,7 @@ key.
 | `[tui.theme.networks]` | device | The color each network's rooms are named in, where the room lists or the rail ask for it. | [usage.md](usage.md) |
 | `[gui.theme]` | both: config for every device, device for this one, key by key over it | The graphical clients' theme (the desktop window): its mode, pictures or initials, each mode's colors, and colors per account and per person. The terminal client reads none of it. | [The graphical clients' theme](#the-graphical-clients-theme) |
 | `[gui.notices]` | both, as `[gui.theme]` | How many seconds a note on the desktop window's bar stays, by its level: `message` (default 5), `warning` (default 10), `error` (default: until dismissed); `0` or `-1` keeps that level until dismissed. | [desktop.md](desktop.md) |
+| `[failover]` | both, as `[gui.theme]` | How long a client's `kith-proxy` waits before moving a network account to another bridge in its `[[bridge]]` list: `stale_after` (default `90s`), a bridge saying nothing (a dropped connection moves it at once); `move_back_after` (default `2m`), a higher bridge holding it again. In `config.toml` only, a standby bridge's: `priority` (this machine's, never shared; none is never on standby), `stand_down_after` (`2m`), `take_over_after` (`5m`), `standby_connect_every` (`24h`) and `standby_connect_gmessages_every` (`240h`). | [remote.md](remote.md#standby-bridges) |
 
 Settings that name a place say which kind with a prefix:
 
@@ -389,7 +431,7 @@ order` / `hidden` / `hide_when_empty`, `[[display.space_rule]] space` and
 target` takes `room:<room ID>` or a rail row.
 
 **A room ID or a rail row** is what `match` takes in `[[display.read_rule]]`,
-`[[display.media.rule]]` and `[[display.threads.rule]]`, for example
+`[[display.name_rule]]`, `[[display.media.rule]]` and `[[display.threads.rule]]`, for example
 `match = "space:Work"`; a row there is the room's first home ([display] priority).
 
 **Their own keys:**

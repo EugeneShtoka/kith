@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif" // a GIF's preview
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -148,7 +150,23 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 	if !connected {
 		return nil, fmt.Errorf("whatsapp: account %s is not connected: %w", domain.ParseID(string(roomID)).Account, errNetworkOff)
 	}
+	if !domain.LinkExpired(part.GetDirectPath(), time.Now()) {
+		data, err := download(ctx, client, eventID, part)
+		if !errors.Is(err, domain.ErrMediaGone) {
+			return data, err
+		}
+	}
+	// WhatsApp's servers dropped it: the phone may still have it.
+	return a.reupload(ctx, roomID, eventID, source.Kind, part)
+}
+
+// download fetches part; a link the servers refuse (403, 404, 410) is ErrMediaGone.
+func download(ctx context.Context, client *whatsmeow.Client, eventID domain.EventID, part whatsmeow.DownloadableMessage) ([]byte, error) {
 	data, err := client.Download(ctx, part)
+	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) ||
+		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+		return nil, fmt.Errorf("whatsapp: download the attachment of %s: %w: %w", eventID, domain.ErrMediaGone, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("whatsapp: download the attachment of %s: %w", eventID, err)
 	}
@@ -157,33 +175,33 @@ func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID d
 
 // SendFile uploads and sends a file with an optional caption: image, video or audio
 // by type, else a named document.
-func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) error {
+func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption string) (domain.EventID, error) {
 	if err := a.mayPost(roomID); err != nil {
-		return err
+		return "", err
 	}
 	id := domain.ParseID(string(roomID))
 	chat, err := types.ParseJID(id.Native)
 	if err != nil {
-		return fmt.Errorf("whatsapp: %s is not a chat: %w", roomID, err)
+		return "", fmt.Errorf("whatsapp: %s is not a chat: %w", roomID, err)
 	}
 	account, client, ok := a.clientFor(id.Account)
 	if !ok {
-		return fmt.Errorf("whatsapp: account %s is not connected: %w", id.Account, errNetworkOff)
+		return "", fmt.Errorf("whatsapp: account %s is not connected: %w", id.Account, errNetworkOff)
 	}
 	data, err := os.ReadFile(path) // #nosec G304 -- the user's own file, picked by them to send
 	if err != nil {
-		return fmt.Errorf("whatsapp: read %s: %w", path, err)
+		return "", fmt.Errorf("whatsapp: read %s: %w", path, err)
 	}
 	message, kind := fileMessage(name, data, caption)
 	up, err := client.Upload(ctx, data, kind)
 	if err != nil {
-		return fmt.Errorf("whatsapp: upload %s: %w", filepath.Base(path), err)
+		return "", fmt.Errorf("whatsapp: upload %s: %w", filepath.Base(path), err)
 	}
 	withUpload(message, up)
 	a.withTimer(ctx, roomID, message)
 	resp, err := client.SendMessage(ctx, chat, message)
 	if err != nil {
-		return fmt.Errorf("whatsapp: send %s to %s: %w", filepath.Base(path), roomID, err)
+		return "", fmt.Errorf("whatsapp: send %s to %s: %w", filepath.Base(path), roomID, err)
 	}
 	media, source := attachment(message)
 	sent := domain.Message{
@@ -204,7 +222,7 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 		a.keepExpiry(ctx, sent, timerOf(message))
 	}
 	emit(a, a.messages, sent)
-	return nil
+	return sent.ID, nil
 }
 
 // fileMessage is a file's message and upload media type.

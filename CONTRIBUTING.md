@@ -15,11 +15,16 @@ and submit changes. For how the code is laid out, read
 - **Node.js 24 with npm** (`desktop/.nvmrc`), for `docs-check` (markdownlint), `vuln`
   (npm audit of markdownlint's lock and the desktop's), `proto-check` (protoc-gen-es) and
   `desktop-check` (the Electron window in `desktop/`).
+- **A C compiler and Gio's Wayland, X11 and GL headers** for `gio-check` and `make
+  build-gio` (the Gio window in `cmd/kith-gio`, built with cgo). Ubuntu: `gcc pkg-config
+  libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev
+  libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev`; other systems in
+  [cmd/kith-gio/README.md](cmd/kith-gio/README.md#build-and-run).
 - **An account on a network kith speaks** (Matrix, WhatsApp, Telegram or Slack) to
   run the client end to end. Use a test account if you can: the client's
   diagnostics drive a real session.
 - **Linux with a user systemd** for `make deploy`. Building and testing need nothing
-  beyond Go.
+  beyond Go, the Gio window aside.
 
 You install nothing else. The tools the gates run are pinned in one place, and CI
 installs them the same way:
@@ -138,7 +143,8 @@ calls a tool directly instead of through its target. In order:
 | --- | --- |
 | `mod-check` | `go mod tidy -diff` and `go mod verify` |
 | `compile` | every package builds as released (`CGO_ENABLED=0`) |
-| `test` | `go test -race -count=1 -coverprofile=… ./...`; the profile goes to `$TMPDIR/kith-cover-<pid>.out`, or `COVERPROFILE=path`. CI splits it over parallel jobs with `TEST_GROUP=db`, `tui`, `adapters`, `networks` and `rest` (the two slowest packages on their own, then matrix, telegram, slack and whatsapp, then gmessages, meta, instagram, linkedin and signal) |
+| `test` | `go test -race -count=1 -coverprofile=… ./...`; the profile goes to `$TMPDIR/kith-cover-<pid>.out`, or `COVERPROFILE=path`. CI splits it over parallel jobs with `TEST_GROUP=db`, `tui`, `daemon`, `adapters`, `networks` and `rest` (the three slowest packages on their own, then matrix, telegram, slack and whatsapp, then gmessages, meta, instagram, linkedin and signal) |
+| `test-model` | `go test -count=1 ./internal/mesh/...`: the mesh's model tests with all sixteen seeds, without the race detector (under it `test` runs four, to fit go test's ten minutes) |
 | `coverage-gate` | the floors in `scripts/coverage-gate.sh` over `test`'s profile, or CI's groups' profiles merged (`COVERPROFILES`). `make coverage-check` runs `test` then this |
 | `cross` | every package builds for linux, darwin, freebsd and windows on amd64 and arm64 (`CROSS_TARGETS`) |
 | `lint` | `golangci-lint run`, including the depguard layer rules; then gohawk's core analyzers (goroutine and lock ownership, resources released on every path), which `_test.go` files are outside of |
@@ -152,8 +158,9 @@ calls a tool directly instead of through its target. In order:
 | `script-check` | the tests of those gate scripts (`scripts/test/tools-test.sh`): a tampered or missing tool download, and each way CI and `check` can drift |
 | `release-check` | `goreleaser check` over `.goreleaser.yaml` |
 | `proto-check` | `buf lint`, then both templates (`buf.gen.yaml`, Go; `buf.gen.ts.yaml`, the desktop's TypeScript) generate into a scratch dir that matches `internal/api` and `desktop/src/gen` file for file; protoc-gen-es and the desktop's `@bufbuild/protobuf` are one version |
-| `docs-check` | markdownlint over `*.md`, `docs/**/*.md` and `.github/**/*.md` |
+| `docs-check` | markdownlint over `*.md`, `docs/**/*.md`, `.github/**/*.md` and `planning/*.md` |
 | `desktop-check` | `desktop/`, from its lock with no install scripts: `tsc` (strict), ESLint (with the layer rules), Prettier, vitest, `electron-forge package` with the `kith-relay` it bundles and a check of what the package holds (`scripts/desktop-package-check.sh`: the relay, the fuses, the modes), and `npm audit` of the runtime tree (`scripts/desktop-check.sh`) |
+| `gio-check` | the Gio window (`cmd/kith-gio`), which only the `gio` tag and cgo build: `go test -race` and golangci-lint (depguard included) with that tag |
 
 Nothing is skipped for want of a tool. The one gate that can be skipped is the history
 secret scan, when the tree is not the root of its own git repository; `CHECK_STRICT=1`
@@ -250,6 +257,13 @@ make proto   # buf lint + buf generate: Go into internal/api, TypeScript into de
 
 A change to the wire breaks the desktop's build in the same PR, as it would the TUI's:
 clients and kithd ship together.
+
+A client may still run another build than the kithd it dials (the Android app, a
+laptop beside a bridge on a server), so the backend service's wire stays readable by
+an older one, in JSON too. `make proto-check` runs `buf breaking` against `origin/main`
+(CI: the pull request's base): a field or enum value goes by reserving its number and
+name (`reserved 3; reserved "role";`), and is never renamed or retyped; an RPC is not
+deleted. The device, mesh and signal services are left out.
 
 Commit the generated code with the schema change. Domain↔proto conversion lives in
 one place, `internal/api/backend/v1/protoconv`; add the mapping there and a round-trip

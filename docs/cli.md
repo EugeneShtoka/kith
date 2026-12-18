@@ -1,6 +1,6 @@
 # Command-line reference
 
-This page lists every flag and subcommand of `kith`, `kithd`, `kith-notify` and `kith-mcp`, the
+This page lists every flag and subcommand of `kith`, `kithd`, `kith-notify`, `kith-proxy` and `kith-mcp`, the
 environment variables they read, and the Makefile targets you use to install and run
 them.
 
@@ -20,10 +20,13 @@ kith import [--config path] network [account]
 kith ignore [--config path] mxid
 kith unignore [--config path] mxid
 kith ignored [--config path]
-kith devices [--config path] [add id [name] | remove id|name | id | recovery-key]
+kith devices [--config path] [add id [name] | remove id|name | id | recovery-key | rotate [--bridge]]
 kith pair [--config path] [name]
 kith join [--config path] [--name name] [--bridge] uri
-kith mesh [--config path]
+kith mesh [--config path] [recovery-key | recover]
+kith status [--config path]
+kith mailbox add [--config path] [--name name] uri
+kith config [--config path] conflicts | keep key n
 ```
 
 With no flags, `kith` loads the config, attaches to the daemon (starting it if
@@ -94,8 +97,10 @@ kith backup [--config path] [--no-media] [--new-key] [file]
 ```
 
 Writes your history, config, local records and pictures into one file encrypted to your
-backup key: `file`, or a dated one in `[storage] export_dir`. kithd may keep running.
-The first backup makes the key and prints its private half once (`AGE-SECRET-KEY-1…`),
+backup key: `file`, or a dated one in the backups folder, where kithd's scheduled ones
+are kept and deleted with it (see `keep` in [usage.md](usage.md#backing-up-and-moving-to-a-new-machine)).
+kithd may keep running.
+The first backup makes the key and prints its private half once (`AGE-SECRET-KEY-PQ-1…`),
 then offers to save it to a file; it is the only way to restore. Each backup lists what
 went in, with sizes, and what it leaves out (network sessions, and what refills
 itself). When `[backup] key` names the key, that one is used and none is made. Once
@@ -198,6 +203,7 @@ kith devices [--config path] add id [name]
 kith devices [--config path] remove id|name
 kith devices [--config path] id
 kith devices [--config path] recovery-key
+kith devices [--config path] rotate [--bridge]
 ```
 
 The devices paired with this config's kithd, which it serves over `[remote] listen`
@@ -210,8 +216,10 @@ first time, to paste into `kith devices add` on another machine's kithd; it need
 daemon. `recovery-key` prints kithd's [recovery key](remote.md#kithds-recovery-key),
 to write down, and its device ID. It reads kithd's key from the keyring on kithd's own
 machine and needs no daemon; on a machine that only dials a bridge elsewhere it has
-nothing to show. An ID is taken in any case, with or without its dashes. Each but `id`
-and `recovery-key` starts kithd if it isn't running.
+nothing to show. `rotate` gives this machine a new device key as a client of the bridge
+it joined, and `rotate --bridge` gives kithd on this machine a new one and prints its new
+recovery key ([remote.md](remote.md#rotating-a-key)). An ID is taken in any case, with or
+without its dashes. Each but `id` and `recovery-key` starts kithd if it isn't running.
 
 ### kith pair
 
@@ -258,7 +266,51 @@ This bridge's mesh as it sees it: its ID, where it is dialed, the accounts it ru
 the size of its mesh store; then each other bridge with the same, whether a sync
 stream is open with it, when it was last heard, how many changes it has not
 acknowledged, and how far its clock is off this one's. A bridge found to have signed
-two different changes under one number is named, and removed.
+two different changes under one number is named, and removed. Then each mailbox:
+where it is dialed, when it was last heard, its store's size, and how many changes of
+each bridge it lacks.
+
+`kith mesh recovery-key` makes a recovery key for the mesh and shows it once; `kith mesh
+recover`, on a new kithd paired with the mailbox alone, asks for it and starts a mesh
+anew from what the mailbox holds
+([remote.md](remote.md#a-recovery-key-for-the-mesh)).
+
+### kith status
+
+```sh
+kith status [--config path]
+```
+
+kithd's version, then each network account as **held** or **stuck**, when its network
+last answered, and why: an account is held while it is online, caught up since it
+connected, and has answered within its network's window (90 s, or 3 min for Telegram,
+LinkedIn and Google Messages); a Matrix account also needs this device verified and its
+keys restored. One stuck for a reason every bridge shares (Google Messages' phone not
+answering) counts as held. This is what kithd's heartbeat (`Beat`) tells clients, every
+30 s and on any change ([design-failover.md](../planning/design-failover.md), step 1).
+
+### kith mailbox add
+
+```sh
+kith mailbox add [--config path] [--name name] 'kith://pair?…'
+```
+
+Pairs this machine's kithd with a mailbox: the line is the one `kith-mailbox pair`
+shows. Both show six digits; once they are confirmed at the mailbox, the mailbox is
+written into the mesh as `name` (default `mailbox`) and every bridge that hears of it
+dials it ([remote.md](remote.md#a-mailbox-for-bridges-that-never-meet)).
+
+### kith config
+
+```sh
+kith config [--config path] conflicts | keep key n
+```
+
+The config the bridges of a mesh share
+([configuration.md](configuration.md#bridges-of-a-mesh-share-the-config)). `conflicts`
+lists each key two bridges changed at once with different values: every value,
+numbered, the bridge that wrote it and when, the one in force first. `keep key n` keeps
+the `n`th, which ends the conflict on every bridge.
 
 ### General flags
 
@@ -396,7 +448,7 @@ kith-notify [--profile name]... [--config path] [--log-level level] [--log-file 
 
 Shows kithd's desktop notifications on this machine
 ([notifications.md](notifications.md#where-popups-appear-kith-notify)). It listens to
-the profiles it is given, the first without one, and shows each notification once
+the profiles it is given (`--profile`, else `device.toml`'s `[notifications] profiles`), the first without either, and shows each notification once
 however many of them carry it. `kith` starts it; its systemd user unit
 `kith-notify.service` starts it at login. Only one runs per config: a second exits at
 once. It waits for kithd when kithd is not running, and listens again when kithd
@@ -404,11 +456,49 @@ restarts.
 
 | Flag | Meaning |
 | --- | --- |
-| `--profile name` | A profile whose notifications to show, in any case; repeat it for several. One the config lacks stops it, naming those it has. |
+| `--profile name` | A profile whose notifications to show, in any case; repeat it for several. Given, the flags are used instead of `[notifications] profiles` in `device.toml`. One the config lacks stops it, naming those it has. |
 | `--config path` | Config file to read: where kithd's socket is, and the profiles. |
 | `--log-level level` | How much to log: `debug`, `info`, `warn` or `error`. Overrides `KITH_LOG_LEVEL` and `[log] level`. |
 | `--log-file file` | Log to the journal, or to this file when there is none, instead of stderr. `kith` passes it when it starts kith-notify without systemd. |
 | `--version` | Print version information and exit. |
+
+## kith-proxy
+
+```text
+kith-proxy [--config path] [--version]
+```
+
+On a machine that joined a bridge, the link every client here dials
+([remote.md](remote.md#using-a-bridge)): it forwards their calls to the bridge with
+this machine's device key, and while the bridge is out of reach answers them from the
+copy of its answers it keeps ([remote.md](remote.md#using-a-bridge), Reading offline).
+Its systemd user unit `kith-proxy.service` starts it at login. It exits at once when `device.toml` names no `[[bridge]]`, and when another
+runs for the same config.
+
+| Flag | Meaning |
+| --- | --- |
+| `--config path` | Config file whose `device.toml` names the bridge, and whose storage holds this machine's files. |
+| `--version` | Print version information and exit. |
+
+## kith-mailbox
+
+```text
+kith-mailbox serve [--dir dir] [--listen addr]...
+kith-mailbox pair --addr host:port... [--dir dir]
+kith-mailbox --version
+```
+
+A mailbox for a mesh's bridges ([remote.md](remote.md#a-mailbox-for-bridges-that-never-meet)),
+run on a machine of its own. `serve` runs it until stopped (SIGINT or SIGTERM);
+`pair` opens a pairing for ten minutes, shows the `kith mailbox add` line to run on a
+bridge, then the six digits once the bridge answers, and asks whether the bridge shows
+the same.
+
+| Flag | Meaning |
+| --- | --- |
+| `--dir dir` | Where it keeps its key (`key.pem`) and store (`mailbox.db`); default `$XDG_DATA_HOME/kith-mailbox`. |
+| `--listen addr` | An address to listen on, `host:port`; repeat for more. Default `:7444`. |
+| `--addr host:port` | Where the bridges dial it, carried in the pairing line; repeat for more. |
 
 ## kith-mcp
 
@@ -480,10 +570,10 @@ targets (`test`, `lint`, `check`, …) are covered in
 
 | Target | What it does |
 | --- | --- |
-| `make build` | Build `./kith`, `./kithd`, `./kith-mcp` and `./kith-notify` in the repository root. |
-| `make install` | Build, then install the binaries to `$(BINDIR)`, the systemd user units (`kithd.service`, `kith-notify.service`) to `~/.config/systemd/user/`, and the `matrix:` / `tg:` / `whatsapp:` handler to `~/.local/share/applications/`. It starts nothing. |
+| `make build` | Build `./kith`, `./kithd`, `./kith-mcp`, `./kith-notify`, `./kith-relay` and `./kith-proxy` in the repository root. |
+| `make install` | Build, then install the binaries to `$(BINDIR)`, the systemd user units (`kithd.service`, `kith-notify.service`, `kith-proxy.service`) to `~/.config/systemd/user/`, and the `matrix:` / `tg:` / `whatsapp:` handler to `~/.local/share/applications/`. It starts nothing. |
 | `make deploy` | `install`, then import the desktop environment variables, enable and restart both units, and wait for the daemon's socket. |
-| `make undeploy` | Stop and disable `kithd.service` and `kith-notify.service`, remove them and every `kithd-<instance>.service` and `kith-notify-<instance>.service` kith wrote for a config of its own, the `kith`, `kithd`, `kith-mcp` and `kith-notify` binaries, the desktop entry, and the `matrix:` / `tg:` / `whatsapp:` handler associations if they still name kith. Config, cache, crypto store and keyring are left alone. |
+| `make undeploy` | Stop and disable `kithd.service`, `kith-notify.service` and `kith-proxy.service`, remove them and every `kithd-<instance>.service` and `kith-notify-<instance>.service` kith wrote for a config of its own, the `kith`, `kithd`, `kith-mcp`, `kith-notify` and `kith-proxy` binaries, the desktop entry, and the `matrix:` / `tg:` / `whatsapp:` handler associations if they still name kith. Config, cache, crypto store and keyring are left alone. |
 | `make daemon-status` | `systemctl --user status` for `kithd.service`. |
 | `make daemon-logs` | Print that unit's last 100 journal lines. |
 | `make daemon-restart` | Restart that unit, for example after an upgrade. |

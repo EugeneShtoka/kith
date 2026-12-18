@@ -229,16 +229,16 @@ func (f *fake) Redact(_ context.Context, room domain.RoomID, _ domain.EventID, _
 	return f.touch(room)
 }
 
-func (f *fake) Send(_ context.Context, room domain.RoomID, _ domain.Draft) error {
-	return f.touch(room)
+func (f *fake) Send(_ context.Context, room domain.RoomID, _ domain.Draft) (domain.EventID, error) {
+	return "", f.touch(room)
 }
 
 func (f *fake) SendTyping(_ context.Context, room domain.RoomID, _ bool, _ time.Duration) error {
 	return f.touch(room)
 }
 
-func (f *fake) SendFile(_ context.Context, room domain.RoomID, _, _, _ string) error {
-	return f.touch(room)
+func (f *fake) SendFile(_ context.Context, room domain.RoomID, _, _, _ string) (domain.EventID, error) {
+	return "", f.touch(room)
 }
 
 func (f *fake) SendReaction(_ context.Context, room domain.RoomID, _ domain.EventID, _ string) error {
@@ -383,6 +383,11 @@ func (m *fakeMatrix) ThreadParticipant(context.Context, domain.RoomID, domain.Ev
 func (m *fakeMatrix) Verifications() <-chan domain.Verification { return nil }
 func (m *fakeMatrix) StartVerification(context.Context, domain.RoomOwner) (string, error) {
 	m.only("StartVerification")
+	return "", nil
+}
+
+func (m *fakeMatrix) VerifyPerson(context.Context, domain.RoomID) (string, error) {
+	m.only("VerifyPerson")
 	return "", nil
 }
 

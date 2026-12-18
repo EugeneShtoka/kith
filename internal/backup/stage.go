@@ -444,8 +444,11 @@ func (r *restore) placeFolder(f *folder, what string) (placed, there int, dest s
 func (r *restore) stageSmall(ctx context.Context) ([]move, error) {
 	var moves []move
 	// The backup key's public half goes with it, so this machine's backups go on to the
-	// key that opened this one.
-	r.small[keyName] = []byte(r.id.Recipient().String() + "\n")
+	// key that opened this one; an X25519 key makes no new backups, so the next manual
+	// backup makes a post-quantum one.
+	if id, ok := r.id.(*Key); ok {
+		r.small[keyName] = []byte(id.Recipient().String() + "\n")
+	}
 	for _, s := range []struct{ name, dest string }{
 		{configName, r.configPath},
 		{ledgerName, r.storage.LedgerPath()},

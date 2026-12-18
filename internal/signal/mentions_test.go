@@ -22,7 +22,7 @@ func TestAMentionGoesAsSignalSendsIt(t *testing.T) {
 			{UserID: "signal:" + dana, Name: "@Dana Levi"},
 		},
 	}
-	if err := r.a.Send(ctx, gid, draft); err != nil {
+	if _, err := r.a.Send(ctx, gid, draft); err != nil {
 		t.Fatal(err)
 	}
 	sends := r.sends()
@@ -46,7 +46,7 @@ func TestAMentionGoesAsSignalSendsIt(t *testing.T) {
 
 	edit := draft
 	edit.Body, edit.Edits = "😀 @Dana Levi, never mind", own.ID
-	if err := r.a.Send(ctx, gid, edit); err != nil {
+	if _, err := r.a.Send(ctx, gid, edit); err != nil {
 		t.Fatal(err)
 	}
 	sends = r.sends()

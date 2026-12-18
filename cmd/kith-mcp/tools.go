@@ -65,7 +65,11 @@ func (s *server) writePolicy() string {
 	}
 	b.WriteString(". Any other room is refused and nothing is written; list_rooms marks the rooms you may write to as writable.")
 	if send := listed(s.send); send != "" {
-		b.WriteString(" Of those, rooms matching " + send + " are sent to (unless the room is resting after a recent send); the rest are drafted.")
+		b.WriteString(" Of those, rooms matching " + send + " are sent to (one inside a room's cooldown is scheduled for when it ends, and drafted once too many wait); the rest are drafted.")
+		if len(s.hours) > 0 {
+			b.WriteString(" A send outside the room's working hours is scheduled for when they next open, unless you pass urgent; " +
+				"a time you pass as at is kept even outside them, and the answer notes it.")
+		}
 	} else {
 		b.WriteString(" Nothing is sent unreviewed: every message you write becomes a draft.")
 	}
@@ -144,16 +148,43 @@ func (s *server) run(t *tool, raw json.RawMessage) any {
 		s.hiddenErr = err
 	}
 	result, err := t.run(s, ctx, raw)
-	if err != nil {
+	var out map[string]any
+	switch c, ok := result.(toolContent); {
+	case err != nil:
 		// The assistant reads the reason; the log keeps it for the person. Tool errors name
 		// rooms and scope, never message text.
 		s.log.Warn("tool call failed", "tool", t.name, "err", err)
-		return toolError(err)
+		out = toolError(err)
+	case ok:
+		out = map[string]any(c)
+	default:
+		out = asJSON(result)
 	}
-	if c, ok := result.(toolContent); ok {
-		return map[string]any(c)
+	return s.heldNote(ctx, out)
+}
+
+// held is a daemon that can say its answers come from kith-proxy's store (api.Held,
+// which daemon.Remote is).
+type held interface {
+	HeldSince(ctx context.Context) (time.Time, error)
+}
+
+// heldNote adds to out, while kith-proxy answers from its store with the bridge out of
+// reach, a note saying so and as of when: the assistant must not take it as current.
+func (s *server) heldNote(ctx context.Context, out map[string]any) map[string]any {
+	src, ok := s.backend.(held)
+	if !ok {
+		return out
 	}
-	return asJSON(result)
+	since, err := src.HeldSince(ctx)
+	if err != nil || since.IsZero() {
+		return out
+	}
+	items, _ := out["content"].([]any)
+	out["content"] = append(items, map[string]any{"type": "text", "text": fmt.Sprintf(
+		"Offline: the bridge is out of reach, so this is what this device held as of %s. "+
+			"Anything newer, and sending, wait until it is back.", since.Format("2006-01-02 15:04 MST"))})
+	return out
 }
 
 // schema builds the object schemas below, all of the same shape.
@@ -277,10 +308,17 @@ var tools = []tool{
 			"other room you may write to is drafted. The answer says which happened and why, so say that " +
 			"back to them rather than assuming — \"drafted\" means a person still has to " +
 			"press send. Write the message as they would write it; nothing is added to it. " +
-			"To answer inside a thread, pass the thread (read_room with thread shows it).",
+			"To answer inside a thread, pass the thread (read_room with thread shows it). " +
+			"To correct one of the account's own messages (\"mine\"), pass it as edit with the whole new text: " +
+			"sent rooms take the edit at once, drafted rooms get it as an edit waiting in the composer. " +
+			"To send a file from this machine, pass its path as file, with text as an optional caption; " +
+			"it is sent or scheduled as a message would be, but a room you would draft into refuses it " +
+			"(a composer cannot hold a file), and it goes under a neutral name with a picture's location " +
+			"and camera data removed.",
 		schema: schema(map[string]any{
 			"room": str("the room's ID, or its name as shown in the client"),
-			"text": str("the message, exactly as it should appear, except that every long dash (— or –) is written as a hyphen (-)"),
+			"text": str("the message, exactly as it should appear, except that every long dash (— or –) is written as a hyphen (-). " +
+				"@ and a member's name as this server names them (\"@Dana Levi\") mentions that person, so their network notifies them"),
 			"thread": str("optional: write into this thread — its root's event ID, or any message's in it " +
 				"(a message's \"thread\" field). Without it the message goes to the room's main timeline"),
 			"reply_to": str("optional: the event ID of the message this answers. A message in a thread " +
@@ -288,7 +326,13 @@ var tools = []tool{
 			"at": str("optional: send it at this time instead of now, RFC 3339 with its offset " +
 				"(2026-10-12T09:00:00+03:00). Only in a room you may send to; a room you would only " +
 				"draft into is refused"),
-		}, "room", "text"),
+			"urgent": map[string]any{"type": "boolean", "description": "optional: send it even outside " +
+				"the room's working hours. Only when the person said it is urgent or must go now"},
+			"edit": str("optional: the event ID of one of the account's own messages that text replaces. " +
+				"Takes only room and text"),
+			"file": str("optional: the absolute path of a file on this machine to send; text, if given, is its caption. " +
+				"Not with thread, reply_to or edit"),
+		}, "room"),
 		run: (*server).sendMessage,
 	},
 }
@@ -322,6 +366,9 @@ type messageView struct {
 	ReplyTo string `json:"reply_to,omitempty"`
 	// Attachment is the file the message carries, which get_attachment fetches.
 	Attachment *attachmentView `json:"attachment,omitempty"`
+	// Link opens the message: in its network's apps where they have a link to it, else
+	// in kith.
+	Link string `json:"link"`
 }
 
 // attachmentView is what a message's file is, without its bytes.
@@ -339,7 +386,7 @@ func attachmentOf(m *domain.Media) *attachmentView {
 	return &attachmentView{Kind: string(m.Type), Name: m.Name, Mime: m.Mime, Size: m.Size}
 }
 
-func (s *server) view(msg domain.Message, withRoom bool) messageView {
+func (s *server) view(room domain.Room, msg domain.Message, withRoom bool) messageView {
 	// Mentions name people as everyone else is named here: as kithd names them.
 	body, _ := domain.ResolveMentions(msg.Body, msg.Mentions, func(mn domain.Mention, words string) string {
 		return cmp.Or(mn.KnownAs, mn.Known, words)
@@ -354,6 +401,7 @@ func (s *server) view(msg domain.Message, withRoom bool) messageView {
 		Thread:     string(msg.ThreadRoot),
 		ReplyTo:    string(msg.ReplyTo),
 		Attachment: attachmentOf(msg.Media),
+		Link:       s.link(room, msg.ID),
 	}
 	if withRoom {
 		out.Room = string(msg.RoomID)
@@ -362,6 +410,37 @@ func (s *server) view(msg domain.Message, withRoom bool) messageView {
 		out.Body, out.Attachment = "(deleted)", nil
 	}
 	return out
+}
+
+// link is the link to event in room, as `[agent] links` asks.
+func (s *server) link(room domain.Room, event domain.EventID) string {
+	if s.kithLinks {
+		return domain.KithLink(room.ID, event)
+	}
+	return domain.MessageLink(room, event, s.webs[domain.OwnerOf(room.ID)])
+}
+
+// knowWebs asks the daemon for the accounts' web addresses when a Slack room among
+// rooms has none yet; they hardly change, so they are kept. A failed read leaves those
+// messages with their web client's links, by team ID.
+func (s *server) knowWebs(ctx context.Context, rooms ...domain.RoomID) {
+	if s.kithLinks || !slices.ContainsFunc(rooms, func(room domain.RoomID) bool {
+		return domain.NetworkOf(string(room)) == domain.ProtocolSlack && s.webs[domain.OwnerOf(room)] == ""
+	}) {
+		return
+	}
+	accounts, err := s.backend.Accounts(ctx)
+	if err != nil {
+		s.log.Warn("list the accounts failed; Slack messages link by team ID", "err", err)
+	}
+	if s.webs == nil {
+		s.webs = map[domain.RoomOwner]string{}
+	}
+	for _, a := range accounts {
+		if a.Web != "" {
+			s.webs[a.On] = a.Web
+		}
+	}
 }
 
 func args[T any](raw json.RawMessage) (T, error) {
