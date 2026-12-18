@@ -913,7 +913,7 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 // the config without the accounts a bridge of higher priority holds, and hears the
 // other bridges' beats through paired's mesh loop.
 func standbyFor(log *slog.Logger, backend served, state *daemon.State, streams *daemon.Streams, paired *daemon.Devices) *daemon.Standby {
-	standby := daemon.NewStandby(log, state, paired.Self(), backend.storage.StandbyPath(), streams.AccountsChanged,
+	standby := daemon.NewStandby(log, state, paired.Self, backend.storage.StandbyPath(), streams.AccountsChanged,
 		func(ctx context.Context, network string, cfg config.Config) {
 			for _, n := range backend.networks {
 				if string(n.Network()) == network {

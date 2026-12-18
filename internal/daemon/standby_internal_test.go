@@ -486,7 +486,7 @@ func TestStandbyHandsEachNetworkOneAccountAtATime(t *testing.T) {
 	var calls []handed
 	path := filepath.Join(t.TempDir(), "standby.toml")
 	online := map[string]bool{} // before the networks start, none is listed
-	s := NewStandby(slog.New(slog.DiscardHandler), state, "b", path, nil,
+	s := NewStandby(slog.New(slog.DiscardHandler), state, func() string { return "b" }, path, nil,
 		func(_ context.Context, network string, c config.Config) {
 			if network == "Signal" {
 				calls = append(calls, handed{c.Signal.AccountNames()})
@@ -533,7 +533,7 @@ func TestStandbyHandsEachNetworkOneAccountAtATime(t *testing.T) {
 	if len(prev) != 0 {
 		t.Fatalf("handed last %v, want both accounts let go to the higher bridge", prev)
 	}
-	again := NewStandby(slog.New(slog.DiscardHandler), state, "b", path, nil, func(context.Context, string, config.Config) {},
+	again := NewStandby(slog.New(slog.DiscardHandler), state, func() string { return "b" }, path, nil, func(context.Context, string, config.Config) {},
 		func(context.Context) ([]domain.Account, error) { return nil, nil })
 	if on := again.saved["Signal\x00IL"].On; on != string(domain.AccountRooms(domain.ProtocolSignal, "il")) {
 		t.Fatalf("after a restart IL's owner is %q, want the one learned", on)

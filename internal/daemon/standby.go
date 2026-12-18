@@ -213,7 +213,9 @@ type Standby struct {
 	accounts func(ctx context.Context) ([]domain.Account, error)
 	// path keeps each account's owner and when it was last caught up across restarts.
 	path string
-	self string
+	// self is this bridge's device ID, "" while its key cannot be had: equal priorities
+	// go to the lower ID, so it is asked again until known.
+	self func() string
 
 	// applying is held while networks are handed a config, so a reload and a step
 	// never interleave.
@@ -236,11 +238,11 @@ type standbySaved struct {
 	CaughtUp time.Time `toml:"caught_up"`
 }
 
-// NewStandby returns kithd's standby, self being its device ID. hand gives one network
+// NewStandby returns kithd's standby, self saying its device ID. hand gives one network
 // its config; accounts lists the connected accounts; told says the beat changed; path
 // is where it keeps what it learned of each account.
 func NewStandby(
-	log *slog.Logger, state *State, self, path string, told func(),
+	log *slog.Logger, state *State, self func() string, path string, told func(),
 	hand func(ctx context.Context, network string, cfg config.Config),
 	accounts func(ctx context.Context) ([]domain.Account, error),
 ) *Standby {
@@ -264,14 +266,10 @@ func (s *Standby) UseConfig(ctx context.Context, cfg config.Config) {
 	defer s.applying.Unlock()
 	s.mu.Lock()
 	s.cfg = cfg
-	if s.rule == nil || s.rule.times != times {
-		start := time.Now()
-		marks := map[string]*standbyMark{}
-		if s.rule != nil {
-			start, marks = s.rule.start, s.rule.marks
-		}
-		s.rule = &standbyRule{times: times, self: s.self, start: start, marks: marks}
+	if s.rule == nil {
+		s.rule = newStandbyRule(times, "", time.Now())
 	}
+	s.rule.times = times
 	s.mu.Unlock()
 	verdicts := s.decide(ctx, time.Now())
 	s.mu.Lock()
@@ -406,6 +404,9 @@ func (s *Standby) decide(ctx context.Context, now time.Time) map[string]standbyV
 	peers := make([]standbyPeer, 0, len(s.peers))
 	for _, p := range s.peers {
 		peers = append(peers, *p)
+	}
+	if s.rule.self == "" {
+		s.rule.self = s.self()
 	}
 	verdicts := s.rule.step(now, own, peers)
 	s.keepLocked(own)
