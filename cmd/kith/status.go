@@ -46,10 +46,14 @@ func showStatus(out io.Writer, version string, rows []daemon.NetworkStatus, now 
 	if len(rows) == 0 {
 		b.WriteString("No accounts. `kith login <network>` adds one.\n")
 	}
-	for _, n := range rows {
+	for i := range rows {
+		n := &rows[i]
 		held, why := n.Held(now)
 		state := "held"
-		if !held {
+		switch {
+		case n.Standby:
+			state = "standby"
+		case !held:
 			state = "stuck"
 		}
 		heard := "never heard"

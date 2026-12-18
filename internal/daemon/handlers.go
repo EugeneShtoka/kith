@@ -922,14 +922,16 @@ func (s *server) Status(ctx context.Context, _ *req[v1.StatusRequest]) (*resp[v1
 
 func (s *server) status(ctx context.Context) *v1.StatusResponse {
 	ready, syncedAt, lastErr := s.State.Snapshot()
-	out := &v1.StatusResponse{Ready: ready, LastError: lastErr, Version: s.Version}
+	out := &v1.StatusResponse{Ready: ready, LastError: lastErr, Version: s.Version, Priority: s.State.Priority()}
 	if !syncedAt.IsZero() {
 		out.SyncedAt = timestamppb.New(syncedAt)
 	}
-	for _, n := range s.State.Networks(ctx, time.Now()) {
+	networks := s.State.Networks(ctx, time.Now())
+	for i := range networks {
+		n := &networks[i]
 		row := &v1.NetworkStatus{
 			Network: n.Network, Account: n.Account, Phase: phaseToProto(n.Phase), Detail: n.Detail,
-			CaughtUp: n.CaughtUp, NotOurs: n.NotOurs, KeysReady: n.KeysReady,
+			CaughtUp: n.CaughtUp, NotOurs: n.NotOurs, KeysReady: n.KeysReady, Standby: n.Standby, HeldBy: n.HeldBy,
 		}
 		if !n.At.IsZero() {
 			row.OnlineAt = timestamppb.New(n.At)

@@ -15,6 +15,7 @@ func TestLoggedOutNotice(t *testing.T) {
 		{Network: "WhatsApp", Account: "home", Phase: daemon.PhaseOnline},
 		{Network: "WhatsApp", Account: "work", Phase: daemon.PhaseLoggedOut, Detail: "not linked yet; run `kith login whatsapp work`"},
 		{Network: "WhatsApp", Account: "us", Phase: daemon.PhaseConnecting},
+		{Network: "Signal", Account: "spare", Phase: daemon.PhaseLoggedOut, Detail: "no longer in the config", Standby: true},
 	}
 	got := loggedOutNotice(rows)
 	for _, want := range []string{"@me:x", "no saved session; run `kith login`", "not linked yet; run `kith login whatsapp work`"} {
@@ -22,7 +23,7 @@ func TestLoggedOutNotice(t *testing.T) {
 			t.Errorf("notice = %q, want it to contain %q", got, want)
 		}
 	}
-	if strings.Contains(got, "home") || strings.Contains(got, "us") {
+	if strings.Contains(got, "home") || strings.Contains(got, "us") || strings.Contains(got, "spare") {
 		t.Errorf("notice = %q, names an account that is not logged out", got)
 	}
 	if got := loggedOutNotice(rows[1:2]); got != "" {

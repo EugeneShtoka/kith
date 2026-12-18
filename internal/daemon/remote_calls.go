@@ -919,6 +919,7 @@ func (r *Remote) Networks(ctx context.Context) ([]NetworkStatus, error) {
 		row := NetworkStatus{
 			Network: n.GetNetwork(), Account: n.GetAccount(), Phase: protoToPhase(n.GetPhase()), Detail: n.GetDetail(),
 			CaughtUp: n.GetCaughtUp(), NotOurs: n.GetNotOurs(), KeysReady: n.GetKeysReady(),
+			Standby: n.GetStandby(), HeldBy: n.GetHeldBy(),
 		}
 		if ts := n.GetOnlineAt(); ts != nil {
 			row.At = ts.AsTime().Local()
@@ -948,6 +949,9 @@ func (r *Remote) AccountStates(ctx context.Context) ([]domain.AccountStatus, err
 	}
 	out := make([]domain.AccountStatus, 0, len(resp.GetNetworks()))
 	for _, n := range resp.GetNetworks() {
+		if n.GetStandby() {
+			continue // left to a higher bridge on purpose: not down
+		}
 		out = append(out, domain.AccountStatus{
 			Network: domain.Protocol(n.GetNetwork()), Account: n.GetAccount(), Phase: protoToPhase(n.GetPhase()),
 			Detail: n.GetDetail(), Bridge: n.GetBridge(),

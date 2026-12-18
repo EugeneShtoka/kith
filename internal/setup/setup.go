@@ -53,7 +53,7 @@ func Validate(cfg config.Config) error {
 		BridgeContacts(cfg.BridgeContacts),
 		DefaultAccounts(cfg),
 		GUITheme(cfg.GUI.Theme),
-		errOf(Failover(cfg.Failover)),
+		errOf(StandbyOf(cfg.Failover)),
 		identityPictures(cfg.Display.Identities),
 	} {
 		if err != nil {

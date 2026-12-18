@@ -1698,7 +1698,7 @@ message StatusResponse {
   // bridges apart in what they serve.
   string version = 8;
   // priority is this bridge's standby priority, higher first; 0 is none, always active
-  // (design-failover.md, call 3). Always 0 until standby bridges are built.
+  // (design-failover.md, call 3): [failover] priority in its config.toml.
   int32 priority = 9;
 }
 
@@ -1764,6 +1764,12 @@ message NetworkStatus {
   // set only by kith-proxy, which takes each account from the bridge where it is
   // active (design-failover.md, call 2). Unset from kithd itself.
   string bridge = 10;
+  // On standby: this bridge leaves the account to one of higher priority, connecting it
+  // only now and then to stay linked (design-failover.md, step 6). Never held.
+  bool standby = 11;
+  // The bridge of higher priority holding the account while it is on standby here, by
+  // its name in the mesh's roster; empty while none does and this one waits to take it.
+  string held_by = 12;
 }
 
 message SelvesRequest {}

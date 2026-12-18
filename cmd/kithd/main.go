@@ -574,6 +574,7 @@ func serve(
 	var syncErr error
 	// Before Serve answers: a client polling Status must not see a daemon waiting for
 	// nothing yet.
+	w.standby.UseConfig(ctx, cfg) // before the networks start: nothing a higher bridge holds connects
 	w.state.Expect(expected(ctx, log, backend)...)
 	w.run(ctx, &wg, log, backend, file)
 	wg.Go(func() {
@@ -589,7 +590,7 @@ func serve(
 	defer scheduler.Stop()
 	logins := backend.logins(ctx, log, w.languages)
 	log.Info("serving", "socket", lock.Socket(), "version", buildinfo.String("kithd"))
-	reload := reloader(log, file, relevel, cutoff, backend, w.state, w.streams, w.notifications, w.names, w.paired, w.backupWarning)
+	reload := reloader(log, file, relevel, cutoff, backend, w.state, w.streams, w.notifications, w.names, w.paired, w.backupWarning, w.standby)
 	cfgFile := watchConfig(ctx, log, file, w.paired, w.notifications.ConfigSays, backend.checkConfig, reload)
 	err = daemon.Serve(ctx, ln, &daemon.Daemon{
 		Backend:       backend,
@@ -748,6 +749,7 @@ func reloader(
 	names *daemon.Names,
 	paired *daemon.Devices,
 	backupWarning *daemon.BackupWarning,
+	standby *daemon.Standby,
 ) daemon.Reload {
 	// One reload at a time: interleaved ones would mix both files' settings.
 	var one sync.Mutex
@@ -770,9 +772,7 @@ func reloader(
 		if state.UseConfig(reloaded) { // a removed account's row goes before its runner stops
 			streams.AccountsChanged()
 		}
-		for _, n := range backend.networks {
-			n.UseConfig(ctx, reloaded)
-		}
+		standby.UseConfig(ctx, reloaded) // each network, less the accounts on standby
 		paired.Listen(reloaded.Remote.Listen)
 		backupWarning.Use(backupFolders(backend.storage, reloaded))
 		if err := notifications.Reload(reloaded); err != nil {
@@ -802,6 +802,9 @@ type workers struct {
 	languages *daemon.Languages
 	// backupWarning warns about a scheduled backups folder that does not keep them.
 	backupWarning *daemon.BackupWarning
+	// standby hands the networks the config without the accounts a higher bridge
+	// holds (design-failover.md, step 6).
+	standby *daemon.Standby
 	// maintenance is held by the cache's vacuum and the daily backup, so they never
 	// run at once: the vacuum would put itself off while the backup reads the cache.
 	maintenance sync.Mutex
@@ -815,6 +818,7 @@ func (w *workers) run(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger,
 	wg.Go(func() { w.refresher.Run(ctx) })
 	wg.Go(func() { w.backups.Run(ctx) })
 	wg.Go(func() { w.languages.Run(ctx) })
+	wg.Go(func() { w.standby.Run(ctx) })
 	wg.Go(func() { vacuumCache(ctx, log, backend.cache, &w.maintenance) })
 	if backend.archive != nil {
 		wg.Go(func() { backend.archive.Run(ctx) })
@@ -858,12 +862,15 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 	// cache looks like no rooms.
 	state := heartbeat(log, backend, streams, notifications)
 	state.UseConfig(cfg)
+	paired := pairedDevices(backend, cfg, log)
+	standby := standbyFor(log, backend, state, streams, paired)
 	for _, n := range backend.networks {
 		n.OnStatus(func(s domain.AccountStatus) {
 			backend.ForgetMe() // who you are on it may have changed with it
 			notifications.AccountChanged(s, state.Report(daemon.StatusOf(s), time.Now()))
 			languages.Status(s)
 			streams.AccountsChanged() // attached clients reread the account states
+			standby.Changed()
 		})
 		// A network rewriting its own rooms needs the scope reread and clients told; one whose
 		// rooms went stale needs the refresher, which refreshes every network (not for the
@@ -888,7 +895,6 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 		refresher.Changed()
 		backups.Soon()
 	})
-	paired := pairedDevices(backend, cfg, log)
 	return &workers{
 		notifications: notifications,
 		refresher:     refresher,
@@ -899,7 +905,24 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 		paired:        paired,
 		languages:     languages,
 		backupWarning: warnAboutBackups(log, backend.storage, cfg, streams),
+		standby:       standby,
 	}, nil
+}
+
+// standbyFor is kithd's standby (design-failover.md, step 6): it hands each network
+// the config without the accounts a bridge of higher priority holds, and hears the
+// other bridges' beats through paired's mesh loop.
+func standbyFor(log *slog.Logger, backend served, state *daemon.State, streams *daemon.Streams, paired *daemon.Devices) *daemon.Standby {
+	standby := daemon.NewStandby(log, state, paired.Self(), backend.storage.StandbyPath(), streams.AccountsChanged,
+		func(ctx context.Context, network string, cfg config.Config) {
+			for _, n := range backend.networks {
+				if string(n.Network()) == network {
+					n.UseConfig(ctx, cfg)
+				}
+			}
+		}, backend.Accounts)
+	paired.UseStandby(standby)
+	return standby
 }
 
 // heartbeat is the daemon's State with each network's evidence of being alive wired

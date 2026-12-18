@@ -384,6 +384,66 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   account but whose beat cannot reach the standby one, Google Messages taken by a lower
   bridge while a higher one still holds it.
 
+**As built** (2026-12-18):
+
+- **The priority is `[failover] priority` in `config.toml`**, a key of the machine's own
+  (`config.Local`), not `[bridge] priority` in `device.toml`: kithd never reads
+  `device.toml`, and `[bridge]` cannot sit beside its `[[bridge]]` list. The standby
+  hold times are `[failover]` keys beside it, shared: `stand_down_after` (2m),
+  `take_over_after` (5m), `standby_connect_every` (24h) and
+  `standby_connect_gmessages_every` (240h: Google Messages' connect takes the one web
+  session from the bridge using it; decided 2026-12-18). The beat's `priority` is it.
+- **Standing down is the config without the account.** kithd hands each network the
+  config less its accounts on standby (`config.WithoutAccounts`), which every adapter
+  already treats as a removed account: connection closed, session and rooms kept. One
+  account changes per call, so Signal never reads one gone and one come as a rename.
+  `State` marks those rows `standby` with `held_by` (new `NetworkStatus` fields 11 and
+  12); `Held` says a standby account is not held, even while it connects to stay
+  linked, so neither a client nor another bridge takes it from there.
+- **The rule** (`standbyRule`) goes by the beats this bridge hears itself, through the
+  mesh's dialers (`Devices.followBeat`, one `Beat` stream per roster bridge while the
+  priority is set): a bridge above is one of higher priority, or equal and a lower
+  ID, heard at least once. An account connects at kithd's start unless a bridge above
+  holds it once all are heard (or failed), up to 10 s; one whose owner was never
+  learned here connects to learn it. It stands down after a bridge above has held it
+  for `stand_down_after`, and connects again after none has for `take_over_after`.
+- **Staying linked**: each account's owner and last catch-up here are kept in
+  `standby-<instance>.toml` in the state dir. A standby account connects once its
+  interval has passed since, until caught up on that connect (a row left from before
+  does not count), or for 15 minutes; one that did not catch up is tried again after
+  an hour. One never seen is counted from when first seen.
+- **Shown**: `kith status` on the bridge says "standby" and why; neither the TUI's
+  down mark nor kith's logged-out notice counts a standby account; the desktop's
+  status table says who holds it. The proxy reads the beat with the same mapping
+  (`daemon.BeatStatus`), so a standby account is never taken from its bridge.
+- **Failure review**: `TestEachAccountSettlesOnTheHighestBridgeHoldingIt` runs two or
+  three bridges, each with its own rule, beats judged by `Held` on the receiver's clock,
+  through every sequence of links dropped, silent and healed, bridges down and back
+  (a fresh rule), the account stuck and not at each, and time passing (two bridges to
+  four events, three to three or two), from settled starts, started together, clocks
+  60 s apart, two of equal priority, and the lowest ranked first. Settled, each bridge
+  not stuck holds the account exactly when no bridge above it that it hears does, and
+  bridges all stuck still connect it; on the way, none stands down or takes over
+  before its hold time by the model's own record of what it was shown.
+  `TestAStandbyAccountConnectsToStayLinked` and
+  `TestStandbyHandsEachNetworkOneAccountAtATime` cover the visits and the handing.
+  Each of these failed them: freshness or the open stream left out of holding, no
+  ID tie-break or the wrong way round, standing down or taking over at once or never,
+  no first wait, a held-since kept across a break, an old row counted as caught up, no
+  Google Messages interval, no visit limit, no wait before a retry, every change handed
+  in one call, and `Held` ignoring standby. The hold-time checks bound both ways: no
+  move before its time, and none left undone after it.
+  Left: beats are not relayed, so with a link cut between two bridges that both reach
+  a third, both connect (the partition case, tolerated); a clock apart by more than a
+  network's alive window less its gap misjudges held, as in step 5; **a Google
+  Messages visit makes the higher bridge's session inactive, and its adapter does not
+  take it back** (`BROWSER_INACTIVE` waits), so after a visit the higher bridge stops
+  holding Google Messages and the standby one takes it over 5 minutes later, for good;
+  it needs a live probe of whether Google sends the higher one
+  `BROWSER_INACTIVE_FROM_TIMEOUT` once the visit ends. The probes of open question 8
+  are not run (published figures in the step's board notes: WhatsApp 30 days, Signal
+  45, Google Messages a few weeks). Nothing has run against live bridges.
+
 ## Left as is
 
 - Lowest-latency selection and sending through two bridges at once (decided against).

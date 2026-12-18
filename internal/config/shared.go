@@ -21,7 +21,7 @@ import (
 // every other key is shared by the bridges of a mesh. A new key that names this machine
 // is added here.
 var Local = []string{
-	"allow_token_file", "bridge_contacts", "storage", "remote", "log", "backup",
+	"allow_token_file", "bridge_contacts", "storage", "remote", "log", "backup", "failover.priority",
 	"commands.dir", "phonebook.dir", "spell.command",
 	"complete.model.command", "complete.model.model", "complete.model.threads", "complete.model.port",
 	"matrix.account", "matrix.default", "whatsapp.account", "whatsapp.default",

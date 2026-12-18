@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -41,6 +42,12 @@ type NetworkStatus struct {
 	// KeysReady is, on Matrix, this device cross-signed and holding the key backup's key
 	// or room keys, or no cross-signing to verify against. UseKeys says it.
 	KeysReady bool
+
+	// Standby is the account left to a bridge of higher priority (UseStandby): not held
+	// here, even while it connects to stay linked. HeldBy names the bridge holding it,
+	// empty while none does and this one waits to take it over.
+	Standby bool
+	HeldBy  string
 }
 
 // Held says whether the bridge holds n as of now (design-failover.md, call 2): online,
@@ -49,6 +56,10 @@ type NetworkStatus struct {
 // being held, or why it counts as held while stuck.
 func (n NetworkStatus) Held(now time.Time) (held bool, why string) {
 	switch {
+	case n.Standby && n.HeldBy != "":
+		return false, "on standby: " + n.HeldBy + " holds it"
+	case n.Standby:
+		return false, "on standby: no bridge of higher priority holds it, so this one takes it over soon"
 	case n.NotOurs:
 		return true, "stuck the same on every bridge: " + n.Detail
 	case n.Phase != PhaseOnline:
@@ -115,6 +126,10 @@ type State struct {
 	log   *slog.Logger
 	// keysReady answers NetworkStatus.KeysReady for a Matrix account (UseKeys).
 	keysReady func(ctx context.Context, account string) bool
+	// priority and standby are what UseStandby was told last: standby holds each
+	// account on standby, by key, and the bridge holding it.
+	priority int32
+	standby  map[string]string
 }
 
 // evidence is State's own record of one account's Heard.
@@ -184,8 +199,8 @@ func (s *State) Expect(accounts ...NetworkStatus) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expectSet = true
-	for _, a := range accounts {
-		s.expected[a.key()] = true
+	for i := range accounts {
+		s.expected[accounts[i].key()] = true
 	}
 }
 
@@ -330,6 +345,7 @@ func (s *State) Networks(ctx context.Context, now time.Time) []NetworkStatus {
 		if e := s.heard[out[i].key()]; e != nil && e.answering {
 			out[i].AliveAt = now
 		}
+		out[i].HeldBy, out[i].Standby = s.standby[out[i].key()]
 	}
 	s.mu.Unlock()
 	for i := range out {
@@ -338,6 +354,27 @@ func (s *State) Networks(ctx context.Context, now time.Time) []NetworkStatus {
 		}
 	}
 	return out
+}
+
+// UseStandby sets this bridge's priority and the accounts on standby (Network, Account
+// and HeldBy of each), which Networks marks. It says whether either changed.
+func (s *State) UseStandby(priority int32, standby []NetworkStatus) (changed bool) {
+	set := make(map[string]string, len(standby))
+	for i := range standby {
+		set[standby[i].key()] = standby[i].HeldBy
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed = s.priority != priority || !maps.Equal(s.standby, set)
+	s.priority, s.standby = priority, set
+	return changed
+}
+
+// Priority is this bridge's standby priority, as UseStandby was told.
+func (s *State) Priority() int32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.priority
 }
 
 // Synced records a sync response at t, making the daemon ready and clearing the error.

@@ -1224,6 +1224,22 @@ listen = []
 stale_after = "90s"
 # How long a higher bridge must hold an account before it moves back there.
 move_back_after = "2m"
+# Standby: a bridge with a priority (this machine's own, never shared) connects only
+# the accounts no bridge of higher priority holds; one with none, or 0, connects every
+# account, as without failover. Equal priorities go to the lower bridge ID. Clients
+# take each account from the highest bridge holding it, by the same priorities.
+# priority = 10
+# How long a higher bridge must hold an account before a standby bridge lets it go.
+stand_down_after = "2m"
+# How long a standby bridge waits with no higher bridge holding an account before it
+# connects it.
+take_over_after = "5m"
+# How often a standby bridge connects each account it stands by for, until caught up,
+# so the network does not drop it as an idle linked device.
+standby_connect_every = "24h"
+# The same for Google Messages, whose connect takes the one web session from the
+# bridge using it.
+standby_connect_gmessages_every = "240h"
 # Your own commands: `/zoom` runs the executable `zoom` in `dir`, and its stdout lands
 # in the composer for you to send or not. A non-zero exit, timeout or empty output
 # leaves the composer untouched and says why. Built-ins of the same name win.

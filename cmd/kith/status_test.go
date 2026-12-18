@@ -20,6 +20,7 @@ func TestShowStatusSaysHeldOrStuckAndWhy(t *testing.T) {
 		{Network: "Signal", Account: "home", Phase: daemon.PhaseOnline, At: now.Add(-time.Minute), AliveAt: now},
 		{Network: "Google Messages", Account: "home", Phase: daemon.PhaseOnline, NotOurs: true, Detail: "the phone is not answering"},
 		{Network: "Telegram", Account: "home", Phase: daemon.PhaseConnecting, Detail: "Telegram cannot be reached"},
+		{Network: "Slack", Account: "work", Phase: daemon.PhaseLoggedOut, Standby: true, HeldBy: "homelab"},
 	}
 	var out strings.Builder
 	showStatus(&out, "dev 0123456789ab", rows, now)
@@ -30,6 +31,7 @@ func TestShowStatusSaysHeldOrStuckAndWhy(t *testing.T) {
 		"Signal home: stuck (heard 0s ago): catching up since it connected",
 		"Google Messages home: held (never heard): stuck the same on every bridge: the phone is not answering\n",
 		"Telegram home: stuck (never heard): connecting: Telegram cannot be reached\n",
+		"Slack work: standby (never heard): on standby: homelab holds it\n",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("kith status lacks %q:\n%s", want, out.String())
