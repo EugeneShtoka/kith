@@ -112,3 +112,14 @@ func TestLinkAtIsWhereTheLinkIsDrawn(t *testing.T) {
 		t.Errorf("link under plain text is %q, want none", got)
 	}
 }
+
+// A right-to-left run draws inside the text's box: its first letter in logical order is
+// its rightmost, and the rest are left of it, not left of the box.
+func TestRightToLeftDrawsInsideTheBox(t *testing.T) {
+	st, dims := laidOut(t, 120, span("שלום לכולם, מה שלומכם היום? hello"))
+	for _, c := range st.clusters {
+		if c.box.Min.X < 0 || c.box.Max.X > dims.Size.X {
+			t.Fatalf("%q is drawn at x %d..%d, outside the box 0..%d", st.text[c.start:c.end], c.box.Min.X, c.box.Max.X, dims.Size.X)
+		}
+	}
+}
