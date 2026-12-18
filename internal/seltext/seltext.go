@@ -105,6 +105,16 @@ func (t TextStyle) iterateSpan(gtx layout.Context, maxWidth int, span SpanStyle,
 			break
 		}
 	}
+	// The piece starts at its leftmost glyph: the first glyph in logical order is the
+	// rightmost of a right-to-left run, and an RTL paragraph is aligned right.
+	drawn := macro.Stop()
+	macro = op.Record(gtx.Ops)
+	shift := op.Offset(image.Pt(-ti.bounds.Min.X, 0)).Push(gtx.Ops)
+	drawn.Add(gtx.Ops)
+	shift.Pop()
+	for k := range ti.clusters {
+		ti.clusters[k].box = ti.clusters[k].box.Sub(image.Pt(ti.bounds.Min.X, 0))
+	}
 	return macro.Stop(), ti
 }
 
