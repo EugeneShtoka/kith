@@ -53,6 +53,7 @@ func Validate(cfg config.Config) error {
 		BridgeContacts(cfg.BridgeContacts),
 		DefaultAccounts(cfg),
 		GUITheme(cfg.GUI.Theme),
+		errOf(Failover(cfg.Failover)),
 		identityPictures(cfg.Display.Identities),
 	} {
 		if err != nil {
@@ -86,6 +87,7 @@ func ValidateDevice(dev config.Device) error {
 		Bridges(dev.Bridges),
 		ProfileInUse(dev.ProfileInUse),
 		GUITheme(dev.GUI.Theme),
+		errOf(Failover(dev.Failover)),
 	} {
 		if err != nil {
 			return err

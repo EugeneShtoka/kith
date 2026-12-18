@@ -135,3 +135,30 @@ func attachableWith(t *testing.T, backend *countingBackend) Model {
 	m.openRoom = mx + "!a:x"
 	return m.clearStatus()
 }
+
+// The accounts served from a bridge other than the one this device joined show beside
+// the connection line; served from that one alone, or from kithd itself, nothing does.
+func TestABridgeFailedOverToIsOnScreen(t *testing.T) {
+	t.Parallel()
+	m := attachable(t)
+	m.conf.device.Bridges = []config.Bridge{{Name: "home"}, {Name: "vps"}}
+	for _, tc := range []struct {
+		name    string
+		bridges []string
+		want    string
+	}{
+		{"kithd itself", []string{"", ""}, ""},
+		{"all from the joined bridge", []string{"home", "home"}, ""},
+		{"one moved", []string{"home", "vps"}, "via home, vps"},
+		{"all moved", []string{"vps", "vps"}, "via vps"},
+	} {
+		var states []domain.AccountStatus
+		for i, b := range tc.bridges {
+			states = append(states, domain.AccountStatus{Network: domain.ProtocolWhatsApp, Account: string(rune('a' + i)), Phase: domain.AccountOnline, Bridge: b})
+		}
+		got := strings.TrimSpace(stripStyles(update(t, m, accountStatesMsg{states: states}).connectionBadge()))
+		if got != tc.want {
+			t.Errorf("%s: connectionBadge() = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

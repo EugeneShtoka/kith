@@ -31,7 +31,8 @@ type Device struct {
 	Complete      DeviceComplete      `toml:"complete"`
 	Assist        DeviceAssist        `toml:"assist"`
 	Commands      DeviceCommands      `toml:"commands"`
-	GUI           GUI                 `toml:"gui"` // graphical clients' on this device, over the bridge's key by key
+	GUI           GUI                 `toml:"gui"`      // graphical clients' on this device, over the bridge's key by key
+	Failover      Failover            `toml:"failover"` // this device's, over the bridge's key by key
 	UserCommands  []Command           `toml:"command"`
 	Bridges       []Bridge            `toml:"bridge"`
 	// ProfileInUse is the [[profile]] a window (the TUI, the desktop) runs in, as it was

@@ -4,6 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"path"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -15,26 +18,23 @@ import (
 	"github.com/EugeneShtoka/kith/internal/daemon"
 )
 
-// proxy serves this machine's clients: forwarded to the bridge while it answers, from
-// the store while it does not (held). With no store (no keyring to seal one with) it
-// only forwards.
+// proxy serves this machine's clients: each call forwarded to the bridge its account
+// is served from while a bridge answers, the answers that list accounts merged across
+// them, and from the store while none does (held). The message stream is the store's
+// always. With no store (no keyring to seal one with) it only forwards.
 type proxy struct {
-	up    daemon.Upstream
-	store *clientstore.Store
-	// path is the store's file, deleted when the bridge refuses this device's key.
-	path   string
-	client backendv1connect.BackendServiceClient
-	state  *state
+	routes *routes
+	store  *clientstore.Store
+	// path is the store's file, deleted when the first bridge refuses this device's key.
+	path  string
+	state *state
 	// gone is the store deleted: the proxy only forwards from then on.
 	gone atomic.Bool
 	log  *slog.Logger
 }
 
-func newProxy(ctx context.Context, up daemon.Upstream, store *clientstore.Store, path string, log *slog.Logger) *proxy {
-	p := &proxy{
-		up: up, store: store, path: path, log: log,
-		client: backendv1connect.NewBackendServiceClient(up.Client, up.Scheme+"://kithd"),
-	}
+func newProxy(ctx context.Context, rt *routes, store *clientstore.Store, path string, log *slog.Logger) *proxy {
+	p := &proxy{routes: rt, store: store, path: path, log: log}
 	// A store holding a profile answers at once, before the bridge has said a word: a
 	// client starting offline is answered, and one starting online is switched over in
 	// liveAfter.
@@ -68,10 +68,10 @@ func (p *proxy) keepHeard(ctx context.Context, t time.Time) {
 	}
 }
 
-// handler serves BackendService (daemon.HandleBackend): each call forwarded or held as
-// the proxy stands as it arrives, and ended when it switches.
+// handler serves BackendService (daemon.HandleBackend): each call routed, merged or held
+// as the proxy stands as it arrives, and ended when it switches between held and live.
 func (p *proxy) handler() http.Handler {
-	forward := p.up.Forward(p.log)
+	_, viaMerged := backendv1connect.NewBackendServiceHandler(&merged{routes: p.routes})
 	fromStore := http.NotFoundHandler()
 	if p.store != nil {
 		_, fromStore = backendv1connect.NewBackendServiceHandler(&held{store: p.store, heard: p.state.heardAt},
@@ -83,43 +83,50 @@ func (p *proxy) handler() http.Handler {
 		ctx, cancel := within(r.Context(), turn)
 		defer cancel()
 		r = r.WithContext(ctx)
-		if isHeld && !p.gone.Load() {
+		name := path.Base(r.URL.Path)
+		switch {
+		case p.store != nil && !p.gone.Load() && (isHeld || name == "Messages"):
 			fromStore.ServeHTTP(w, r)
-			return
+		case slices.Contains(mergedMethods, name):
+			viaMerged.ServeHTTP(w, r)
+		default:
+			p.route(w, r)
 		}
-		forward.ServeHTTP(w, r)
 	}))
 	return mux
 }
 
-// run keeps the store current and the proxy held or live until ctx ends.
+// run follows the bridges' beats, and keeps the store current and the proxy held or
+// live, until ctx ends.
 func (p *proxy) run(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() { p.routes.run(ctx) })
 	if p.store == nil {
 		<-ctx.Done()
 		return
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go newSyncer(p.store, p.client, p.log).run(ctx)
+	wg.Go(func() { newSyncer(p.store, p.routes, p.log).run(ctx) })
 	p.watch(ctx, cancel)
 }
 
-// watch asks the bridge whether it answers every probeEvery, and switches the proxy by
-// hysteresis. A bridge refusing this device's key has the store deleted (decision 8):
-// a machine unpaired keeps nothing it was unpaired from; stop then ends the syncer.
+// watch asks the bridges whether one answers every probeEvery, and switches the proxy
+// by hysteresis. The first bridge, the one joined, refusing this device's key has the
+// store deleted (decision 8): a machine unpaired keeps nothing it was unpaired from;
+// stop then ends the syncer.
 func (p *proxy) watch(ctx context.Context, stop context.CancelFunc) {
 	var h hysteresis
 	var kept time.Time
 	t := time.NewTicker(probeEvery)
 	defer t.Stop()
 	for {
-		pctx, cancel := context.WithTimeout(ctx, probeWait)
-		_, err := p.client.Status(pctx, connect.NewRequest(&v1.StatusRequest{}))
-		cancel()
+		err := p.probe(ctx)
 		if ctx.Err() != nil {
 			return
 		}
-		if err != nil && connect.CodeOf(p.up.Failure(err)) == connect.CodePermissionDenied {
+		if err != nil && connect.CodeOf(p.routes.bridges[0].up.Failure(err)) == connect.CodePermissionDenied {
 			p.refused(stop)
 			return
 		}
@@ -143,6 +150,25 @@ func (p *proxy) watch(ctx context.Context, stop context.CancelFunc) {
 		case <-t.C:
 		}
 	}
+}
+
+// probe asks every bridge for its status at once: nil when one answers, else the first
+// bridge's failure.
+func (p *proxy) probe(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, probeWait)
+	defer cancel()
+	errs := make([]error, len(p.routes.bridges))
+	var wg sync.WaitGroup
+	for i, b := range p.routes.bridges {
+		wg.Go(func() { _, errs[i] = b.client.Status(ctx, connect.NewRequest(&v1.StatusRequest{})) })
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err == nil {
+			return nil
+		}
+	}
+	return errs[0]
 }
 
 // refused deletes the store: the bridge refused this device's key.

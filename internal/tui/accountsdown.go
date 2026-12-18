@@ -2,6 +2,7 @@ package tui
 
 import (
 	"maps"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -84,6 +85,12 @@ func (m Model) handleAccountStates(msg accountStatesMsg) (Model, tea.Cmd) {
 		}
 	}
 	m.downAccounts = accountsDown{down: down, owners: owners}
+	m.link.bridges = nil
+	for _, s := range msg.states {
+		if s.Bridge != "" && !slices.Contains(m.link.bridges, s.Bridge) {
+			m.link.bridges = append(m.link.bridges, s.Bridge)
+		}
+	}
 	return m, nil
 }
 

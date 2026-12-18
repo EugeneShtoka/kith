@@ -942,13 +942,16 @@ func (r *Remote) Version(ctx context.Context) (string, error) {
 
 // AccountStates is Networks as the networks report them (api.AccountStates).
 func (r *Remote) AccountStates(ctx context.Context) ([]domain.AccountStatus, error) {
-	rows, err := r.Networks(ctx)
+	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]domain.AccountStatus, 0, len(rows))
-	for _, n := range rows {
-		out = append(out, domain.AccountStatus{Network: domain.Protocol(n.Network), Account: n.Account, Phase: n.Phase, Detail: n.Detail})
+	out := make([]domain.AccountStatus, 0, len(resp.GetNetworks()))
+	for _, n := range resp.GetNetworks() {
+		out = append(out, domain.AccountStatus{
+			Network: domain.Protocol(n.GetNetwork()), Account: n.GetAccount(), Phase: protoToPhase(n.GetPhase()),
+			Detail: n.GetDetail(), Bridge: n.GetBridge(),
+		})
 	}
 	return out, nil
 }

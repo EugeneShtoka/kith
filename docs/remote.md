@@ -357,7 +357,8 @@ A machine whose `device.toml` names a `[[bridge]]` dials it: `kith`, `kith-notif
 here. The config is the
 bridge's, read and changed through it (`:set`, the settings screen); `device.toml` is
 this machine's, and so are the media cache, the log and the scripts in `commands/`
-beside it. With several `[[bridge]]` entries the first is dialed.
+beside it. With several `[[bridge]]` entries the first is dialed, unless `kith-proxy`
+runs here: it hears every one ([Several bridges](#several-bridges)).
 
 - **Addresses in order.** Each address is tried in turn, and the first that answers
   with the bridge's own key is used. One that answers with another key is passed
@@ -393,13 +394,39 @@ beside it. With several `[[bridge]]` entries the first is dialed.
   timeline shows what was held, and anything that needs the bridge (sending, history
   older than the copy, search, a person's card) fails as it does with the bridge out
   of reach. Once the bridge has answered again for 5 seconds, the clients are switched
-  back and read everything from it again. While offline the window says "Offline:
+  back; the message stream goes on where it stood, nothing read again. While offline the window says "Offline:
   showing what this device held at" and when it last heard the bridge, the terminal
   client's status line says "offline · as of" that time, and kith-mcp adds a note
   saying so to every answer. A profile is answered offline only from the
   rooms the bridge last listed for it. The copy is deleted when the bridge refuses
   this device's key and when this machine leaves the bridge; without a keyring there
   is no copy, and the proxy only forwards.
+
+### Several bridges
+
+Where more than one bridge runs the same accounts (each linked as a device of its
+own), `kith-proxy` keeps this machine on the one that holds each account. It fills
+`device.toml`'s `[[bridge]]` list from the mesh's roster every ten minutes, adding a
+bridge the mesh has and dropping one it no longer does, and listens to each bridge's
+heartbeat. An account is taken from the first bridge in the list that holds it:
+connected, caught up and heard within its network's window. When that bridge's
+connection drops the account moves at once; when it says nothing for `stale_after`
+(90 seconds), or the account is stuck there, it moves to the next bridge that holds
+it. It moves back once the first has held it again for `move_back_after` (2 minutes).
+Both are `[failover]` settings, in `config.toml` for every device and in `device.toml`
+for this one.
+
+The clients see one bridge. Each account's rooms, unread counts and messages come from
+its bridge; the message stream resumes at the new bridge from when the last one was
+last heard holding the account, so what reached only the new one is not lost. A
+message sent while its bridge drops is held up to five seconds and sent through the
+next with the same transaction ID, so it goes out once. A file upload in flight
+fails, and the client starts it again. While any account is served from a bridge other
+than the first, the terminal client's status line says "via" and the bridges, and the
+window says so too.
+
+What does not follow an account to its bridge: search, a person's card and the other
+calls that name no account go to the first bridge that answers.
 
 ## Reaching a bridge from outside its network
 
