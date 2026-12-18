@@ -78,6 +78,9 @@ func attach(configPath, profile string) (backend *daemon.Remote, local bool, pal
 	if err != nil {
 		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
 	}
+	if daemon.ProxyAnswers(context.Background(), storage) {
+		socket = storage.ProxySocketPath()
+	}
 	backend = daemon.NewRemote(socket)
 	devicePath = config.DevicePath(path)
 	dev, derr := config.LoadDevice(devicePath)
