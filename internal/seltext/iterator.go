@@ -11,7 +11,6 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
-	"golang.org/x/image/math/fixed"
 )
 
 // textIterator is styledtext's: it measures and paints one line of a span. It also
@@ -20,8 +19,6 @@ type textIterator struct {
 	viewport   image.Rectangle
 	maxLines   int
 	linesSeen  int
-	init       bool
-	firstX     fixed.Int26_6
 	hasNewline bool
 	lineOff    image.Point
 	padding    image.Rectangle
@@ -91,7 +88,7 @@ func (it *textIterator) processGlyph(g text.Glyph, ok bool) (_ text.Glyph, visib
 // record grows the open cluster by g; g's Runes, set on a cluster's last glyph, close
 // it over that many runes of content.
 func (it *textIterator) record(g text.Glyph) {
-	x0, x1 := (g.X - it.firstX).Floor(), (g.X + g.Advance - it.firstX).Ceil()
+	x0, x1 := g.X.Floor(), (g.X + g.Advance).Ceil()
 	if !it.inside {
 		it.inside, it.minX, it.maxX = true, x0, x1
 	} else {
@@ -115,14 +112,10 @@ func (it *textIterator) record(g text.Glyph) {
 // paintGlyph is styledtext's, painting bitmap glyphs (color emoji) too, as widget.Label
 // does.
 func (it *textIterator) paintGlyph(gtx layout.Context, shaper *text.Shaper, glyph text.Glyph, line []text.Glyph) ([]text.Glyph, bool) {
-	if !it.init && glyph.Flags&text.FlagTruncator == 0 {
-		it.firstX = glyph.X
-	}
 	_, visibleOrBefore := it.processGlyph(glyph, true)
 	if it.visible {
-		it.init = true
 		if len(line) == 0 {
-			it.lineOff = image.Point{X: (glyph.X - it.firstX).Floor(), Y: int(glyph.Y)}.Sub(it.viewport.Min)
+			it.lineOff = image.Point{X: glyph.X.Floor(), Y: int(glyph.Y)}.Sub(it.viewport.Min)
 		}
 		line = append(line, glyph)
 	}
