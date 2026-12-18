@@ -1,5 +1,7 @@
 package config
 
+import "slices"
+
 // A NetworkSection is a chat network's table ([whatsapp], [slack], ...) holding its
 // accounts, one record each. Its adapter validates it; adding a network takes a
 // section, a Config field and a line in Networks.
@@ -139,3 +141,23 @@ func (n Instagram) AccountNames() []string {
 
 // DefaultAccount is [instagram] default.
 func (n Instagram) DefaultAccount() string { return n.Default }
+
+// WithoutAccounts is c less every account drop names, by its network (Network()) and
+// name: what a network is handed for its accounts on standby, which it then lets go as
+// it would a removed one.
+func (c Config) WithoutAccounts(drop func(network, name string) bool) Config {
+	c.Matrix.Accounts = without(c.Matrix, c.Matrix.Accounts, func(a MatrixAccount) string { return a.Name }, drop)
+	c.WhatsApp.Accounts = without(c.WhatsApp, c.WhatsApp.Accounts, func(a WhatsAppAccount) string { return a.Name }, drop)
+	c.Slack.Accounts = without(c.Slack, c.Slack.Accounts, func(a SlackAccount) string { return a.Name }, drop)
+	c.Telegram.Accounts = without(c.Telegram, c.Telegram.Accounts, func(a TelegramAccount) string { return a.Name }, drop)
+	c.Messenger.Accounts = without(c.Messenger, c.Messenger.Accounts, func(a MessengerAccount) string { return a.Name }, drop)
+	c.LinkedIn.Accounts = without(c.LinkedIn, c.LinkedIn.Accounts, func(a LinkedInAccount) string { return a.Name }, drop)
+	c.GMessages.Accounts = without(c.GMessages, c.GMessages.Accounts, func(a GMessagesAccount) string { return a.Name }, drop)
+	c.Signal.Accounts = without(c.Signal, c.Signal.Accounts, func(a SignalAccount) string { return a.Name }, drop)
+	c.Instagram.Accounts = without(c.Instagram, c.Instagram.Accounts, func(a InstagramAccount) string { return a.Name }, drop)
+	return c
+}
+
+func without[A any](section NetworkSection, accounts []A, name func(A) string, drop func(network, name string) bool) []A {
+	return slices.DeleteFunc(slices.Clone(accounts), func(a A) bool { return drop(section.Network(), name(a)) })
+}

@@ -14650,7 +14650,7 @@ type StatusResponse struct {
 	// bridges apart in what they serve.
 	Version string `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`
 	// priority is this bridge's standby priority, higher first; 0 is none, always active
-	// (design-failover.md, call 3). Always 0 until standby bridges are built.
+	// (design-failover.md, call 3): [failover] priority in its config.toml.
 	Priority      int32 `protobuf:"varint,9,opt,name=priority,proto3" json:"priority,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -14993,7 +14993,13 @@ type NetworkStatus struct {
 	// The bridge this account is served from, as the device's [[bridge]] list names it:
 	// set only by kith-proxy, which takes each account from the bridge where it is
 	// active (design-failover.md, call 2). Unset from kithd itself.
-	Bridge        string `protobuf:"bytes,10,opt,name=bridge,proto3" json:"bridge,omitempty"`
+	Bridge string `protobuf:"bytes,10,opt,name=bridge,proto3" json:"bridge,omitempty"`
+	// On standby: this bridge leaves the account to one of higher priority, connecting it
+	// only now and then to stay linked (design-failover.md, step 6). Never held.
+	Standby bool `protobuf:"varint,11,opt,name=standby,proto3" json:"standby,omitempty"`
+	// The bridge of higher priority holding the account while it is on standby here, by
+	// its name in the mesh's roster; empty while none does and this one waits to take it.
+	HeldBy        string `protobuf:"bytes,12,opt,name=held_by,json=heldBy,proto3" json:"held_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15094,6 +15100,20 @@ func (x *NetworkStatus) GetKeysReady() bool {
 func (x *NetworkStatus) GetBridge() string {
 	if x != nil {
 		return x.Bridge
+	}
+	return ""
+}
+
+func (x *NetworkStatus) GetStandby() bool {
+	if x != nil {
+		return x.Standby
+	}
+	return false
+}
+
+func (x *NetworkStatus) GetHeldBy() string {
+	if x != nil {
+		return x.HeldBy
 	}
 	return ""
 }
@@ -22737,7 +22757,7 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x03why\x18\x02 \x01(\tR\x03why\"/\n" +
 	"\x1bDismissBackupWarningRequest\x12\x10\n" +
 	"\x03dir\x18\x01 \x01(\tR\x03dir\"\x1e\n" +
-	"\x1cDismissBackupWarningResponse\"\xea\x02\n" +
+	"\x1cDismissBackupWarningResponse\"\x9d\x03\n" +
 	"\rNetworkStatus\x12\x18\n" +
 	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x18\n" +
 	"\aaccount\x18\x02 \x01(\tR\aaccount\x12.\n" +
@@ -22750,7 +22770,9 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\n" +
 	"keys_ready\x18\t \x01(\bR\tkeysReady\x12\x16\n" +
 	"\x06bridge\x18\n" +
-	" \x01(\tR\x06bridge\"\x0f\n" +
+	" \x01(\tR\x06bridge\x12\x18\n" +
+	"\astandby\x18\v \x01(\bR\astandby\x12\x17\n" +
+	"\aheld_by\x18\f \x01(\tR\x06heldBy\"\x0f\n" +
 	"\rSelvesRequest\"\"\n" +
 	"\x0eSelvesResponse\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\"\x12\n" +

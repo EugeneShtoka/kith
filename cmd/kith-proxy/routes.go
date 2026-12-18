@@ -135,7 +135,7 @@ func (r *routes) heard(ctx context.Context, i int, st *v1.StatusResponse, at tim
 		if !ok {
 			continue
 		}
-		held, _ := statusOf(n).Held(at)
+		held, _ := daemon.BeatStatus(n).Held(at)
 		owners[owner] = held
 	}
 	r.mu.Lock()
@@ -168,24 +168,6 @@ func (r *routes) readNames(ctx context.Context, i int, was map[accountName]strin
 	r.names[i] = names
 	r.mu.Unlock()
 	return names
-}
-
-// statusOf is a beat's account as daemon.NetworkStatus.Held reads it.
-func statusOf(n *v1.NetworkStatus) daemon.NetworkStatus {
-	s := daemon.NetworkStatus{
-		Network: n.GetNetwork(), Account: n.GetAccount(), Detail: n.GetDetail(),
-		CaughtUp: n.GetCaughtUp(), NotOurs: n.GetNotOurs(), KeysReady: n.GetKeysReady(),
-	}
-	if n.GetPhase() == v1.NetworkPhase_NETWORK_PHASE_ONLINE {
-		s.Phase = daemon.PhaseOnline
-	}
-	if ts := n.GetOnlineAt(); ts != nil {
-		s.At = ts.AsTime()
-	}
-	if ts := n.GetAliveAt(); ts != nil {
-		s.AliveAt = ts.AsTime()
-	}
-	return s
 }
 
 // choose has the chooser look at the bridges as of now; a move ends the clients'

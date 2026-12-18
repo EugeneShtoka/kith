@@ -59,6 +59,8 @@ type Devices struct {
 	known     []pairedDevice
 	// outOfMesh is this bridge found removed from its mesh, said once.
 	outOfMesh bool
+	// standby hears the other bridges' beats (UseStandby); nil hears none.
+	standby *Standby
 
 	// wake pokes the mesh's loop (mesh.go) when the listeners change.
 	wake chan struct{}

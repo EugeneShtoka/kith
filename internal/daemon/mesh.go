@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 
 	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+	"github.com/EugeneShtoka/kith/internal/api/backend/v1/backendv1connect"
 	pc "github.com/EugeneShtoka/kith/internal/api/backend/v1/protoconv"
 	meshv1 "github.com/EugeneShtoka/kith/internal/api/mesh/v1"
 	"github.com/EugeneShtoka/kith/internal/api/mesh/v1/meshv1connect"
@@ -105,6 +106,9 @@ func (d *Devices) runMesh(ctx context.Context) {
 			dctx, stop := context.WithCancel(ctx)
 			dialers[id] = dialing{addrs: addrs, stop: stop}
 			running.Go(func() { d.dial(dctx, id, addrs, mailboxes[id]) })
+			if d.standbyNow() != nil && !mailboxes[id] {
+				running.Go(func() { d.followBeat(dctx, id, addrs) })
+			}
 		}
 		timer := time.NewTimer(meshRecheck)
 		select {
@@ -604,4 +608,51 @@ func (s *server) MeshStatus(ctx context.Context, _ *req[v1.MeshStatusRequest]) (
 		return nil, rpcErr(err)
 	}
 	return connect.NewResponse(pc.MeshStatusToProto(st)), nil
+}
+
+// UseStandby has the mesh's loop hear every other bridge's beat for s. Call before Serve.
+func (d *Devices) UseStandby(s *Standby) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.standby = s
+}
+
+func (d *Devices) standbyNow() *Standby {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.standby
+}
+
+// Self is this bridge's device ID, or "" while its key cannot be had.
+func (d *Devices) Self() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, self, err := d.identityLocked(); err == nil {
+		return self.String()
+	}
+	return ""
+}
+
+// followBeat hears the beat of the bridge peer, dialed at addrs, for the standby while
+// ctx lasts.
+func (d *Devices) followBeat(ctx context.Context, peer devicekey.ID, addrs []string) {
+	for ctx.Err() == nil {
+		_, cert, _, _, err := d.meshParts()
+		if err != nil {
+			if !sleepUntil(ctx, meshRecheck) {
+				return
+			}
+			continue
+		}
+		name := peer.String()
+		d.mu.Lock()
+		if i := slices.IndexFunc(d.paired, func(p pairedDevice) bool { return p.id == peer }); i >= 0 && d.paired[i].Name != "" {
+			name = d.paired[i].Name
+		}
+		standby := d.standby
+		d.mu.Unlock()
+		hc := dialBridge(cert, peer, addrs)
+		standby.Follow(ctx, peer.String(), name, backendv1connect.NewBackendServiceClient(hc, bridgeBaseURL))
+		hc.CloseIdleConnections()
+	}
 }

@@ -428,6 +428,27 @@ window says so too.
 What does not follow an account to its bridge: search, a person's card and the other
 calls that name no account go to the first bridge that answers.
 
+### Standby bridges
+
+By default every bridge connects all of its accounts. Give one a priority and it
+stands by instead: `[failover] priority` in that bridge's own `config.toml` (a key
+that never crosses to the other bridges). Higher goes first; equal priorities go to the
+lower bridge ID, and a bridge with none never stands by. Clients rank bridges by the
+same priorities before their `[[bridge]]` order.
+
+A bridge with a priority listens to every other bridge's heartbeat and connects only
+the accounts no bridge above it holds. It lets one go once a bridge above has held it
+for `stand_down_after` (2 minutes), and connects it again once none has for
+`take_over_after` (5 minutes). An account on standby keeps its session and its rooms;
+it is connected once every `standby_connect_every` (a day) until caught up, so its
+network does not drop it as an idle linked device, and Google Messages only every
+`standby_connect_gmessages_every` (ten days), since its connect takes the one web
+session from the bridge using it. `kith status` on the standby bridge says
+"standby" and which bridge holds each such account.
+
+A bridge only goes by the heartbeats it hears itself. Two bridges that cannot reach
+each other both connect an account; when they can again, the lower one stands down.
+
 ## Reaching a bridge from outside its network
 
 kith does not find a bridge across the internet by itself, and needs no port opened for

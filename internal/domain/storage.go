@@ -76,6 +76,12 @@ func (s Storage) LanguagesPath() string {
 	return filepath.Join(s.StateDir, "languages-"+s.Instance+".toml")
 }
 
+// StandbyPath is what a standby bridge learned of each account: whose it is and when
+// it was last caught up here.
+func (s Storage) StandbyPath() string {
+	return filepath.Join(s.StateDir, "standby-"+s.Instance+".toml")
+}
+
 // DismissedBackupFoldersPath is the backup folders whose warning was dismissed: a
 // folder is this machine's, so the record is too.
 func (s Storage) DismissedBackupFoldersPath() string {

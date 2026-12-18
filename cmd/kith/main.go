@@ -224,8 +224,9 @@ func storageFor(cfg config.Config, path string) (domain.Storage, error) {
 // loggedOutNotice names the logged-out accounts and how to log them in; "" when none.
 func loggedOutNotice(rows []daemon.NetworkStatus) string {
 	var out []string
-	for _, row := range rows {
-		if row.Phase == daemon.PhaseLoggedOut {
+	for i := range rows {
+		row := &rows[i]
+		if row.Phase == daemon.PhaseLoggedOut && !row.Standby { // standby: let go on purpose
 			out = append(out, fmt.Sprintf("%s %s is logged out: %s", row.Network, row.Account, row.Detail))
 		}
 	}

@@ -1424,8 +1424,17 @@ function Network({ network }: { network: NetworkStatus }) {
       <td>{network.network}</td>
       <td dir="auto">{network.account}</td>
       <td>
-        {phases[network.phase]}
-        {network.detail && <span className="detail">: {network.detail}</span>}
+        {network.standby ? (
+          <>
+            on standby
+            {network.heldBy && <span className="detail">: {network.heldBy} holds it</span>}
+          </>
+        ) : (
+          <>
+            {phases[network.phase]}
+            {network.detail && <span className="detail">: {network.detail}</span>}
+          </>
+        )}
       </td>
     </tr>
   );

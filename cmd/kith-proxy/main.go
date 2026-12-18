@@ -217,7 +217,7 @@ func failoverTimes(ctx context.Context, store *clientstore.Store, dev config.Dev
 				var res v1.GetConfigResponse
 				if proto.Unmarshal(b, &res) == nil {
 					if cfg, err := config.Decode(res.GetConfig()); err == nil {
-						shared = cfg.Failover
+						shared = cfg.Failover.Client()
 					}
 				}
 			}
