@@ -46,6 +46,7 @@ var (
 	fieldExceptions = map[protoreflect.FullName]string{
 		"backend.v1.SearchMessagesRequest.room_ids": "", "backend.v1.SearchSendersRequest.room_ids": "",
 		"backend.v1.RoomsWithRequest.room_ids": "", "backend.v1.MessagesFromRequest.room_ids": "",
+		"backend.v1.LatestMessagesRequest.room_ids":    "",
 		"backend.v1.FilingPlacesRequest.filing_spaces": "",
 		"backend.v1.JoinRoomRequest.room_id_or_alias":  namesJoin, "backend.v1.KnockRoomRequest.room_id_or_alias": namesJoin,
 		"backend.v1.CancelScheduledRequest.id": namesQueued, "backend.v1.RetryScheduledRequest.id": namesQueued,

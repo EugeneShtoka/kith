@@ -5,8 +5,8 @@ kithd on another machine, joined the way `kith join` joins a laptop
 ([remote.md](remote.md)). It is a try-out, not the Android app
 ([planning/design-android.md](../planning/design-android.md)):
 
-- **The desktop's layout**, on a phone's screen: the room list and the timeline side by
-  side, made for a keyboard.
+- **One pane at a time**: the room list, under the place's name with the places along
+  the bottom, or the open room, which back leaves. No new chat, no menu yet.
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
 - **The device key is a file** in the app's private storage, not held by Keystore.
@@ -42,6 +42,6 @@ LAN, or Tailscale on the phone for a tailnet address.
    `adb shell am start -a android.intent.action.VIEW -d "'kith://pair?…'"`.
 3. The app shows six digits. Check that `kith pair` shows the same, and answer `y`.
 
-The app then opens the window, in the config's first profile, at the most recent room,
-which it marks read as the desktop does. `kith devices` lists the phone as `android`;
+The app then opens the room list, in the config's first profile; a room is marked read
+once you open it. `kith devices` lists the phone as `android`;
 `kith devices remove android` unpairs it. Clearing the app's data makes it a new device.

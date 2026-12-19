@@ -1,0 +1,59 @@
+//go:build gio
+
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/EugeneShtoka/kith/internal/domain"
+)
+
+// A row says when its room last spoke as a phone's list does: the time today, then
+// Yesterday, the weekday, the date, and the year once it is another year's.
+func TestShortTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 18, 20, 8, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{time.Date(2026, 12, 18, 0, 1, 0, 0, time.UTC), "00:01"},
+		{time.Date(2026, 12, 17, 23, 59, 0, 0, time.UTC), "Yesterday"},
+		{time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC), "Wed"},
+		{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), "Sat"},
+		{time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), "Dec 11"},
+		{time.Date(2025, 12, 31, 9, 0, 0, 0, time.UTC), "Dec 31, 2025"},
+		{time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC), "21:00"}, // a clock ahead: still today
+	} {
+		if got := shortTime(tc.at, now); got != tc.want {
+			t.Errorf("shortTime(%v) = %q, want %q", tc.at, got, tc.want)
+		}
+	}
+}
+
+// A room's preview is its newest message of its own timeline: an older one arriving
+// late does not replace it, a thread's reply is not one, and an edit of it is.
+func TestTheNewestMessageIsThePreview(t *testing.T) {
+	t.Parallel()
+	u := &ui{}
+	room := domain.RoomID("matrix:0123456789abcdef/!r:x")
+	at := time.Unix(1_700_000_000, 0)
+	newest := domain.Message{ID: "$2", Body: "see you then", Timestamp: at.Add(time.Minute)}
+	u.keepLatest(room, newest)
+	u.keepLatest(room, domain.Message{ID: "$1", Body: "lunch?", Timestamp: at})
+	u.keepLatest(room, domain.Message{ID: "$3", Body: "in a thread", ThreadRoot: "$2", Timestamp: at.Add(time.Hour)})
+	if got := u.phone.latest[room]; got.ID != "$2" {
+		t.Fatalf("preview %q, want the newest of the room's own timeline", got.Body)
+	}
+	edited := newest
+	edited.Body, edited.Timestamp = "see you at 8", at // an edit may carry the original's time
+	u.keepLatest(room, edited)
+	if got := u.phone.latest[room]; got.Body != "see you at 8" {
+		t.Errorf("preview %q after its edit", got.Body)
+	}
+	u.keepLatest(room, domain.Message{ID: "$2", ThreadRoot: "$2", Body: "a thread's root", Timestamp: at.Add(2 * time.Minute)})
+	if got := u.phone.latest[room]; got.Body != "a thread's root" {
+		t.Errorf("a thread's root is the room's own message, preview %q", got.Body)
+	}
+}

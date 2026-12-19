@@ -222,6 +222,23 @@ func (s *Service) LastMessages(ctx context.Context) (map[domain.RoomID]time.Time
 	})
 }
 
+// LatestMessages is each named room's newest message, from the cache (nil without one).
+func (s *Service) LatestMessages(ctx context.Context, rooms []domain.RoomID) (map[domain.RoomID]domain.Message, error) {
+	return fromCache(s, "read latest messages", func(c *db.Cache) (map[domain.RoomID]domain.Message, error) {
+		latest := make(map[domain.RoomID]domain.Message, len(rooms))
+		for _, id := range rooms {
+			msgs, err := c.Messages(ctx, id, 1)
+			if err != nil {
+				return nil, fmt.Errorf("the latest message of %s: %w", id, err)
+			}
+			if len(msgs) > 0 {
+				latest[id] = msgs[0]
+			}
+		}
+		return latest, nil
+	})
+}
+
 // StarredIn is the room's starred set from the cache mirror.
 func (s *Service) StarredIn(ctx context.Context, roomID domain.RoomID) ([]domain.EventID, error) {
 	return fromCache(s, "list starred in "+string(roomID), func(c *db.Cache) ([]domain.EventID, error) {

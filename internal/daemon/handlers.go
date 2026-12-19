@@ -88,6 +88,26 @@ func (s *server) LastMessages(ctx context.Context, _ *req[v1.LastMessagesRequest
 	return reply(&v1.LastMessagesResponse{At: at}, err)
 }
 
+// LatestMessages reads the named rooms the request's profile holds.
+func (s *server) LatestMessages(ctx context.Context, r *req[v1.LatestMessagesRequest]) (*resp[v1.LatestMessagesResponse], error) {
+	rooms, err := s.profileSet(ctx, pc.ProtoToRoomSet(r.Msg.GetRoomIds(), false))
+	if err != nil {
+		return nil, rpcErr(err)
+	}
+	latest, err := s.Backend.LatestMessages(ctx, rooms.IDs)
+	ids := make([]domain.RoomID, 0, len(latest))
+	msgs := make([]domain.Message, 0, len(latest))
+	for id := range latest {
+		ids, msgs = append(ids, id), append(msgs, latest[id])
+	}
+	out := make(map[string]*v1.Message, len(msgs))
+	named := s.Names.messages(ctx, msgs)
+	for i := range named {
+		out[string(ids[i])] = pc.MessageToProto(named[i])
+	}
+	return reply(&v1.LatestMessagesResponse{Latest: out}, err)
+}
+
 func (s *server) SetRoomArchived(ctx context.Context, r *req[v1.SetRoomArchivedRequest]) (*resp[v1.SetRoomArchivedResponse], error) {
 	return reply(&v1.SetRoomArchivedResponse{}, s.Backend.SetRoomArchived(ctx, roomID(r.Msg.GetRoomId()), r.Msg.GetArchived()))
 }

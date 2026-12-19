@@ -233,7 +233,7 @@ type merged struct {
 
 // mergedMethods is the methods merged answers; the rest are routed.
 var mergedMethods = []string{
-	"Status", "Rooms", "Spaces", "Rail", "CachedUnread", "LastMessages", "CachedInvites", "Drafts",
+	"Status", "Rooms", "Spaces", "Rail", "CachedUnread", "LastMessages", "LatestMessages", "CachedInvites", "Drafts",
 	"Selves", "Accounts", "Identities",
 	"UnreadStream", "Invites", "Reactions", "NotificationStream", "Changed", "ActivityStream",
 	"FollowStream", "Verifications",
@@ -463,6 +463,10 @@ func (h *merged) Rail(ctx context.Context, r *connect.Request[v1.RailRequest]) (
 
 func (h *merged) CachedUnread(ctx context.Context, r *connect.Request[v1.CachedUnreadRequest]) (*connect.Response[v1.CachedUnreadResponse], error) {
 	return mergeUnary[v1.CachedUnreadRequest, v1.CachedUnreadResponse](ctx, h.routes, r, backendv1connect.BackendServiceClient.CachedUnread)
+}
+
+func (h *merged) LatestMessages(ctx context.Context, r *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error) {
+	return mergeUnary[v1.LatestMessagesRequest, v1.LatestMessagesResponse](ctx, h.routes, r, backendv1connect.BackendServiceClient.LatestMessages)
 }
 
 func (h *merged) LastMessages(ctx context.Context, r *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error) {

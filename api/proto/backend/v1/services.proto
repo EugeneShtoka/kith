@@ -903,6 +903,16 @@ message LastMessagesResponse {
   map<string, int64> at = 1;
 }
 
+message LatestMessagesRequest {
+  // The rooms whose latest message to read; none listed reads none.
+  repeated string room_ids = 1;
+}
+
+message LatestMessagesResponse {
+  // Each room's newest cached message, keyed by room ID; a room with none is left out.
+  map<string, Message> latest = 1;
+}
+
 // Removing a message's content — m.room.redaction.
 message RedactRequest {
   string room_id = 1;
@@ -2665,6 +2675,9 @@ service BackendService {
   // LastMessages is when each room last had a message, for ordering the list by
   // activity.
   rpc LastMessages(LastMessagesRequest) returns (LastMessagesResponse);
+  // LatestMessages is the named rooms' newest cached messages, as the timeline shows
+  // them, for a room list's previews.
+  rpc LatestMessages(LatestMessagesRequest) returns (LatestMessagesResponse);
   // TagVerdicts lists every room a filter moved into a tag, and every release, with
   // the rule and the filter.
   rpc TagVerdicts(TagVerdictsRequest) returns (TagVerdictsResponse);

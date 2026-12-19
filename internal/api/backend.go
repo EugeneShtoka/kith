@@ -129,6 +129,9 @@ type Rooms interface {
 	// LastMessages is each room's latest cached message time. Rooms with no cached
 	// history are absent (unknown), not zero.
 	LastMessages(ctx context.Context) (map[domain.RoomID]time.Time, error)
+	// LatestMessages is each named room's newest cached message, read as the timeline
+	// reads it; a room with none is left out.
+	LatestMessages(ctx context.Context, rooms []domain.RoomID) (map[domain.RoomID]domain.Message, error)
 	// CanonicalParent is the space a room's canonical m.space.parent names; empty
 	// when there is none.
 	CanonicalParent(ctx context.Context, roomID domain.RoomID) (domain.SpaceID, error)

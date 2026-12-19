@@ -110,6 +110,14 @@ func (w *profileWorld) LastMessages(context.Context) (map[domain.RoomID]time.Tim
 	return out, nil
 }
 
+func (w *profileWorld) LatestMessages(_ context.Context, rooms []domain.RoomID) (map[domain.RoomID]domain.Message, error) {
+	out := map[domain.RoomID]domain.Message{}
+	for _, id := range w.read("LatestMessages", domain.TheseRooms(rooms)) {
+		out[id] = domain.Message{ID: "$latest", RoomID: id, Body: "x"}
+	}
+	return out, nil
+}
+
 func (w *profileWorld) SearchMessages(_ context.Context, req domain.SearchRequest) ([]domain.SearchHit, error) {
 	var hits []domain.SearchHit
 	for _, id := range w.read("SearchMessages", req.Rooms) {
@@ -336,6 +344,11 @@ var narrowingProbes = map[string]func(ctx context.Context, r *daemon.Remote, w *
 	},
 	"LastMessages": func(ctx context.Context, r *daemon.Remote, _ *profileWorld, _ generated) ([]domain.RoomID, error) {
 		latest, err := r.LastMessages(ctx)
+		return slices.Sorted(maps.Keys(latest)), err
+	},
+	"LatestMessages": func(ctx context.Context, r *daemon.Remote, w *profileWorld, _ generated) ([]domain.RoomID, error) {
+		// Named rooms, every one kithd holds: the answer keeps only the profile's.
+		latest, err := r.LatestMessages(ctx, idsOf(w.held()))
 		return slices.Sorted(maps.Keys(latest)), err
 	},
 	"ScheduledMessages": func(ctx context.Context, r *daemon.Remote, w *profileWorld, _ generated) ([]domain.RoomID, error) {

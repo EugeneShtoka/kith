@@ -39,6 +39,19 @@ func (r *Remote) CanonicalParent(ctx context.Context, roomID domain.RoomID) (dom
 	return domain.SpaceID(resp.GetSpaceId()), err
 }
 
+func (r *Remote) LatestMessages(ctx context.Context, rooms []domain.RoomID) (map[domain.RoomID]domain.Message, error) {
+	ids := make([]string, len(rooms))
+	for i, id := range rooms {
+		ids[i] = string(id)
+	}
+	resp, err := call(ctx, "latest messages", r.c.LatestMessages, &v1.LatestMessagesRequest{RoomIds: ids})
+	latest := make(map[domain.RoomID]domain.Message, len(resp.GetLatest()))
+	for id, m := range resp.GetLatest() {
+		latest[domain.RoomID(id)] = pc.ProtoToMessage(m)
+	}
+	return latest, err
+}
+
 func (r *Remote) LastMessages(ctx context.Context) (map[domain.RoomID]time.Time, error) {
 	resp, err := call(ctx, "last messages", r.c.LastMessages, &v1.LastMessagesRequest{})
 	if err != nil {

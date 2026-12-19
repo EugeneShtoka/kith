@@ -74,6 +74,9 @@ func (u *ui) layoutFace(ctx context.Context, gtx C, f face, version, id, name st
 	px := gtx.Dp(size)
 	box := image.Pt(px, px)
 	radius := gtx.Dp(6)
+	if u.narrow {
+		radius = px / 2 // a phone's faces are round
+	}
 	if version != "" && u.pal.pictures {
 		p := u.faces[f]
 		if p == nil {
@@ -90,11 +93,14 @@ func (u *ui) layoutFace(ctx context.Context, gtx C, f face, version, id, name st
 	hue := u.pal.hues[hueOf(id, len(u.pal.hues))]
 	paint.FillShape(gtx.Ops, hue, clip.UniformRRect(image.Rectangle{Max: box}, radius).Op(gtx.Ops))
 	l := material.Label(u.th, unit.Sp(float32(size)*0.38), initials(name))
-	l.Font.Weight, l.Color = font.Bold, color.NRGBA{R: 0x11, G: 0x12, B: 0x14, A: 0xff}
+	l.Font.Weight, l.Color = font.Bold, faceInk
 	gtx.Constraints = layout.Exact(box)
 	layout.Center.Layout(gtx, l.Layout)
 	return D{Size: box}
 }
+
+// faceInk is the letters on a face's hue.
+var faceInk = color.NRGBA{R: 0x11, G: 0x12, B: 0x14, A: 0xff}
 
 // loadFace reads f's picture at px square, the size it is first drawn at.
 // shortcut: a picture that is not square fits in px×px and Cover then enlarges it, a
