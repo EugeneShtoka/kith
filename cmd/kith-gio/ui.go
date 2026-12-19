@@ -80,6 +80,7 @@ type ui struct {
 	timeline  timeline
 	composer  widget.Editor
 	unsent    []*unsent   // sends that failed, each in its room
+	typingOut typingOut   // what rooms were told of your typing
 	kithd     kithdLink   // the link to kithd, as the banner says it
 	invites   invitations // listed above the rooms
 	roomReads int         // room list reads begun; only the newest is taken
@@ -813,6 +814,7 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	}
 	u.keys(ctx, gtx)
 	u.saveDrafts(ctx)
+	u.noteTyping(ctx, gtx)
 	u.title()
 	return dims
 }

@@ -107,6 +107,11 @@ A message or attached file kithd did not take stays above the room's composer wi
 Send again or Dismiss (`unsent.go`), as the desktop's: each send carries a transaction ID of
 its own, and Send again goes under the same one, so it goes out once.
 
+With `[display] send_typing` on, typing in a composer tells the open room, renewed every
+10 s (each notice holding 15 s) and stopped when its words are emptied or the room is left, as
+the desktop's (`typing.go`). Words a draft brings back, from another window or on opening a
+room or thread, are not typing.
+
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back page by page when older than those loaded (a link's
