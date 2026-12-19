@@ -2790,7 +2790,9 @@ type RailRow struct {
 	// sep_after draws a divider beneath the row.
 	SepAfter bool `protobuf:"varint,11,opt,name=sep_after,json=sepAfter,proto3" json:"sep_after,omitempty"`
 	// rooms are the rooms the row holds.
-	Rooms         []string `protobuf:"bytes,12,rep,name=rooms,proto3" json:"rooms,omitempty"`
+	Rooms []string `protobuf:"bytes,12,rep,name=rooms,proto3" json:"rooms,omitempty"`
+	// icon is drawn in place of the row's initials (a tag's icon, a space's); empty for none.
+	Icon          string `protobuf:"bytes,13,opt,name=icon,proto3" json:"icon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2907,6 +2909,13 @@ func (x *RailRow) GetRooms() []string {
 		return x.Rooms
 	}
 	return nil
+}
+
+func (x *RailRow) GetIcon() string {
+	if x != nil {
+		return x.Icon
+	}
+	return ""
 }
 
 // RailRoom is one room as the rail judged it (domain.ServedRoom).
@@ -22151,7 +22160,7 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\fRailResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12'\n" +
 	"\x04rows\x18\x02 \x03(\v2\x13.backend.v1.RailRowR\x04rows\x12*\n" +
-	"\x05rooms\x18\x03 \x03(\v2\x14.backend.v1.RailRoomR\x05rooms\"\xcd\x02\n" +
+	"\x05rooms\x18\x03 \x03(\v2\x14.backend.v1.RailRoomR\x05rooms\"\xe1\x02\n" +
 	"\aRailRow\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12+\n" +
@@ -22165,7 +22174,8 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x0fhide_when_empty\x18\n" +
 	" \x01(\bR\rhideWhenEmpty\x12\x1b\n" +
 	"\tsep_after\x18\v \x01(\bR\bsepAfter\x12\x14\n" +
-	"\x05rooms\x18\f \x03(\tR\x05rooms\"\xc0\x01\n" +
+	"\x05rooms\x18\f \x03(\tR\x05rooms\x12\x12\n" +
+	"\x04icon\x18\r \x01(\tR\x04icon\"\xc0\x01\n" +
 	"\bRailRoom\x12+\n" +
 	"\x05facts\x18\x01 \x01(\v2\x15.backend.v1.RoomFactsR\x05facts\x12\x0e\n" +
 	"\x02in\x18\x02 \x03(\tR\x02in\x12\x14\n" +

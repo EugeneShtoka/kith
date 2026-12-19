@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -9,7 +10,8 @@ import (
 // shownKeys draws rows as keys, a divider as "|".
 func shownKeys(rows []RailRow) string {
 	var out []string
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		out = append(out, r.Key)
 		if r.SepAfter {
 			out = append(out, "|")
@@ -173,6 +175,24 @@ func TestBuildRailHoldsWhatEachRowLists(t *testing.T) {
 
 // A served room's home is its first home as the order ranks spaces and tags together,
 // with the label its rail row was renamed to; a room in no home has none.
+// A tag's row carries the tag's icon, a space's row the one given to its space; a row
+// given none has none, and a space's icon never lands on a tag whose key it shares.
+func TestRailRowsCarryTheirIcons(t *testing.T) {
+	t.Parallel()
+
+	tags := mustTags(t, Tag{Name: "Work", Rule: []string{"*"}, Icon: "💼"}, Tag{Name: "Plain", Rule: []string{"*"}})
+	spaces := []Space{{ID: mx + "!fam:x", Name: "Family"}, {ID: mx + "!club:x", Name: "Club"}}
+	spec := RailSpec{Tags: tags, Icons: map[string]string{"Family": "🏠", "tag:Plain": "✗"}}
+	got := map[string]string{}
+	for _, r := range BuildRail(spec, spaces, nil).Rows {
+		got[r.Key] = r.Icon
+	}
+	want := map[string]string{"tag:Work": "💼", "tag:Plain": "", "Family": "🏠", "Club": ""}
+	if !maps.Equal(got, want) {
+		t.Errorf("icons %v, want %v", got, want)
+	}
+}
+
 func TestAServedRoomsHomeIsItsFirstHome(t *testing.T) {
 	t.Parallel()
 	order := NewHomeOrder([]string{"tag:Friends"}, nil, TagSet{}, nil, map[string]string{"Work": "Office"})

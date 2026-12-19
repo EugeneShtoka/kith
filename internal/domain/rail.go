@@ -17,8 +17,8 @@ type RailSpec struct {
 	// Order, Hidden and HideWhenEmpty are home entries; Order also holds dividers (one
 	// or more dashes) and the wildcard ("*", every row it does not name).
 	Order, Hidden, HideWhenEmpty []string
-	// Labels is a renamed row's label, by its key.
-	Labels map[string]string
+	// Labels is a renamed row's label, and Icons a space row's icon, by its key.
+	Labels, Icons map[string]string
 	// RoomNames is the name you gave a room ([[display.name]]), by its ID.
 	RoomNames map[string]string
 }
@@ -38,6 +38,8 @@ type RailRow struct {
 	// RailFallbackKey for the one row of a rail with nothing else; Label is what it
 	// shows.
 	Key, Label string
+	// Icon is drawn in place of its initials (Tag.Icon, a space's from Icons); "" for none.
+	Icon string
 	// Space is the space a space's row is; "" for any other.
 	Space SpaceID
 	// Home is the network whose own space this is (an account's, a bridge's); "" for a
@@ -176,7 +178,7 @@ func railRows(spec RailSpec, spaces []Space) ([]RailRow, []railHolds) {
 			continue
 		}
 		rows = append(rows, RailRow{
-			Key: TagEntry(t.Name), Label: t.Name,
+			Key: TagEntry(t.Name), Label: t.Name, Icon: t.Icon,
 			Sticky: t.Sticky, First: t.First, CountInLabel: t.CountInLabel, HideWhenEmpty: t.HideWhenEmpty,
 		})
 		holds = append(holds, func(_ *RailRoom, judged RoomTags) bool { return judged.shows(i) })
@@ -192,6 +194,9 @@ func railRows(spec RailSpec, spaces []Space) ([]RailRow, []railHolds) {
 	for i := range rows {
 		if label := spec.Labels[rows[i].Key]; label != "" {
 			rows[i].Label = label
+		}
+		if icon := spec.Icons[rows[i].Key]; icon != "" && rows[i].Space != "" {
+			rows[i].Icon = icon
 		}
 	}
 	return rows, holds
@@ -246,19 +251,21 @@ func ShownRows(rail Rail, spec RailSpec) []RailRow {
 			hidden[key] = true
 		}
 	}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if (r.HideWhenEmpty || slices.ContainsFunc(spec.HideWhenEmpty, r.namedBy)) && len(r.Rooms) == 0 {
 			hidden[r.Key] = true
 		}
 	}
 	byKey := make(map[string]RailRow, len(rows))
 	kept := make([]RailRow, 0, len(rows))
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if hidden[r.Key] {
 			continue
 		}
-		byKey[r.Key] = r
-		kept = append(kept, r)
+		byKey[r.Key] = *r
+		kept = append(kept, *r)
 	}
 	order := resolveOrder(rows, spec.Order)
 	var shown []RailRow
@@ -291,8 +298,8 @@ func resolveOrder(rows []RailRow, order []string) []string {
 // rowsNamed is the keys of the rows a home entry names, in rail order.
 func rowsNamed(rows []RailRow, entry string) []string {
 	var keys []string
-	for _, r := range rows {
-		if r.namedBy(entry) {
+	for i := range rows {
+		if r := &rows[i]; r.namedBy(entry) {
 			keys = append(keys, r.Key)
 		}
 	}
@@ -330,9 +337,9 @@ func orderRows(kept []RailRow, byKey map[string]RailRow, order []string) []RailR
 			}
 		}
 	}
-	for _, r := range kept {
-		if !placed[r.Key] {
-			out = append(out, r)
+	for i := range kept {
+		if r := &kept[i]; !placed[r.Key] {
+			out = append(out, *r)
 		}
 	}
 	return out
@@ -340,9 +347,9 @@ func orderRows(kept []RailRow, byKey map[string]RailRow, order []string) []RailR
 
 // placeUnnamed appends every row the order neither names nor has placed — the wildcard's share.
 func placeUnnamed(out, kept []RailRow, named, placed map[string]bool) []RailRow {
-	for _, r := range kept {
-		if !named[r.Key] && !placed[r.Key] {
-			out, placed[r.Key] = append(out, r), true
+	for i := range kept {
+		if r := &kept[i]; !named[r.Key] && !placed[r.Key] {
+			out, placed[r.Key] = append(out, *r), true
 		}
 	}
 	return out
@@ -352,11 +359,11 @@ func placeUnnamed(out, kept []RailRow, named, placed map[string]bool) []RailRow 
 // resolved order places them: unnamed rows go last, which would bury invitations.
 func promoteFirst(rows []RailRow, order []string) []RailRow {
 	var front, rest []RailRow
-	for _, r := range rows {
-		if r.First && !slices.Contains(order, r.Key) {
-			front = append(front, r)
+	for i := range rows {
+		if r := &rows[i]; r.First && !slices.Contains(order, r.Key) {
+			front = append(front, *r)
 		} else {
-			rest = append(rest, r)
+			rest = append(rest, *r)
 		}
 	}
 	if len(front) == 0 {

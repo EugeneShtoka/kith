@@ -90,9 +90,20 @@ func (u *ui) layoutFace(ctx context.Context, gtx C, f face, version, id, name st
 			return widget.Image{Src: p.op, Fit: widget.Cover}.Layout(gtx)
 		}
 	}
+	return u.layoutGlyph(gtx, id, initials(name), size)
+}
+
+// layoutGlyph draws text (initials, an icon) on id's hue in a face size dp square.
+func (u *ui) layoutGlyph(gtx C, id, text string, size unit.Dp) D {
+	px := gtx.Dp(size)
+	box := image.Pt(px, px)
+	radius := gtx.Dp(6)
+	if u.narrow {
+		radius = px / 2
+	}
 	hue := u.pal.hues[hueOf(id, len(u.pal.hues))]
 	paint.FillShape(gtx.Ops, hue, clip.UniformRRect(image.Rectangle{Max: box}, radius).Op(gtx.Ops))
-	l := material.Label(u.th, unit.Sp(float32(size)*0.38), initials(name))
+	l := material.Label(u.th, unit.Sp(float32(size)*0.38), text)
 	l.Font.Weight, l.Color = font.Bold, faceInk
 	gtx.Constraints = layout.Exact(box)
 	layout.Center.Layout(gtx, l.Layout)

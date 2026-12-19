@@ -33,6 +33,8 @@ type Tag struct {
 	// PushArchive calls the network's SetArchived when a room enters or leaves the
 	// tag; see config.Tag.PushArchive.
 	PushArchive bool
+	// Icon is drawn on its rail row in place of its initials; "" for none.
+	Icon string
 }
 
 // Exclusive is where a tag takes its rooms from.

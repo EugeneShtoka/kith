@@ -133,6 +133,7 @@ A tag can also change how its rooms behave elsewhere (each off unless set):
 | `hide_when_empty = true` | No rail row while it holds nothing. |
 | `first = true` | At the top of the rail, unless `[display.rail] order` places it. |
 | `count_in_label = true` | The row says how many rooms it holds. |
+| `icon = "💼"` | The Gio window's rail shows this (an emoji or a few letters) before the row's name, and a phone's place bar in place of its initials. A space gets one in its `[[display.name]]`: `target = "space:Family"`, `icon = "🏠"`. |
 
 **Copying folders.** `:import` copies an account's folders (Telegram's) into tags,
 once: the folder list shows each one with what it would do — a new tag, or how an

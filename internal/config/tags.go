@@ -24,6 +24,8 @@ type Tag struct {
 	HideWhenEmpty bool     `toml:"hide_when_empty"`
 	First         bool     `toml:"first"`
 	CountInLabel  bool     `toml:"count_in_label"`
+	// Icon is an emoji or a few letters drawn on its rail row (the Gio window's).
+	Icon string `toml:"icon"`
 	// PushArchive mirrors the tag's membership into the network's own archive: a
 	// room joining the tag calls SetArchived(true) on its network (where supported),
 	// and leaving calls SetArchived(false). Per-device by design: `true` on a laptop

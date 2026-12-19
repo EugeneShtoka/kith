@@ -205,7 +205,7 @@ func (u *ui) phonePlaces(gtx C) {
 	}
 }
 
-// layoutPlaceBar is the rail along the bottom: each place's face with its unread count
+// layoutPlaceBar is the rail along the bottom: each place's face (its icon, if it has one) with its unread count
 // on its corner, the one shown underlined; the top bar names it.
 func (u *ui) layoutPlaceBar(gtx C) D {
 	r := &u.rail
@@ -221,6 +221,9 @@ func (u *ui) layoutPlaceBar(gtx C) D {
 				dims := layout.Stack{Alignment: layout.NE}.Layout(gtx,
 					layout.Stacked(func(gtx C) D {
 						return layout.Inset{Top: unit.Dp(8), Right: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
+							if row := r.rows[i]; row.Icon != "" {
+								return u.layoutGlyph(gtx, row.Key, row.Icon, 40)
+							}
 							return u.layoutFace(context.Background(), gtx, face{}, "", r.rows[i].Key, r.rows[i].Label, 40)
 						})
 					}),
