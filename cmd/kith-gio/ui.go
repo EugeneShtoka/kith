@@ -184,6 +184,7 @@ type timeline struct {
 	marked       domain.EventID                     // the newest message a receipt was sent for
 	threadMarked domain.EventID                     // and the open thread's newest reply
 	threads      map[domain.EventID][]domain.Thread // by the message each hangs beneath
+	quotes       map[domain.EventID]*domain.Message // messages outside msgs a reply or the thread names, as FetchEvent read them; nil while asked
 	pictures     map[string]string                  // each sender's picture version
 	slots        map[string]int                     // sender color slots, kithd's then this window's
 	drawn        bool
@@ -1504,7 +1505,7 @@ func (u *ui) layoutMessage(ctx context.Context, gtx C, t *timeline, list []int, 
 		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutSenderLine(gtx, t, m) }))
 	}
 	if m.ReplyTo != "" && !m.Redacted {
-		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutReplyTo(gtx, t, st, m) }))
+		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutReplyTo(ctx, gtx, t, st, m) }))
 	}
 	body = append(body, u.messageContent(ctx, gtx, t, st, m)...)
 	if !inThread {
