@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -27,28 +28,52 @@ import (
 )
 
 // layout is the schema's version (PRAGMA user_version); a file of another is rebuilt.
-const layout = 1
+const layout = 2
 
 const schema = `
 CREATE TABLE meta (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 ) WITHOUT ROWID;
+-- filled: the newest page is held; back: the oldest message a page brought, where the
+-- next older page is asked from; done: nothing older is to be filled.
 CREATE TABLE rooms (
 	id     INTEGER PRIMARY KEY,
 	room   TEXT NOT NULL UNIQUE,
-	filled INTEGER NOT NULL DEFAULT 0
+	filled INTEGER NOT NULL DEFAULT 0,
+	back   TEXT NOT NULL DEFAULT '',
+	done   INTEGER NOT NULL DEFAULT 0
 );
+-- ord is the bridge's order among messages of one time (Message.seq); seq is the
+-- store's own numbering of its changes.
 CREATE TABLE messages (
 	room    INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
 	event   TEXT NOT NULL,
 	at      INTEGER NOT NULL,
+	ord     INTEGER NOT NULL,
 	seq     INTEGER NOT NULL,
 	message BLOB NOT NULL,
 	PRIMARY KEY (room, event)
 ) WITHOUT ROWID;
-CREATE INDEX messages_at ON messages(room, at);
+CREATE INDEX messages_at ON messages(room, at, ord);
+CREATE INDEX messages_age ON messages(at);
 CREATE INDEX messages_seq ON messages(seq);
+-- text is the bytes of every message held, kept as rows come and go, which the bound
+-- is held to.
+CREATE TABLE text (
+	id    INTEGER PRIMARY KEY CHECK (id = 1),
+	bytes INTEGER NOT NULL
+);
+INSERT INTO text (id, bytes) VALUES (1, 0);
+CREATE TRIGGER messages_add AFTER INSERT ON messages BEGIN
+	UPDATE text SET bytes = bytes + length(new.message) WHERE id = 1;
+END;
+CREATE TRIGGER messages_change AFTER UPDATE OF message ON messages BEGIN
+	UPDATE text SET bytes = bytes + length(new.message) - length(old.message) WHERE id = 1;
+END;
+CREATE TRIGGER messages_drop AFTER DELETE ON messages BEGIN
+	UPDATE text SET bytes = bytes - length(old.message) WHERE id = 1;
+END;
 CREATE TABLE answers (
 	method   TEXT NOT NULL,
 	profile  TEXT NOT NULL,
@@ -115,7 +140,40 @@ func open(ctx context.Context, path string, key []byte) (*Store, error) {
 		_ = db.Close() // the init failure is the report
 		return nil, err
 	}
+	if err := s.rewrite(ctx); err != nil {
+		_ = db.Close() // the rewrite's failure is the report
+		return nil, err
+	}
 	return s, nil
+}
+
+// Rows trimmed free their pages, which later rows reuse, so the file never shrinks by
+// itself: it is rewritten without them at open once they are a real share of it, by
+// the cache's own rule (internal/db, Vacuum).
+const (
+	rewriteShare   = 5        // free pages at least 1/rewriteShare of the file
+	rewriteMinFree = 32 << 20 // and at least this many bytes
+)
+
+// rewrite rewrites the file without its free pages when they are worth it.
+func (s *Store) rewrite(ctx context.Context) error {
+	var pageSize, pages, free int64
+	for pragma, v := range map[string]*int64{"page_size": &pageSize, "page_count": &pages, "freelist_count": &free} {
+		if err := s.db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(v); err != nil {
+			return fmt.Errorf("clientstore: read %s: %w", pragma, err)
+		}
+	}
+	if free*rewriteShare < pages || free*pageSize < rewriteMinFree {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {
+		return fmt.Errorf("clientstore: rewrite the file: %w", err)
+	}
+	// The rewrite goes through the write-ahead log: moved into the file, it shrinks.
+	if _, err := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		return fmt.Errorf("clientstore: move the rewrite into the file: %w", err)
+	}
+	return nil
 }
 
 // init makes a new file's schema and epoch, or checks an existing one's layout.
@@ -216,11 +274,13 @@ func roomID(ctx context.Context, tx *sql.Tx, room string) (int64, error) {
 	return id, nil
 }
 
-// Message is one message as the bridge last sent it: its event ID, its time, and the
-// bytes the proxy keeps of it.
+// Message is one message as the bridge last sent it: its event ID, its time, its order
+// among the room's messages of that time (the bridge's Message.seq), and the bytes the
+// proxy keeps of it.
 type Message struct {
 	Event   string
 	At      time.Time
+	Order   int64
 	Message []byte
 }
 
@@ -257,25 +317,43 @@ func (s *Store) Ask(ctx context.Context) (Asked, error) {
 	return Asked{seq: seq, unfills: unfills}, err
 }
 
-// PutPage writes a page of room's history asked for at asked: a message a change
-// numbered after that keeps its row, being newer word than the page's. The room is
-// marked filled, unless its rooms were marked to fill again since the page was asked:
-// the page is older than what made them so.
-func (s *Store) PutPage(ctx context.Context, room string, msgs []Message, asked Asked) error {
+// PutPage writes a page of room's history, oldest first, asked for at asked: its newest
+// page, or the page before the message Behind named. A message a change numbered after
+// that keeps its row, being newer word than the page's, and one older than what the
+// bound trimmed is left out. The room is marked filled and the next page asked from the
+// page's oldest message kept, unless its rooms were marked to fill again since the page was
+// asked: the page is older than what made them so. end says the bridge holds nothing
+// older; nothing older is filled then, nor once the page reached what the bound trims.
+func (s *Store) PutPage(ctx context.Context, room string, msgs []Message, asked Asked, end bool) error {
 	defer func() {
 		if len(msgs) > 0 {
 			s.numbered()
 		}
 	}()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if err := put(ctx, tx, room, msgs, asked.seq); err != nil {
+		floor, err := counter(ctx, tx, floorKey)
+		if err != nil {
 			return err
+		}
+		kept := make([]Message, 0, len(msgs))
+		for _, m := range msgs {
+			if m.At.UnixMilli() >= floor {
+				kept = append(kept, m)
+			}
+		}
+		if perr := put(ctx, tx, room, kept, asked.seq); perr != nil {
+			return perr
 		}
 		unfills, err := counter(ctx, tx, unfillsKey)
 		if err != nil || unfills != asked.unfills {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE rooms SET filled = 1 WHERE room = ?", room); err != nil {
+		back := ""
+		if len(kept) > 0 {
+			back = kept[0].Event
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE rooms SET filled = 1, back = CASE WHEN ? = '' THEN back ELSE ? END, done = ?
+			WHERE room = ?`, back, back, end || len(kept) < len(msgs), room); err != nil {
 			return fmt.Errorf("clientstore: mark room %s filled: %w", room, err)
 		}
 		return nil
@@ -298,9 +376,10 @@ func put(ctx context.Context, tx *sql.Tx, room string, msgs []Message, keep int6
 	}
 	for _, m := range msgs {
 		next++
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages (room, event, at, seq, message) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (room, event) DO UPDATE SET at = excluded.at, seq = excluded.seq, message = excluded.message
-			WHERE messages.seq <= ?`, id, m.Event, m.At.UnixMilli(), next, m.Message, keep); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO messages (room, event, at, ord, seq, message) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (room, event) DO UPDATE SET at = excluded.at, ord = excluded.ord, seq = excluded.seq,
+				message = excluded.message
+			WHERE messages.seq <= ?`, id, m.Event, m.At.UnixMilli(), m.Order, next, m.Message, keep); err != nil {
 			return fmt.Errorf("clientstore: keep message %s: %w", m.Event, err)
 		}
 	}
@@ -313,6 +392,11 @@ const (
 	seqKey = "seq"
 	// unfillsKey counts the times every room was marked to fill again.
 	unfillsKey = "unfills"
+	// boundKey keeps the bound in bytes the store was last held to (SetBound).
+	boundKey = "bound"
+	// floorKey keeps the time, in Unix milliseconds, before which the bound trimmed
+	// every message: a page is not filled further back.
+	floorKey = "floor"
 )
 
 // querier is a database or a transaction, to read from.
@@ -348,15 +432,56 @@ func putCounter(ctx context.Context, tx *sql.Tx, key string, n int64) error {
 	return nil
 }
 
+// newestFirst is the order of a room's messages (domain.CompareMessages) reversed, over
+// messages m. Numbered IDs (Telegram) sort by length, then text, so 99 precedes 100.
+const newestFirst = " ORDER BY m.at DESC, m.ord DESC, length(m.event) DESC, m.event DESC"
+
 // Timeline is room's newest limit messages, oldest first.
 func (s *Store) Timeline(ctx context.Context, room string, limit int) ([][]byte, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT message FROM (
-		SELECT m.message, m.at, m.seq FROM messages m JOIN rooms r ON r.id = m.room
-		WHERE r.room = ? ORDER BY m.at DESC, m.seq DESC LIMIT ?) ORDER BY at, seq`, room, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT m.message FROM messages m JOIN rooms r ON r.id = m.room
+		WHERE r.room = ?`+newestFirst+` LIMIT ?`, room, limit)
 	if err != nil {
 		return nil, fmt.Errorf("clientstore: room %s: %w", room, err)
 	}
-	return blobs(rows)
+	out, err := blobs(rows)
+	slices.Reverse(out)
+	return out, err
+}
+
+// Around is the message event of room with before of the messages ahead of it and after
+// of those following it, oldest first, as kithd's MessagesAround reads its cache; none
+// when the store does not hold event.
+func (s *Store) Around(ctx context.Context, room, event string, before, after int) ([][]byte, error) {
+	var at, ord int64
+	err := s.db.QueryRowContext(ctx, `SELECT m.at, m.ord FROM messages m JOIN rooms r ON r.id = m.room
+		WHERE r.room = ? AND m.event = ?`, room, event).Scan(&at, &ord)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("clientstore: find %s: %w", event, err)
+	}
+	const key = "(m.at, m.ord, length(m.event), m.event)"
+	rows, err := s.db.QueryContext(ctx, `SELECT m.message FROM messages m JOIN rooms r ON r.id = m.room
+		WHERE r.room = ? AND `+key+` < (?, ?, length(?), ?)`+newestFirst+` LIMIT ?`,
+		room, at, ord, event, event, max(before, 0))
+	if err != nil {
+		return nil, fmt.Errorf("clientstore: before %s: %w", event, err)
+	}
+	older, err := blobs(rows)
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(older)
+	rows, err = s.db.QueryContext(ctx, `SELECT m.message FROM messages m JOIN rooms r ON r.id = m.room
+		WHERE r.room = ? AND `+key+` >= (?, ?, length(?), ?)
+		ORDER BY m.at, m.ord, length(m.event), m.event LIMIT ?`,
+		room, at, ord, event, event, max(after, 0)+1)
+	if err != nil {
+		return nil, fmt.Errorf("clientstore: from %s: %w", event, err)
+	}
+	newer, err := blobs(rows)
+	return append(older, newer...), err
 }
 
 // Change is one message as a change numbered it: the number, the room, the bytes.
@@ -388,29 +513,52 @@ func (s *Store) ChangesAfter(ctx context.Context, seq int64, limit int) ([]Chang
 	return out, nil
 }
 
-// Unfilled is the rooms some profile holds whose history no page has filled yet.
+// newestRoomFirst orders rooms r by their newest message held, newest first, then by ID.
+const newestRoomFirst = " ORDER BY (SELECT max(m.at) FROM messages m WHERE m.room = r.id) DESC NULLS LAST, r.room"
+
+// Unfilled is the rooms some profile holds whose newest page no page has filled yet,
+// the room with the newest message first.
 func (s *Store) Unfilled(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT room FROM rooms WHERE filled = 0
-		AND id IN (SELECT room FROM sets) ORDER BY room`)
+	rows, err := s.db.QueryContext(ctx, `SELECT r.room FROM rooms r WHERE r.filled = 0
+		AND r.id IN (SELECT room FROM sets)`+newestRoomFirst)
 	if err != nil {
 		return nil, fmt.Errorf("clientstore: rooms to fill: %w", err)
 	}
 	return texts(rows)
 }
 
-// Unfill marks every room's history to be filled again: what the store holds of it
-// may be behind the bridge's (its stream could not resume, or names changed).
+// Behind is the room some profile holds, the one with the newest message first, whose
+// newest page is filled and older history is not yet, and the message its next older
+// page is asked from; ok is false when every room is filled as far back as it goes.
+func (s *Store) Behind(ctx context.Context) (room, back string, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT r.room, r.back FROM rooms r
+		WHERE r.filled = 1 AND r.done = 0 AND r.back <> '' AND r.id IN (SELECT room FROM sets)`+newestRoomFirst+` LIMIT 1`).
+		Scan(&room, &back)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("clientstore: rooms behind: %w", err)
+	}
+	return room, back, true, nil
+}
+
+// Unfill marks every room's history to be filled again, newest page first: what the
+// store holds of it may be behind the bridge's (its stream could not resume, or names
+// changed).
 func (s *Store) Unfill(ctx context.Context) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE rooms SET filled = 0"); err != nil {
-			return fmt.Errorf("clientstore: mark rooms to fill: %w", err)
-		}
-		n, err := counter(ctx, tx, unfillsKey)
-		if err != nil {
-			return err
-		}
-		return putCounter(ctx, tx, unfillsKey, n+1)
-	})
+	return s.tx(ctx, func(tx *sql.Tx) error { return unfill(ctx, tx) })
+}
+
+func unfill(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE rooms SET filled = 0, back = '', done = 0"); err != nil {
+		return fmt.Errorf("clientstore: mark rooms to fill: %w", err)
+	}
+	n, err := counter(ctx, tx, unfillsKey)
+	if err != nil {
+		return err
+	}
+	return putCounter(ctx, tx, unfillsKey, n+1)
 }
 
 // Answer is the response kept for method asked in profile with request, if any.
@@ -475,6 +623,86 @@ func (s *Store) SetRooms(ctx context.Context, profile string, rooms []string) er
 		}
 		return nil
 	})
+}
+
+// SetBound holds the messages the store keeps to bytes, trimmed oldest first by Trim. A
+// bound other than the one held before has every room's history filled again, as far
+// as the new one reaches.
+func (s *Store) SetBound(ctx context.Context, bytes int64) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		was, err := counter(ctx, tx, boundKey)
+		if err != nil || was == bytes {
+			return err
+		}
+		if err := putCounter(ctx, tx, boundKey, bytes); err != nil || was == 0 {
+			return err
+		}
+		if err := putCounter(ctx, tx, floorKey, 0); err != nil {
+			return err
+		}
+		return unfill(ctx, tx)
+	})
+}
+
+// trimTo is the share of the bound, in tenths, a trim leaves the messages at, so it
+// does not run again for every page filled.
+const trimTo = 9
+
+// Trim deletes the oldest messages across every room, a millisecond's at a time, once
+// they pass the bound, until they hold a tenth below it; history is not filled back
+// past the newest it deleted.
+func (s *Store) Trim(ctx context.Context) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		bound, err := counter(ctx, tx, boundKey)
+		if err != nil || bound <= 0 {
+			return err
+		}
+		var bytes int64
+		if serr := tx.QueryRowContext(ctx, "SELECT bytes FROM text WHERE id = 1").Scan(&bytes); serr != nil {
+			return fmt.Errorf("clientstore: the messages' size: %w", serr)
+		}
+		if bytes <= bound {
+			return nil
+		}
+		upTo, ok, err := oldestToFree(ctx, tx, bytes-bound/10*trimTo)
+		if err != nil || !ok {
+			return err
+		}
+		if _, derr := tx.ExecContext(ctx, "DELETE FROM messages WHERE at <= ?", upTo); derr != nil {
+			return fmt.Errorf("clientstore: trim the oldest messages: %w", derr)
+		}
+		floor, err := counter(ctx, tx, floorKey)
+		if err != nil {
+			return err
+		}
+		return putCounter(ctx, tx, floorKey, max(floor, upTo+1))
+	})
+}
+
+// oldestToFree is the time up to which the oldest messages, every one of each
+// millisecond, hold need bytes; false when there are none.
+func oldestToFree(ctx context.Context, tx *sql.Tx, need int64) (int64, bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT at, length(message) FROM messages ORDER BY at")
+	if err != nil {
+		return 0, false, fmt.Errorf("clientstore: the oldest messages: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var freed, upTo int64
+	found := false
+	for rows.Next() {
+		var at, n int64
+		if err := rows.Scan(&at, &n); err != nil {
+			return 0, false, fmt.Errorf("clientstore: an old message: %w", err)
+		}
+		if found && freed >= need && at != upTo {
+			break
+		}
+		freed, upTo, found = freed+n, at, true
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, fmt.Errorf("clientstore: the oldest messages: %w", err)
+	}
+	return upTo, found, nil
 }
 
 // Known reports whether any profile's set holds room.

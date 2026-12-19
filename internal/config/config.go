@@ -55,6 +55,7 @@ type Config struct {
 	Remote         Remote         `toml:"remote"`
 	GUI            GUI            `toml:"gui"`      // graphical clients', every device's; a device's own overrides it
 	Failover       BridgeFailover `toml:"failover"` // every device's; a device's own overrides it
+	Cache          Cache          `toml:"cache"`    // every device's kith-proxy's; a device's own overrides it
 	Tags           []Tag          `toml:"tag"`
 	Profiles       []Profile      `toml:"profile"`
 	Filters        []Filter       `toml:"filter"`

@@ -24,14 +24,45 @@ import (
 // is retried retryAfter later.
 const settle = 30 * time.Second
 
+// deep is how many old messages !c holds: past the newest page and two older ones.
+const deep = timelineLimit + 2*olderPage + 100
+
 // startWorld is a bridge with profiles Home and Work: Home holds rooms !a and !b,
-// Work !b and !c, and each room has said something.
+// Work !b and !c, and each room has said something; !c has deep history before.
 func startWorld() *fakeBridge {
 	f := newFakeBridge(map[string][]string{"Home": {"!a", "!b"}, "Work": {"!b", "!c"}}, "Home", "Work")
 	for _, room := range []string{"!a", "!b", "!c"} {
 		f.say(room, "hello "+room)
 	}
+	f.history("!c", deep)
 	return f
+}
+
+// history is all of room's history c answers in profile, oldest first, read as a
+// client scrolls back: its newest page, then each page before its oldest message.
+func history(ctx context.Context, c backendv1connect.BackendServiceClient, profile, room string) ([]*v1.Message, error) {
+	res, err := c.CachedTimeline(ctx, inProfile(&v1.CachedTimelineRequest{RoomId: room}, profile))
+	if err != nil {
+		return nil, err
+	}
+	msgs := res.Msg.GetMessages()
+	for len(msgs) > 0 {
+		page, err := c.MessagesAround(ctx, inProfile(&v1.MessagesAroundRequest{
+			RoomId: room, EventId: msgs[0].GetId(), Before: olderPage,
+		}, profile))
+		if err != nil {
+			return nil, err
+		}
+		older := page.Msg.GetMessages()
+		if len(older) == 0 || older[len(older)-1].GetId() != msgs[0].GetId() {
+			return nil, fmt.Errorf("the page before %s of %s does not end with it: %d messages", msgs[0].GetId(), room, len(older))
+		}
+		if len(older) == 1 {
+			break
+		}
+		msgs = append(older[:len(older)-1:len(older)-1], msgs...)
+	}
+	return msgs, nil
 }
 
 // direct is a client of the bridge itself, to read what the store should equal.
@@ -108,6 +139,36 @@ func sameAsBridge(ctx context.Context, f *fakeBridge, r *reachable, proxied back
 			if !proto.Equal(got.Msg, want.Msg) {
 				return fmt.Errorf("the store's %s in %s = %v, the bridge's %v", room, p, got.Msg, want.Msg)
 			}
+			if err := sameHistory(ctx, bridge, proxied, p, room); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// sameHistory is nil when room's whole history, scrolled back through held, is the
+// bridge's: message for message from the bridge's oldest on. Older ones the bridge
+// trimmed since the store held them may stay.
+func sameHistory(ctx context.Context, bridge, proxied backendv1connect.BackendServiceClient, profile, room string) error {
+	want, err := history(ctx, bridge, profile, room)
+	if err != nil {
+		return fmt.Errorf("the bridge's history of %s: %w", room, err)
+	}
+	got, err := history(ctx, proxied, profile, room)
+	if err != nil {
+		return fmt.Errorf("the store's history of %s in %s: %w", room, profile, err)
+	}
+	if len(want) > 0 {
+		oldest := want[0].GetTimestamp().AsTime()
+		got = slices.DeleteFunc(got, func(m *v1.Message) bool { return m.GetTimestamp().AsTime().Before(oldest) })
+	}
+	if len(got) != len(want) {
+		return fmt.Errorf("the store holds %d messages of %s's history in %s, the bridge %d", len(got), room, profile, len(want))
+	}
+	for i := range want {
+		if !proto.Equal(got[i], want[i]) {
+			return fmt.Errorf("the store's message %d of %s in %s = %v, the bridge's %v", i, room, profile, got[i], want[i])
 		}
 	}
 	return nil
@@ -189,6 +250,54 @@ func (w *world) crossPage(t *testing.T, room string) {
 	w.f.mu.Unlock()
 }
 
+// crossOldPage has room's older history filled again, with an edit to a message of an
+// older page made after the bridge read that page and streamed to the store before
+// the page reaches it.
+func (w *world) crossOldPage(t *testing.T, room string) {
+	t.Helper()
+	body := "edited while its older page was on the way"
+	done := make(chan struct{})
+	var once sync.Once
+	w.f.mu.Lock()
+	w.f.onAround = func(r string, page []*v1.Message) {
+		if r != room || len(page) < 2 {
+			return
+		}
+		once.Do(func() {
+			defer close(done)
+			w.f.mu.Lock()
+			w.f.editLocked(room, page[0].GetId(), body)
+			w.f.mu.Unlock()
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) && !w.holdsAt(room, page[0].GetId(), body) {
+				time.Sleep(20 * time.Millisecond)
+			}
+		})
+	}
+	w.f.mu.Unlock()
+	if err := w.store.Unfill(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(settle):
+		t.Fatal("no older page of " + room + " was asked")
+	}
+	w.f.mu.Lock()
+	w.f.onAround = nil
+	w.f.mu.Unlock()
+}
+
+// holdsAt reports whether the store holds room's message id saying body.
+func (w *world) holdsAt(room, id, body string) bool {
+	rows, err := w.store.Around(context.Background(), room, id, 0, 0)
+	if err != nil || len(rows) != 1 {
+		return false
+	}
+	var m v1.Message
+	return proto.Unmarshal(rows[0], &m) == nil && m.GetBody() == body
+}
+
 // holds reports whether the store holds a message of room saying body.
 func (w *world) holds(room, body string) bool {
 	rows, err := w.store.Timeline(context.Background(), room, timelineLimit)
@@ -224,6 +333,8 @@ var events = []event{
 	}},
 	{"the bridge's cache is cleared", func(_ *testing.T, w *world) { w.f.clear("!c", "c as the network gave it again") }},
 	{"a page of !b and an edit in it cross", func(t *testing.T, w *world) { w.crossPage(t, "!b") }},
+	{"an older page of !c and an edit in it cross", func(t *testing.T, w *world) { w.crossOldPage(t, "!c") }},
+	{"the bridge trims !c's oldest", func(_ *testing.T, w *world) { w.f.trim("!c", olderPage+50) }},
 	{"a message while the bridge is out of reach", func(_ *testing.T, w *world) {
 		w.r.setDown(true)
 		w.f.say("!b", "said while away")
@@ -262,6 +373,9 @@ func heldSame(ctx context.Context, w *world) error {
 	if rooms, err := w.store.Unfilled(ctx); err != nil || len(rooms) > 0 {
 		return fmt.Errorf("rooms still to fill: %v %w", rooms, err)
 	}
+	if room, _, behind, err := w.store.Behind(ctx); err != nil || behind {
+		return fmt.Errorf("%s's history still to fill back: %w", room, err)
+	}
 	return sameAsBridge(ctx, w.f, w.r, w.view)
 }
 
@@ -288,25 +402,29 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 		for _, room := range []string{"!a", "!b", "!c", "!never"} {
 			_, err := c.CachedTimeline(t.Context(), inProfile(&v1.CachedTimelineRequest{RoomId: room}, tc.header))
 			_, rerr := c.CachedReactions(t.Context(), inProfile(&v1.CachedReactionsRequest{RoomId: room}, tc.header))
+			_, aerr := c.MessagesAround(t.Context(), inProfile(&v1.MessagesAroundRequest{
+				RoomId: room, EventId: "$" + room + "-" + fmt.Sprint(deep-1), Before: olderPage,
+			}, tc.header))
 			switch {
 			case tc.err != 0:
-				if connect.CodeOf(err) != tc.err || connect.CodeOf(rerr) != tc.err {
-					t.Errorf("%q asking %s = %v, %v; want %v", tc.header, room, err, rerr, tc.err)
+				if connect.CodeOf(err) != tc.err || connect.CodeOf(rerr) != tc.err || connect.CodeOf(aerr) != tc.err {
+					t.Errorf("%q asking %s = %v, %v, %v; want %v", tc.header, room, err, rerr, aerr, tc.err)
 				}
 				var ce *connect.Error
 				if errors.As(err, &ce) && ce.Meta().Get(sentinelHeader) != unknownProfile {
 					t.Errorf("%q asking %s is not tagged an unknown profile: %v", tc.header, room, ce.Meta())
 				}
 			case slices.Contains(tc.admits, room):
-				if err != nil {
-					t.Errorf("CachedTimeline of %s in %q = %v, want it answered", room, tc.header, err)
+				if err != nil || aerr != nil {
+					t.Errorf("CachedTimeline, MessagesAround of %s in %q = %v, %v; want them answered", room, tc.header, err, aerr)
 				}
 				if rerr != nil && room != "!never" {
 					t.Errorf("CachedReactions of %s in %q = %v, want it answered", room, tc.header, rerr)
 				}
 			default:
-				if connect.CodeOf(err) != connect.CodeNotFound || connect.CodeOf(rerr) != connect.CodeNotFound {
-					t.Errorf("%s in %q = %v, %v; want not found", room, tc.header, err, rerr)
+				if connect.CodeOf(err) != connect.CodeNotFound || connect.CodeOf(rerr) != connect.CodeNotFound ||
+					connect.CodeOf(aerr) != connect.CodeNotFound {
+					t.Errorf("%s in %q = %v, %v, %v; want not found", room, tc.header, err, rerr, aerr)
 				}
 			}
 		}

@@ -49,8 +49,8 @@ type Property struct {
 
 // notProperties are the top-level tables that hold no properties. [gui] is graphical
 // clients', in both files under one path, which the TUI's screen does not read;
-// [failover] is kith-proxy's, in both files too.
-var notProperties = []string{"keys", "storage", "gui", "failover"}
+// [failover] and [cache] are kith-proxy's, in both files too.
+var notProperties = []string{"keys", "storage", "gui", "failover", "cache"}
 
 // settingsFile is one file settings live in: its name, annotated default and type.
 type settingsFile struct {

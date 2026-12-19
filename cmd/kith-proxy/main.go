@@ -132,10 +132,7 @@ func serve(ctx context.Context, log *slog.Logger, path string, dev config.Device
 	if err != nil {
 		return err
 	}
-	store, err := openStore(ctx, storage, bridges[0].conf.ID, ids)
-	if err != nil {
-		log.Warn("no store of the bridges' answers: kith-proxy only forwards", "err", err)
-	}
+	store := keptStore(ctx, storage, bridges[0].conf.ID, ids, dev, log)
 	ln, err := lock.Listen(ctx)
 	if err != nil {
 		closeStore(store, log)
@@ -203,6 +200,46 @@ func dialBridges(ctx context.Context, cert tls.Certificate, devicePath string, l
 	return bridges, ids, nil
 }
 
+// keptConfig is the bridges' config as the store kept it last; the zero Config when it
+// kept none, or what it kept is not read.
+func keptConfig(ctx context.Context, store *clientstore.Store) config.Config {
+	if store != nil {
+		if names, err := knownProfiles(ctx, store); err == nil && len(names) > 0 {
+			if b, ok, err := store.Answer(ctx, "GetConfig", names[0], emptyKey); err == nil && ok {
+				var res v1.GetConfigResponse
+				if proto.Unmarshal(b, &res) == nil {
+					if cfg, err := config.Decode(res.GetConfig()); err == nil {
+						return cfg
+					}
+				}
+			}
+		}
+	}
+	return config.Config{}
+}
+
+// defaultTextMaxMB is [cache] text_max_mb's default.
+const defaultTextMaxMB = 1024
+
+// holdToBound holds store to [cache] text_max_mb for this device: device.toml's over the
+// bridges' config as the store kept it last; the default where neither sets it.
+//
+// shortcut: the bridges' [cache] changing applies at the next start, as [failover]'s
+// does; follow ConfigChanged if that shows.
+func holdToBound(ctx context.Context, store *clientstore.Store, dev config.Device) error {
+	if store == nil {
+		return nil
+	}
+	mb := dev.Cache.Over(keptConfig(ctx, store).Cache).TextMaxMB
+	if mb <= 0 {
+		mb = defaultTextMaxMB
+	}
+	if err := store.SetBound(ctx, int64(mb)<<20); err != nil {
+		return err
+	}
+	return store.Trim(ctx)
+}
+
 // failoverTimes is [failover] for this device: device.toml's over the bridges' config
 // as the store kept it last; the defaults where neither says, or what they say is not
 // read.
@@ -210,19 +247,7 @@ func dialBridges(ctx context.Context, cert tls.Certificate, devicePath string, l
 // shortcut: the bridges' [failover] changing applies at the next start; follow
 // ConfigChanged if that shows.
 func failoverTimes(ctx context.Context, store *clientstore.Store, dev config.Device, log *slog.Logger) setup.FailoverTimes {
-	shared := config.Failover{}
-	if store != nil {
-		if names, err := knownProfiles(ctx, store); err == nil && len(names) > 0 {
-			if b, ok, err := store.Answer(ctx, "GetConfig", names[0], emptyKey); err == nil && ok {
-				var res v1.GetConfigResponse
-				if proto.Unmarshal(b, &res) == nil {
-					if cfg, err := config.Decode(res.GetConfig()); err == nil {
-						shared = cfg.Failover.Client()
-					}
-				}
-			}
-		}
-	}
+	shared := keptConfig(ctx, store).Failover.Client()
 	times, err := setup.Failover(dev.Failover.Over(shared))
 	if err != nil {
 		log.Warn("[failover] is not read: its defaults hold", "err", err)
@@ -262,6 +287,20 @@ func followRoster(ctx context.Context, rt *routes, devicePath string, log *slog.
 		}
 		sleep(ctx, rosterEvery-firstWait)
 	}
+}
+
+// keptStore is openStore's store held to this device's bound; nil, said in log, when
+// there is none.
+func keptStore(ctx context.Context, storage domain.Storage, id string, ids []string, dev config.Device, log *slog.Logger) *clientstore.Store {
+	store, err := openStore(ctx, storage, id, ids)
+	if err != nil {
+		log.Warn("no store of the bridges' answers: kith-proxy only forwards", "err", err)
+		return nil
+	}
+	if err := holdToBound(ctx, store, dev); err != nil {
+		log.Warn("holding the store to [cache] text_max_mb", "err", err)
+	}
+	return store
 }
 
 // bridgeKey keeps the ID of the bridge a store was filled from.

@@ -590,6 +590,12 @@ timeout = 15
 # How long a higher bridge must hold an account before it moves back there.
 # move_back_after = "2m"
 
+# How many megabytes of the bridge's history this device's kith-proxy keeps, the
+# oldest trimmed first across every room. Set here, it takes the place of
+# config.toml's [cache] key.
+[cache]
+# text_max_mb = 1024
+
 # `!` puts the room under the cursor in Spam, or takes it out, and in the timeline the
 # selected message's sender: a key bound to a tag by its chord. See [keys] for more.
 [[keys.tag]]

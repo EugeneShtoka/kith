@@ -232,8 +232,7 @@ func (h *held) SenderPictures(ctx context.Context, r *connect.Request[v1.SenderP
 	return roomAnswer[v1.SenderPicturesResponse](ctx, h, "SenderPictures", r.Header(), r.Msg.GetRoomId())
 }
 
-// CachedTimeline is the room's newest messages the store holds: the newest page the
-// bridge answered and every message its stream brought since.
+// CachedTimeline is the room's newest messages the store holds, as many as kithd's.
 func (h *held) CachedTimeline(ctx context.Context, r *connect.Request[v1.CachedTimelineRequest]) (*connect.Response[v1.CachedTimelineResponse], error) {
 	room := r.Msg.GetRoomId()
 	if err := h.admit(ctx, r.Header().Get(profileHeader), room); err != nil {
@@ -243,15 +242,42 @@ func (h *held) CachedTimeline(ctx context.Context, r *connect.Request[v1.CachedT
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	res := &v1.CachedTimelineResponse{Messages: make([]*v1.Message, 0, len(rows))}
+	msgs, err := messagesOf(rows)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&v1.CachedTimelineResponse{Messages: msgs}), nil
+}
+
+// MessagesAround is a message the store holds and its neighbors, as kithd reads them
+// from its cache: what a client scrolls back through, as far back as the store holds.
+func (h *held) MessagesAround(ctx context.Context, r *connect.Request[v1.MessagesAroundRequest]) (*connect.Response[v1.MessagesAroundResponse], error) {
+	room := r.Msg.GetRoomId()
+	if err := h.admit(ctx, r.Header().Get(profileHeader), room); err != nil {
+		return nil, err
+	}
+	rows, err := h.store.Around(ctx, room, r.Msg.GetEventId(), int(r.Msg.GetBefore()), int(r.Msg.GetAfter()))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	msgs, err := messagesOf(rows)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&v1.MessagesAroundResponse{Messages: msgs}), nil
+}
+
+// messagesOf is rows as the messages they keep.
+func messagesOf(rows [][]byte) ([]*v1.Message, error) {
+	msgs := make([]*v1.Message, 0, len(rows))
 	for _, b := range rows {
 		m := new(v1.Message)
 		if err := proto.Unmarshal(b, m); err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("kith-proxy: a kept message: %w", err))
 		}
-		res.Messages = append(res.Messages, m)
+		msgs = append(msgs, m)
 	}
-	return connect.NewResponse(res), nil
+	return msgs, nil
 }
 
 // changesBehind is how far behind a held stream may resume before it is told to read

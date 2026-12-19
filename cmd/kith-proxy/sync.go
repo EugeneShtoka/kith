@@ -391,7 +391,7 @@ func (s *syncer) keepFrame(ctx context.Context, b int, stream string, m *v1.Mess
 			return fmt.Errorf("encode a message: %w", err)
 		}
 		room = msg.GetRoomId()
-		rows = []clientstore.Message{{Event: msg.GetId(), At: msg.GetTimestamp().AsTime(), Message: bytes}}
+		rows = []clientstore.Message{{Event: msg.GetId(), At: msg.GetTimestamp().AsTime(), Order: msg.GetSeq(), Message: bytes}}
 		s.knowRoom(ctx, room)
 	}
 	if err := s.store.PutStream(ctx, room, rows, stream, m.GetEpoch(), m.GetChange()); err != nil {
@@ -578,25 +578,44 @@ func (s *syncer) configChanged(ctx context.Context, profiles []string) error {
 // roomCalls are the answers the store keeps about each room, whichever profile asks.
 var roomCalls = []string{"CachedReactions", "SenderSlots", "SenderPictures"}
 
-// fill fills each room's history that no page has filled, until ctx ends, looking
-// again whenever there is none left.
+// olderPage is how many messages a page of a room's older history asks for.
+const olderPage = 500
+
+// fill fills the rooms' history a page at a time until ctx ends, trimming the store to
+// its bound after each, and looks again a while after there is none left or a page
+// fails.
 func (s *syncer) fill(ctx context.Context) {
 	for ctx.Err() == nil {
-		rooms, err := s.store.Unfilled(ctx)
+		more, err := s.fillPage(ctx)
+		if err == nil && more {
+			err = s.store.Trim(ctx)
+		}
 		if err != nil {
-			s.log.Debug("rooms to fill", "err", err)
+			s.log.Debug("filling the rooms' history", "err", err)
 		}
-		for _, room := range rooms {
-			if ctx.Err() != nil {
-				return
-			}
-			if err := s.fillRoom(ctx, room); err != nil {
-				s.log.Debug("filling a room", "room", room, "err", err)
-				break
-			}
+		if err != nil || !more {
+			sleep(ctx, retryAfter)
 		}
-		sleep(ctx, retryAfter)
 	}
+}
+
+// fillPage fills one page: the newest page of the room with the newest message whose
+// newest page is not held, so every room opens early in a first fill; else the next
+// older page of the room with the newest message whose history is held only part of
+// the way back. False when there is none.
+func (s *syncer) fillPage(ctx context.Context) (bool, error) {
+	rooms, err := s.store.Unfilled(ctx)
+	if err != nil {
+		return false, err
+	}
+	if len(rooms) > 0 {
+		return true, s.fillRoom(ctx, rooms[0])
+	}
+	room, back, ok, err := s.store.Behind(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	return true, s.fillBack(ctx, room, back)
 }
 
 // fillRoom keeps room's newest history as the bridge's cache holds it, and its other
@@ -610,18 +629,53 @@ func (s *syncer) fillRoom(ctx context.Context, room string) error {
 	if err != nil {
 		return fmt.Errorf("CachedTimeline: %w", err)
 	}
-	rows := make([]clientstore.Message, 0, len(res.Msg.GetMessages()))
-	for _, m := range res.Msg.GetMessages() {
-		b, err := proto.Marshal(m)
-		if err != nil {
-			return fmt.Errorf("encode a message: %w", err)
-		}
-		rows = append(rows, clientstore.Message{Event: m.GetId(), At: m.GetTimestamp().AsTime(), Message: b})
+	rows, err := rowsOf(res.Msg.GetMessages(), "")
+	if err != nil {
+		return err
 	}
 	if err := s.keepRoom(ctx, room, roomCalls); err != nil {
 		return err
 	}
-	return s.store.PutPage(ctx, room, rows, asked)
+	// A newest page short of kithd's is all the bridge's cache holds of the room.
+	return s.store.PutPage(ctx, room, rows, asked, len(rows) < timelineLimit)
+}
+
+// fillBack keeps the page of room's history before back as the bridge's cache holds it.
+func (s *syncer) fillBack(ctx context.Context, room, back string) error {
+	asked, err := s.store.Ask(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := s.of(room).MessagesAround(ctx, connect.NewRequest(&v1.MessagesAroundRequest{
+		RoomId: room, EventId: back, Before: olderPage,
+	}))
+	if err != nil {
+		return fmt.Errorf("MessagesAround: %w", err)
+	}
+	// The answer ends with back itself; none at all is a bridge that holds it no more,
+	// trimmed with all before it, or the room merged into another: either way a page
+	// short of full is the end of what it holds.
+	rows, err := rowsOf(res.Msg.GetMessages(), back)
+	if err != nil {
+		return err
+	}
+	return s.store.PutPage(ctx, room, rows, asked, len(rows) < olderPage)
+}
+
+// rowsOf is msgs as the store keeps them, less the message skip.
+func rowsOf(msgs []*v1.Message, skip string) ([]clientstore.Message, error) {
+	rows := make([]clientstore.Message, 0, len(msgs))
+	for _, m := range msgs {
+		if m.GetId() == skip {
+			continue
+		}
+		b, err := proto.Marshal(m)
+		if err != nil {
+			return nil, fmt.Errorf("encode a message: %w", err)
+		}
+		rows = append(rows, clientstore.Message{Event: m.GetId(), At: m.GetTimestamp().AsTime(), Order: m.GetSeq(), Message: b})
+	}
+	return rows, nil
 }
 
 // keepRoom keeps the answers named methods (of roomCalls) give about room.
