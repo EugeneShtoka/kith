@@ -184,7 +184,11 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	defer cancel()
 	ui.tray = ui.startTray(ctx)
 	go ui.loadRooms(ctx, room, play)
-	go func() { _ = backend.Start(ctx) }()
+	go ui.readLink(ctx)
+	go func() {
+		_ = backend.Start(ctx)
+		ui.streamsEnded()
+	}()
 	go ui.follow(ctx)
 	go ui.presenting(ctx)
 

@@ -198,3 +198,17 @@ func TestEnsuringAWaitingKithdFailsAtOnceWithWhy(t *testing.T) {
 		t.Errorf("Ensure noted %q: it claims to have started a kithd", note)
 	}
 }
+
+// A client asking the status hears why kithd waits; one that is serving says nothing.
+func TestWaitingSaysWhyOnlyWhileKithdWaits(t *testing.T) {
+	t.Parallel()
+	got, err := daemon.NewRemote(waitingDaemon(t)).Waiting(context.Background())
+	if err != nil || got != lockedWhy {
+		t.Errorf("Waiting = %q, %v while waiting; want %q", got, err, lockedWhy)
+	}
+	socket := filepath.Join(t.TempDir(), "kithd.sock")
+	runDaemon(t, socket, apitest.Nop{})
+	if got, err := daemon.NewRemote(socket).Waiting(context.Background()); err != nil || got != "" {
+		t.Errorf("Waiting = %q, %v while serving; want none", got, err)
+	}
+}

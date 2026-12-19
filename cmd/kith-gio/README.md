@@ -86,6 +86,12 @@ has the link's chat open or was used last. A link it is handed opens the chat it
 among the profile's rooms (the first, as the desktop takes), at the message it names once
 loaded, and raises the window (X11; Wayland has no raise without xdg-activation).
 
+A banner under the toolbar says how the window reaches kithd, as the desktop's does
+(`banner.go`): connecting, not reachable (trying again, or stopped once the streams have
+ended), kithd waiting and why, answers from kith-proxy's store and as of when, and the
+bridges serving the accounts when that is not just the one joined. It is read from kithd's
+status at start, on each loss and return, and when an account changes.
+
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back page by page when older than those loaded (a link's

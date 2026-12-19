@@ -906,6 +906,15 @@ func (r *Remote) HeldSince(ctx context.Context) (time.Time, error) {
 	return time.Time{}, nil
 }
 
+// Waiting is Status's waiting: why kithd cannot serve yet, "" when it can.
+func (r *Remote) Waiting(ctx context.Context) (string, error) {
+	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
+	if err != nil {
+		return "", err
+	}
+	return resp.GetWaiting(), nil
+}
+
 // BackupWarning is Status's warning about the backups folder (api.BackupWarnings).
 func (r *Remote) BackupWarning(ctx context.Context) (dir, why string, err error) {
 	resp, err := call(ctx, "status", r.c.Status, &v1.StatusRequest{})
