@@ -184,12 +184,14 @@ type timeline struct {
 	marked       domain.EventID                     // the newest message a receipt was sent for
 	threadMarked domain.EventID                     // and the open thread's newest reply
 	threads      map[domain.EventID][]domain.Thread // by the message each hangs beneath
+	quotes       map[domain.EventID]*domain.Message // messages outside msgs a reply or the thread names, as FetchEvent read them; nil while asked
 	pictures     map[string]string                  // each sender's picture version
 	slots        map[string]int                     // sender color slots, kithd's then this window's
 	drawn        bool
 	list         widget.List
 	sel          domain.EventID // the main timeline's cursor
 	jump         domain.EventID // a linked message to select once loaded
+	cacheOut     bool           // the jump read the cache back to its start: older is the network's
 	unreadFrom   domain.EventID // the read receipt's message as the room opened: "New" goes under it
 
 	members      []domain.Member // who a mention may name, ranked by kithd
@@ -1504,7 +1506,7 @@ func (u *ui) layoutMessage(ctx context.Context, gtx C, t *timeline, list []int, 
 		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutSenderLine(gtx, t, m) }))
 	}
 	if m.ReplyTo != "" && !m.Redacted {
-		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutReplyTo(gtx, t, st, m) }))
+		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutReplyTo(ctx, gtx, t, st, m) }))
 	}
 	body = append(body, u.messageContent(ctx, gtx, t, st, m)...)
 	if !inThread {

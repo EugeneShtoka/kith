@@ -30,7 +30,7 @@ func TestSeekSelectsWaitsOrSaysGone(t *testing.T) {
 		{"the room's start read", "$z", false, "", "", true, false},
 	} {
 		// A list never drawn, pinned to its end, as a room just opened is.
-		u := &ui{timeline: timeline{msgs: msgs, shown: []int{0, 1, 2}, jump: tc.jump, loading: tc.loading}}
+		u := &ui{timeline: timeline{msgs: msgs, shown: []int{0, 1, 2}, jump: tc.jump, loading: tc.loading, cacheOut: true}}
 		u.timeline.list.ScrollToEnd = true
 		u.seek(context.Background())
 		if u.timeline.sel != tc.wantSel || u.timeline.jump != tc.wantJump {

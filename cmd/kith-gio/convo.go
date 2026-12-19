@@ -121,38 +121,99 @@ func (u *ui) nameOf(id string) string {
 
 // --- Replies ---
 
+// quote is the message id names: from msgs, else as FetchEvent read it. ask is whether it is
+// to be read now: the first time it is wanted and not loaded.
+func (t *timeline) quote(id domain.EventID) (m domain.Message, ok, ask bool) {
+	if i := slices.IndexFunc(t.msgs, func(h domain.Message) bool { return h.ID == id }); i >= 0 {
+		return t.msgs[i], true, false
+	}
+	if q, asked := t.quotes[id]; asked {
+		if q == nil {
+			return domain.Message{}, false, false
+		}
+		return *q, true, false
+	}
+	if t.quotes == nil {
+		t.quotes = map[domain.EventID]*domain.Message{}
+	}
+	t.quotes[id] = nil
+	return domain.Message{}, false, true
+}
+
+// fetchedQuote files what FetchEvent read for a quote this timeline asked for.
+func (t *timeline) fetchedQuote(m domain.Message) {
+	if q, asked := t.quotes[m.ID]; asked && q == nil {
+		m.Body = shortcodes(m.Body)
+		t.quotes[m.ID] = &m
+	}
+}
+
+// quoted is t.quote, reading a message not loaded from kithd; a failed read keeps the
+// placeholder.
+func (u *ui) quoted(ctx context.Context, t *timeline, id domain.EventID) (domain.Message, bool) {
+	m, ok, ask := t.quote(id)
+	if ask {
+		room := t.room
+		go func() {
+			read, err := u.backend.FetchEvent(ctx, room, id)
+			if err != nil {
+				log.Printf("quote %s: %v", id, err)
+				return
+			}
+			u.mu.Lock()
+			if u.timeline.room == room {
+				u.timeline.fetchedQuote(read)
+			}
+			u.mu.Unlock()
+			u.w.Invalidate()
+		}()
+	}
+	return m, ok
+}
+
+// quoteLine is a quoted message as one line: who, and the start of its text.
+func quoteLine(m domain.Message) string {
+	first, _, _ := strings.Cut(text(m), "\n")
+	if r := []rune(first); len(r) > 80 {
+		first = string(r[:80]) + "…"
+	}
+	return sender(m) + ": " + first
+}
+
 // layoutReplyTo is the line over a reply naming what it answers; clicking it scrolls to
-// that message when it is loaded and in the main timeline.
-func (u *ui) layoutReplyTo(gtx C, t *timeline, st *msgState, m domain.Message) D {
+// that message when it is loaded and in the main timeline, else jumps to it as a search
+// hit does.
+func (u *ui) layoutReplyTo(ctx context.Context, gtx C, t *timeline, st *msgState, m domain.Message) D {
 	i := slices.IndexFunc(t.msgs, func(h domain.Message) bool { return h.ID == m.ReplyTo })
 	what := "a message not loaded"
-	if i >= 0 {
-		first, _, _ := strings.Cut(text(t.msgs[i]), "\n")
-		if r := []rune(first); len(r) > 80 {
-			first = string(r[:80]) + "…"
-		}
-		what = sender(t.msgs[i]) + ": " + first
+	if q, ok := u.quoted(ctx, t, m.ReplyTo); ok {
+		what = quoteLine(q)
 	}
-	if st.reply.Clicked(gtx) && i >= 0 {
-		if k := slices.Index(t.shown, i); k >= 0 {
+	if st.reply.Clicked(gtx) {
+		if k := slices.Index(t.shown, i); i >= 0 && k >= 0 {
 			t.list.Position = layout.Position{First: k, BeforeEnd: true}
+		} else {
+			u.jumpTo(ctx, t.room, m.ReplyTo) // read back to it, or open its thread
 		}
 	}
-	return st.reply.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				size := image.Pt(gtx.Dp(2), gtx.Dp(16))
-				paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Max: size}.Op())
-				return D{Size: size}
-			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-			layout.Flexed(1, func(gtx C) D {
-				l := material.Caption(u.th, "↳ "+what)
-				l.Color, l.MaxLines = u.pal.muted, 1
-				return l.Layout(gtx)
-			}),
-		)
-	})
+	return st.reply.Layout(gtx, func(gtx C) D { return u.layoutQuote(gtx, "↳ "+what) })
+}
+
+// layoutQuote is a quote's line: a bar, then what it names.
+func (u *ui) layoutQuote(gtx C, what string) D {
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			size := image.Pt(gtx.Dp(2), gtx.Dp(16))
+			paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Max: size}.Op())
+			return D{Size: size}
+		}),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+		layout.Flexed(1, func(gtx C) D {
+			l := material.Caption(u.th, what)
+			l.Color, l.MaxLines = u.pal.muted, 1
+			return l.Layout(gtx)
+		}),
+	)
 }
 
 // --- Threads ---
@@ -210,6 +271,18 @@ func (u *ui) layoutThread(ctx context.Context, gtx C) D {
 					}),
 					layout.Rigid(func(gtx C) D { return u.button(gtx, &u.closeThread, "Close", true, false) }),
 				)
+			})
+		}),
+		layout.Rigid(func(gtx C) D {
+			if slices.ContainsFunc(shown, func(i int) bool { return t.msgs[i].ID == t.thread }) {
+				return D{} // the root is a row of the list
+			}
+			root, ok := u.quoted(ctx, t, t.thread)
+			if !ok {
+				return D{}
+			}
+			return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(8), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
+				return u.layoutQuote(gtx, quoteLine(root))
 			})
 		}),
 		layout.Flexed(1, func(gtx C) D {
