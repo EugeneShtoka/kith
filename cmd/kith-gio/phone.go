@@ -71,13 +71,24 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 	}
 	if u.phone.roomShown && u.current != "" {
 		u.topHeight = 0
-		return u.layoutRoom(ctx, gtx)
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				banner := u.layoutBanner(gtx)
+				u.topHeight = banner.Size.Y
+				return banner
+			}),
+			layout.Flexed(1, func(gtx C) D { return u.layoutRoom(ctx, gtx) }))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
 			dims := u.layoutPhoneBar(gtx)
 			u.topHeight = dims.Size.Y
 			return dims
+		}),
+		layout.Rigid(func(gtx C) D {
+			banner := u.layoutBanner(gtx)
+			u.topHeight += banner.Size.Y
+			return banner
 		}),
 		layout.Flexed(1, func(gtx C) D {
 			fill(gtx, u.pal.surface)

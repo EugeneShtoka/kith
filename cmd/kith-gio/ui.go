@@ -80,6 +80,7 @@ type ui struct {
 	timeline  timeline
 	composer  widget.Editor
 	sendError string
+	kithd     kithdLink // the link to kithd, as the banner says it
 
 	pal          palette
 	faces        map[face]*picture
@@ -91,7 +92,7 @@ type ui struct {
 	attachBtn    widget.Clickable
 	sendBtn      widget.Clickable
 	saves        map[domain.EventID]*save
-	topHeight    int // the toolbar's, where the panes start
+	topHeight    int // the toolbar's and the banner's, where the panes start
 	headerHeight int // the room header's, where the player's dock starts
 
 	last           map[domain.RoomID]time.Time // each room's newest message, the list's order
@@ -212,6 +213,9 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath,
 		spells: map[*widget.Editor]*spelling{}, spellKeys: map[string]string{}, ghostKeys: map[string]string{},
 		spellConf: dev.Spell, completeConf: dev.Complete, keyConf: keys, device: dev,
+	}
+	if len(dev.Bridges) > 0 {
+		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}
 	for _, path := range spellPaths {
 		binding, _ := keys.Binding(path)
@@ -545,16 +549,17 @@ func (u *ui) follow(ctx context.Context) {
 			u.unread[n.RoomID] = n
 			u.mu.Unlock()
 			u.w.Invalidate()
-		case back := <-b.Attached():
-			if back {
-				go u.reloadUnread(ctx)
-				go u.loadRail(ctx)
-				go u.loadDrafts(ctx) // written elsewhere meanwhile
+		case back, ok := <-b.Attached():
+			if !ok {
+				return // Start returned: the streams are closed for good
 			}
+			u.attached(ctx, back)
 		case c := <-b.Changed():
 			switch c {
 			case domain.ChangeRail:
 				go u.loadRail(ctx)
+			case domain.ChangeAccounts:
+				go u.readLink(ctx) // a bridge took an account over, or gave it back
 			case domain.ChangeDrafts:
 				// Another window, or kith-mcp, wrote a draft: each changed one is taken
 				// where nothing typed here is unsaved (loadDrafts).
@@ -579,6 +584,21 @@ func (u *ui) follow(ctx context.Context) {
 			go u.followLink(ctx, uri)
 		case <-b.ConfigChanges():
 		}
+	}
+}
+
+// attached takes losing kithd (back false) and getting it back: the banner says so,
+// and what no stream replays is read again.
+func (u *ui) attached(ctx context.Context, back bool) {
+	u.mu.Lock()
+	u.kithd.detached = !back
+	u.mu.Unlock()
+	u.w.Invalidate()
+	go u.readLink(ctx)
+	if back {
+		go u.reloadUnread(ctx)
+		go u.loadRail(ctx)
+		go u.loadDrafts(ctx) // written elsewhere meanwhile
 	}
 }
 
@@ -736,6 +756,11 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 				bar := u.layoutToolbar(ctx, gtx)
 				u.topHeight = bar.Size.Y
 				return bar
+			}),
+			layout.Rigid(func(gtx C) D {
+				banner := u.layoutBanner(gtx)
+				u.topHeight += banner.Size.Y
+				return banner
 			}),
 			layout.Flexed(1, func(gtx C) D { return layout.Flex{}.Layout(gtx, panes...) }),
 		)

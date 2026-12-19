@@ -16,6 +16,7 @@ import (
 type palette struct {
 	accent, background, surface, text, muted, link, selection, unread, mention color.NRGBA
 	bar, raised, border, unreadText, mentionText, focus, focusText             color.NRGBA
+	lost, waiting                                                              color.NRGBA   // the banner's: kithd lost, kithd waiting
 	hues                                                                       []color.NRGBA // --hue-N, initials' faces
 	pictures                                                                   bool          // faces = "pictures"
 }
@@ -27,12 +28,14 @@ var builtIn = map[string]map[string]string{
 		"muted": "#9ea1a8", "link": "#82aaff", "selection": "#283a5c", "unread": "#4c8dff",
 		"mention": "#ff5f5f", "bar": "#1a1b1e", "raised": "#2b2d31", "border": "#3a3c42",
 		"unread_text": "#ffffff", "mention_text": "#ffffff", "focus": "#4c8dff", "focus_text": "#ffffff",
+		"lost": "#ff7b72", "waiting": "#d29922",
 	},
 	"light": {
 		"accent": "#1f6feb", "background": "#ffffff", "surface": "#f4f5f7", "text": "#1d1d1f",
 		"muted": "#6b6f78", "link": "#0b5cd5", "selection": "#dbe7fb", "unread": "#1f6feb",
 		"mention": "#d1242f", "bar": "#e8eaee", "raised": "#ffffff", "border": "#dcdfe4",
 		"unread_text": "#ffffff", "mention_text": "#ffffff", "focus": "#1f6feb", "focus_text": "#ffffff",
+		"lost": "#b42318", "waiting": "#9a6700",
 	},
 }
 
@@ -67,7 +70,7 @@ func themeOf(cfg config.Config, dev config.Device) palette {
 		text: role("text"), muted: role("muted"), link: role("link"), selection: role("selection"),
 		unread: role("unread"), mention: role("mention"), bar: role("bar"), raised: role("raised"),
 		border: role("border"), unreadText: role("unread_text"), mentionText: role("mention_text"),
-		focus: role("focus"), focusText: role("focus_text"),
+		focus: role("focus"), focusText: role("focus_text"), lost: role("lost"), waiting: role("waiting"),
 		pictures: get("faces") != "initials",
 	}
 	for _, h := range builtInHues[mode] {
