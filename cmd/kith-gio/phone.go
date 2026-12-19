@@ -18,9 +18,31 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
+
+// The phone's bars draw icons where the desktop's buttons have words.
+var (
+	searchIcon = mustIcon(icons.ActionSearch)
+	backIcon   = mustIcon(icons.NavigationArrowBack)
+)
+
+func mustIcon(data []byte) *widget.Icon {
+	ic, err := widget.NewIcon(data)
+	if err != nil {
+		panic(err) // the icons are constants: a bad one fails every start, never one user's
+	}
+	return ic
+}
+
+// iconButton is a bar's icon, named for a screen reader.
+func (u *ui) iconButton(gtx C, btn *widget.Clickable, ic *widget.Icon, name string) D {
+	b := material.IconButton(u.th, btn, ic, name)
+	b.Background, b.Color, b.Size, b.Inset = u.pal.bar, u.pal.text, unit.Dp(24), layout.UniformInset(unit.Dp(10))
+	return b.Layout(gtx)
+}
 
 // A window narrower than narrowWidth is laid out for a phone, one pane at a time: the
 // room list under a bar naming the place, with the places along the bottom; or the open
@@ -151,13 +173,13 @@ func (u *ui) layoutPhoneBar(gtx C) D {
 				l.Font.Weight, l.MaxLines, l.Color = font.Bold, 1, u.pal.text
 				return l.Layout(gtx)
 			}),
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.phone.find, "Find", true, u.phone.filtering) }),
+			layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.phone.find, searchIcon, "Find a room") }),
 		)
 	})
 }
 
-// layoutPlaceBar is the rail along the bottom: each place's name and unread count, the
-// one shown underlined.
+// layoutPlaceBar is the rail along the bottom: each place's face with its unread count
+// on its corner, the one shown underlined; the top bar names it.
 func (u *ui) layoutPlaceBar(gtx C) D {
 	r := &u.rail
 	if len(r.rows) < 2 {
@@ -175,33 +197,58 @@ func (u *ui) layoutPlaceBar(gtx C) D {
 		}
 		count, mentions := u.rowUnread(i)
 		return r.btns[i].Layout(gtx, func(gtx C) D {
-			return layout.Inset{Left: unit.Dp(14), Right: unit.Dp(14), Top: unit.Dp(14), Bottom: unit.Dp(14)}.Layout(gtx, func(gtx C) D {
-				dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx C) D {
-						l := material.Body1(u.th, r.rows[i].Label)
-						l.MaxLines, l.Color = 1, u.pal.muted
-						if i == r.sel {
-							l.Font.Weight, l.Color = font.Bold, u.pal.text
-						}
-						return l.Layout(gtx)
+			return layout.Inset{Left: unit.Dp(10), Right: unit.Dp(10), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
+				dims := layout.Stack{Alignment: layout.NE}.Layout(gtx,
+					layout.Stacked(func(gtx C) D {
+						return layout.Inset{Top: unit.Dp(8), Right: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
+							return u.layoutFace(context.Background(), gtx, face{}, "", r.rows[i].Key, r.rows[i].Label, 40)
+						})
 					}),
-					layout.Rigid(func(gtx C) D {
+					layout.Stacked(func(gtx C) D {
 						if count == 0 {
 							return D{}
 						}
-						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-							return u.badge(gtx, fmt.Sprint(count), mentions > 0)
-						})
+						return u.badge(gtx, fmt.Sprint(count), mentions > 0)
 					}),
 				)
 				if i == r.sel {
-					line := image.Rect(0, dims.Size.Y+gtx.Dp(6), dims.Size.X, dims.Size.Y+gtx.Dp(9))
+					line := image.Rect(0, dims.Size.Y+gtx.Dp(4), dims.Size.X, dims.Size.Y+gtx.Dp(7))
 					paint.FillShape(gtx.Ops, u.pal.text, clip.Rect(line).Op())
 				}
 				return dims
 			})
 		})
 	})
+}
+
+// layoutNetwork is the badge on a row's face naming the network behind the room: its
+// first letter on its own color, which tells apart the ones sharing a letter.
+func (u *ui) layoutNetwork(gtx C, p domain.Protocol) D {
+	if !p.IsBridged() {
+		return D{}
+	}
+	size, ring := gtx.Dp(16), gtx.Dp(2)
+	box := image.Pt(size+2*ring, size+2*ring)
+	paint.FillShape(gtx.Ops, u.pal.surface, clip.Ellipse{Max: box}.Op(gtx.Ops))
+	dot := image.Rectangle{Min: image.Pt(ring, ring), Max: image.Pt(ring+size, ring+size)}
+	paint.FillShape(gtx.Ops, u.pal.hues[hueOf(string(p), len(u.pal.hues))], clip.Ellipse(dot).Op(gtx.Ops))
+	l := material.Label(u.th, unit.Sp(9), strings.ToUpper(string([]rune(string(p))[:1])))
+	l.Font.Weight, l.Color = font.Bold, faceInk
+	gtx.Constraints = layout.Exact(box)
+	layout.Center.Layout(gtx, l.Layout)
+	return D{Size: box}
+}
+
+// layoutRowFace is a row's face with its network's badge on the corner.
+func (u *ui) layoutRowFace(ctx context.Context, gtx C, room domain.Room) D {
+	return layout.Stack{Alignment: layout.SE}.Layout(gtx,
+		layout.Stacked(func(gtx C) D {
+			return layout.Inset{Right: unit.Dp(4), Bottom: unit.Dp(2)}.Layout(gtx, func(gtx C) D {
+				return u.layoutFace(ctx, gtx, face{room: room.ID}, room.Picture, string(room.ID), u.roomName(room), 48)
+			})
+		}),
+		layout.Stacked(func(gtx C) D { return u.layoutNetwork(gtx, room.Network) }),
+	)
 }
 
 // layoutPhoneRoomRow is a room's row on a phone: its face, its name and when it last
@@ -214,9 +261,7 @@ func (u *ui) layoutPhoneRoomRow(ctx context.Context, gtx C, btn *widget.Clickabl
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(10), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(func(gtx C) D {
-					return u.layoutFace(ctx, gtx, face{room: room.ID}, room.Picture, string(room.ID), u.roomName(room), 48)
-				}),
+				layout.Rigid(func(gtx C) D { return u.layoutRowFace(ctx, gtx, room) }),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
 				layout.Flexed(1, func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -251,7 +296,12 @@ func (u *ui) layoutPhoneRoomRow(ctx context.Context, gtx C, btn *widget.Clickabl
 									return l.Layout(gtx)
 								}),
 								layout.Rigid(func(gtx C) D {
-									return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.layoutRoomUnread(gtx, n) })
+									return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
+										if count, mentions := n.Count(u.local); count > 0 {
+											return u.badge(gtx, fmt.Sprint(count), mentions > 0) // a pill, as a phone's list has it
+										}
+										return u.layoutRoomUnread(gtx, n)
+									})
 								}),
 							)
 						}),

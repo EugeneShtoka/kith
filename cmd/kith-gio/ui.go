@@ -1349,7 +1349,7 @@ func (u *ui) layoutHeader(ctx context.Context, gtx C) D {
 					return D{}
 				}
 				return layout.Inset{Right: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
-					return u.button(gtx, &u.phone.leave, "←", true, false)
+					return u.iconButton(gtx, &u.phone.leave, backIcon, "Back")
 				})
 			}),
 			layout.Rigid(func(gtx C) D {
