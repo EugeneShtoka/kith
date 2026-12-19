@@ -65,6 +65,7 @@ type phone struct {
 // layoutPhone is the window when narrow: the open room, or the list with its bars.
 func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 	u.phoneBack(gtx)
+	u.phonePlaces(gtx)
 	if !u.phone.asked && u.rooms != nil {
 		u.phone.asked = true
 		go u.loadLatest(ctx, u.rooms)
@@ -189,6 +190,21 @@ func (u *ui) layoutPhoneBar(gtx C) D {
 	})
 }
 
+// phonePlaces takes a tap on the bottom bar's places before the top bar and the list are
+// drawn, which drawn before it would name and show the place left until the next frame.
+func (u *ui) phonePlaces(gtx C) {
+	r := &u.rail
+	if len(r.btns) != len(r.rows) {
+		r.btns = make([]widget.Clickable, len(r.rows))
+	}
+	for i := range r.btns {
+		if r.btns[i].Clicked(gtx) {
+			r.sel = i
+			u.roomList.Position = layout.Position{}
+		}
+	}
+}
+
 // layoutPlaceBar is the rail along the bottom: each place's face with its unread count
 // on its corner, the one shown underlined; the top bar names it.
 func (u *ui) layoutPlaceBar(gtx C) D {
@@ -196,16 +212,9 @@ func (u *ui) layoutPlaceBar(gtx C) D {
 	if len(r.rows) < 2 {
 		return D{}
 	}
-	if len(r.btns) != len(r.rows) {
-		r.btns = make([]widget.Clickable, len(r.rows))
-	}
 	u.phone.places.Axis = layout.Horizontal
 	fill(gtx, u.pal.bar)
 	return u.phone.places.Layout(gtx, len(r.rows), func(gtx C, i int) D {
-		if r.btns[i].Clicked(gtx) {
-			r.sel = i
-			u.roomList.Position = layout.Position{}
-		}
 		count, mentions := u.rowUnread(i)
 		return r.btns[i].Layout(gtx, func(gtx C) D {
 			return layout.Inset{Left: unit.Dp(10), Right: unit.Dp(10), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {

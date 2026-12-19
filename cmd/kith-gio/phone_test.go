@@ -3,9 +3,20 @@
 package main
 
 import (
+	"context"
+	"image"
+	"slices"
 	"testing"
 	"time"
 
+	"gioui.org/io/input"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
@@ -55,5 +66,27 @@ func TestTheNewestMessageIsThePreview(t *testing.T) {
 	u.keepLatest(room, domain.Message{ID: "$2", ThreadRoot: "$2", Body: "a thread's root", Timestamp: at.Add(2 * time.Minute)})
 	if got := u.phone.latest[room]; got.Body != "a thread's root" {
 		t.Errorf("a thread's root is the room's own message, preview %q", got.Body)
+	}
+}
+
+// A place tapped on the bottom bar is the one the top bar names in that same frame,
+// not one frame later: Gio draws nothing more until the next event.
+func TestAPlaceTappedIsNamedAtOnce(t *testing.T) {
+	u := &ui{th: material.NewTheme(), pal: themeOf(config.Config{}, config.Device{}), narrow: true}
+	u.rail.rows = []domain.RailRow{{Key: "work", Label: "Work"}, {Key: "friends", Label: "Friends"}}
+	u.rail.holds = make([]map[domain.RoomID]bool, 2)
+	u.rail.btns = make([]widget.Clickable, 2)
+	u.rail.btns[1].Click()
+	var r input.Router
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(400, 800)), Source: r.Source()}
+	u.layoutPhone(context.Background(), gtx)
+	r.Frame(gtx.Ops)
+	var labels []string
+	for _, n := range r.AppendSemantics(nil) {
+		labels = append(labels, n.Desc.Label)
+	}
+	if !slices.Contains(labels, "Friends") || slices.Contains(labels, "Work") {
+		t.Errorf("after tapping Friends the frame names %q", labels)
 	}
 }
