@@ -181,16 +181,19 @@ func quoteLine(m domain.Message) string {
 }
 
 // layoutReplyTo is the line over a reply naming what it answers; clicking it scrolls to
-// that message when it is loaded and in the main timeline.
+// that message when it is loaded and in the main timeline, else jumps to it as a search
+// hit does.
 func (u *ui) layoutReplyTo(ctx context.Context, gtx C, t *timeline, st *msgState, m domain.Message) D {
 	i := slices.IndexFunc(t.msgs, func(h domain.Message) bool { return h.ID == m.ReplyTo })
 	what := "a message not loaded"
 	if q, ok := u.quoted(ctx, t, m.ReplyTo); ok {
 		what = quoteLine(q)
 	}
-	if st.reply.Clicked(gtx) && i >= 0 {
-		if k := slices.Index(t.shown, i); k >= 0 {
+	if st.reply.Clicked(gtx) {
+		if k := slices.Index(t.shown, i); i >= 0 && k >= 0 {
 			t.list.Position = layout.Position{First: k, BeforeEnd: true}
+		} else {
+			u.jumpTo(ctx, t.room, m.ReplyTo) // read back to it, or open its thread
 		}
 	}
 	return st.reply.Layout(gtx, func(gtx C) D { return u.layoutQuote(gtx, "↳ "+what) })

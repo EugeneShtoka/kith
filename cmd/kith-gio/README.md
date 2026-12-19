@@ -21,7 +21,7 @@ from the portal's file chooser.
 Messages draw kith's formatting (bold, italic, code in monospace on a background,
 underline, strikethrough, quotes, headings), selectable, and
 links, theirs and bare URLs, which open in the browser (web and mail links only). A reply
-names what it answers, and clicking that scrolls to it; one not loaded is read from kithd
+names what it answers, and clicking that goes to it (read back when not loaded); one not loaded is read from kithd
 by itself, as a thread's root is. Reactions show as pills that
 follow kithd's stream, and who is typing shows over the composer. A thread's summary opens
 it beside the timeline, where a reply goes into the thread. Clicking an image shows it over
@@ -115,8 +115,9 @@ room or thread, are not typing.
 
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
-opening its room at its message, read back page by page when older than those loaded (a link's
-message too). People and Settings are drawn but do nothing; "system" theme mode is dark.
+opening its room at its message, read back when older than those loaded (a link's message
+too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, then from the
+network once the cache is read out. People and Settings are drawn but do nothing; "system" theme mode is dark.
 
 ## Build and run
 

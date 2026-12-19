@@ -191,6 +191,7 @@ type timeline struct {
 	list         widget.List
 	sel          domain.EventID // the main timeline's cursor
 	jump         domain.EventID // a linked message to select once loaded
+	cacheOut     bool           // the jump read the cache back to its start: older is the network's
 	unreadFrom   domain.EventID // the read receipt's message as the room opened: "New" goes under it
 
 	members      []domain.Member // who a mention may name, ranked by kithd
