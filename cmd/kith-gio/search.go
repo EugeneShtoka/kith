@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -33,8 +34,12 @@ import (
 // searchLimit is how many hits a search lists, the desktop's.
 const searchLimit = 200
 
-// seekPage is how many older messages each read back to a sought message asks for.
-const seekPage = 500
+// seekPage is how many older messages each read back to a sought message asks for of the
+// network; cachedPage of the cache (MessagesAround), the desktop's.
+const (
+	seekPage   = 500
+	cachedPage = 2000
+)
 
 type searchScope int
 
@@ -123,7 +128,7 @@ func (u *ui) jumpTo(ctx context.Context, room domain.RoomID, event domain.EventI
 	if room != u.current {
 		u.openLocked(ctx, room)
 	}
-	u.timeline.jump, u.roomAt = event, room
+	u.timeline.jump, u.timeline.cacheOut, u.roomAt = event, false, room
 }
 
 // browseHits is a [keys.nav] action on the hits in the room list's place; false for
@@ -151,8 +156,10 @@ func (u *ui) browseHits(ctx context.Context, path string, count int) bool {
 }
 
 // seek moves the cursor to the message the timeline is to jump to, once read: a reply
-// in a thread selects its root and opens the thread. Not read yet, it reads the page
-// before, until the room's start says it is gone.
+// in a thread selects its root and opens the thread. Not read yet, it reads the cache
+// back from the oldest message held, as the desktop does (a hit is a cached message, and
+// the network's pages would reach it fifty at a time), then the network's pages, until
+// the room's start says it is gone.
 func (u *ui) seek(ctx context.Context) {
 	t := &u.timeline
 	i := slices.IndexFunc(t.msgs, func(m domain.Message) bool { return m.ID == t.jump })
@@ -175,12 +182,34 @@ func (u *ui) seek(ctx context.Context) {
 		t.jump = ""
 		u.toPane(paneTimeline)
 	case t.loading:
+	case !t.cacheOut && len(t.msgs) > 0:
+		t.loading = true
+		go u.cachedOlder(ctx, t.room, t.msgs[0].ID)
 	case t.next != "":
 		t.loading = true
 		go u.older(ctx, t.room, t.next, seekPage)
 	default:
 		u.note, u.noteAt, t.jump = "That message is no longer cached", time.Now(), ""
 	}
+}
+
+// cachedOlder reads the cache's messages before oldest into the timeline; none new (or a
+// failed read) means the cache is read out, and seek goes on with the network's pages.
+func (u *ui) cachedOlder(ctx context.Context, room domain.RoomID, oldest domain.EventID) {
+	msgs, err := u.backend.MessagesAround(ctx, room, oldest, cachedPage, 0)
+	if err != nil {
+		log.Printf("seek: %v", err)
+	}
+	u.mu.Lock()
+	defer u.w.Invalidate()
+	defer u.mu.Unlock()
+	t := &u.timeline
+	if t.room != room {
+		return
+	}
+	held := len(t.msgs)
+	t.list.Position.First += t.upsert(msgs)
+	t.cacheOut, t.loading = len(t.msgs) == held, false
 }
 
 // layoutSearch lists the hits where the room list is.

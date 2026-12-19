@@ -115,8 +115,9 @@ room or thread, are not typing.
 
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
-opening its room at its message, read back page by page when older than those loaded (a link's
-message too). People and Settings are drawn but do nothing; "system" theme mode is dark.
+opening its room at its message, read back when older than those loaded (a link's message
+too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, then from the
+network once the cache is read out. People and Settings are drawn but do nothing; "system" theme mode is dark.
 
 ## Build and run
 
