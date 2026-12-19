@@ -57,11 +57,21 @@ func (u *ui) loadReactions(ctx context.Context, room domain.RoomID) {
 	u.w.Invalidate()
 }
 
-// layoutReactions is a message's reactions, a pill for each key with its count.
-func (u *ui) layoutReactions(gtx C, rs []domain.Reaction) D {
+// layoutReactions is a message's reactions, a pill for each key with its count. Under a
+// right-to-left message they sit at the right, the first rightmost.
+func (u *ui) layoutReactions(gtx C, rs []domain.Reaction, rtl bool) D {
 	tallies := domain.AggregateReactions(rs, "")
+	flex := layout.Flex{}
+	if rtl {
+		slices.Reverse(tallies)
+		flex.Spacing = layout.SpaceStart
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	}
 	children := make([]layout.FlexChild, 0, 2*len(tallies))
-	for _, tally := range tallies {
+	for i, tally := range tallies {
+		if i > 0 {
+			children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(4)}.Layout))
+		}
 		children = append(children,
 			layout.Rigid(func(gtx C) D {
 				m := op.Record(gtx.Ops)
@@ -71,10 +81,9 @@ func (u *ui) layoutReactions(gtx C, rs []domain.Reaction) D {
 				paint.FillShape(gtx.Ops, u.pal.raised, clip.UniformRRect(image.Rectangle{Max: dims.Size}, dims.Size.Y/2).Op(gtx.Ops))
 				call.Add(gtx.Ops)
 				return dims
-			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(4)}.Layout))
+			}))
 	}
-	return layout.Inset{Top: unit.Dp(3)}.Layout(gtx, func(gtx C) D { return layout.Flex{}.Layout(gtx, children...) })
+	return layout.Inset{Top: unit.Dp(3)}.Layout(gtx, func(gtx C) D { return flex.Layout(gtx, children...) })
 }
 
 // --- Typing, and short notes ---

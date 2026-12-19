@@ -123,3 +123,65 @@ func TestRightToLeftDrawsInsideTheBox(t *testing.T) {
 		}
 	}
 }
+
+// box returns where the cluster of s's text starting at byte start was drawn.
+func box(t *testing.T, st *State, start int) image.Rectangle {
+	t.Helper()
+	for _, c := range st.clusters {
+		if c.start == start {
+			return c.box
+		}
+	}
+	t.Fatalf("no cluster starts at byte %d", start)
+	return image.Rectangle{}
+}
+
+// A paragraph whose first letter is right-to-left (Hebrew or Arabic) ends at the box's
+// right edge, as the desktop's unicode-bidi: plaintext draws it; the next paragraph,
+// English, starts at the left.
+func TestRightToLeftParagraphSitsRight(t *testing.T) {
+	for _, rtl := range []string{"שלום", "مرحبا"} {
+		st, dims := laidOut(t, 400, span(rtl+"\n"), span("hello"))
+		if dims.Size.X != 400 {
+			t.Errorf("%s: the text is %d wide, want the whole 400", rtl, dims.Size.X)
+		}
+		if got := box(t, st, 0).Max.X; got != 400 {
+			t.Errorf("%s: its first letter ends at x %d, want the right edge 400", rtl, got)
+		}
+		if got := box(t, st, len(rtl)+1).Min.X; got != 0 {
+			t.Errorf("%s: the English after it starts at x %d, want 0", rtl, got)
+		}
+	}
+}
+
+// In a right-to-left paragraph the line's first span is its rightmost, and a number
+// after the words goes left of them, not right as a left-to-right paragraph puts it.
+func TestRightToLeftParagraphOrdersRightToLeft(t *testing.T) {
+	st, _ := laidOut(t, 400, span("שלום "), SpanStyle{Size: 16, Content: "עולם 2", Font: font.Font{Weight: font.Bold}})
+	first, second := box(t, st, 0), box(t, st, len("שלום "))
+	if first.Min.X < second.Max.X {
+		t.Errorf("the first span is at x %d, left of the second's end %d", first.Min.X, second.Max.X)
+	}
+	if two := box(t, st, len("שלום עולם ")); two.Max.X > second.Min.X {
+		t.Errorf("the 2 is at x %d..%d, right of its words at %d", two.Min.X, two.Max.X, second.Min.X)
+	}
+}
+
+// A text reads right to left when its first strong letter does, whatever comes before
+// it; a later paragraph does not decide it.
+func TestRightToLeftIsTheFirstStrongLetter(t *testing.T) {
+	for s, want := range map[string]bool{
+		"שלום":        true,
+		"2) מה שלומך": true,
+		"مرحبا":       true,
+		"hello שלום":  false,
+		"hello\nשלום": false,
+		"123 ...":     false,
+		"":            false,
+		"👍 כן":        true,
+	} {
+		if got := RightToLeft(s); got != want {
+			t.Errorf("RightToLeft(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

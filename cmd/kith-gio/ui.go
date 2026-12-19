@@ -42,6 +42,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
+	"github.com/EugeneShtoka/kith/internal/seltext"
 )
 
 type (
@@ -1533,7 +1534,8 @@ func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgStat
 		}))
 	}
 	if rs := t.reactions[m.ID]; len(rs) > 0 && !m.Redacted {
-		out = append(out, layout.Rigid(func(gtx C) D { return u.layoutReactions(gtx, rs) }))
+		rtl := seltext.RightToLeft(text(m))
+		out = append(out, layout.Rigid(func(gtx C) D { return u.layoutReactions(gtx, rs, rtl) }))
 	}
 	return out
 }

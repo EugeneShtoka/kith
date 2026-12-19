@@ -435,6 +435,7 @@ linters:
             - "$gostd"
             - "gioui.org"
             - "golang.org/x/image/math/fixed"
+            - "golang.org/x/text/unicode/bidi"
             - "github.com/EugeneShtoka/kith/internal/seltext"
 
         # A device's key, ID and certificate: crypto only. Keeping the key is keystore's.
