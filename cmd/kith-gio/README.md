@@ -97,6 +97,12 @@ them, and Accept (joins, then reads the rooms again) and Decline (leaves), as th
 (`invites.go`). The list is read whole at start and on each return of kithd, and replaced by
 each list the stream sends; a read answered after a newer list is dropped.
 
+When another of your sessions asks to verify this one, a card over the window shows the
+request (Accept, Decline), then the emoji to compare (They match, They don't match), and what
+it came to, as the desktop's (`verify.go`, its verify.ts). kithd takes one answer to each
+step, so a step answered in another window waits here and says so; losing kithd ends the one
+shown. Starting a verification from here comes with Settings.
+
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back page by page when older than those loaded (a link's
