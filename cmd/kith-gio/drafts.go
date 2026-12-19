@@ -101,12 +101,13 @@ func (u *ui) editorOf(at place) *widget.Editor {
 func (u *ui) composition(at place) domain.StoredDraft {
 	if at.thread != "" {
 		return domain.StoredDraft{
-			RoomID: at.room, ThreadRoot: at.thread, Body: u.threadComposer.Text(), Mentions: u.mentions[&u.threadComposer],
+			RoomID: at.room, ThreadRoot: at.thread, Body: u.threadComposer.Text(), ReplyTo: u.threadAim.replyTo,
+			Editing: u.threadAim.editing, EditSaved: u.threadAim.editSaved, Mentions: u.mentions[&u.threadComposer],
 		}
 	}
 	return domain.StoredDraft{
-		RoomID: at.room, Body: u.composer.Text(), ReplyTo: u.replyTo, Editing: u.editing,
-		EditSaved: u.editSaved, Mentions: u.mentions[&u.composer],
+		RoomID: at.room, Body: u.composer.Text(), ReplyTo: u.aim.replyTo, Editing: u.aim.editing,
+		EditSaved: u.aim.editSaved, Mentions: u.mentions[&u.composer],
 	}
 }
 
@@ -117,9 +118,7 @@ func (u *ui) compose(at place, d domain.StoredDraft) {
 	end := len([]rune(d.Body))
 	ed.SetCaret(end, end)
 	u.mentions[ed] = d.Mentions
-	if at.thread == "" {
-		u.replyTo, u.editing, u.editSaved = d.ReplyTo, d.Editing, d.EditSaved
-	}
+	*u.aimOf(ed) = aim{replyTo: d.ReplyTo, editing: d.Editing, editSaved: d.EditSaved}
 	u.drafts.seen[at] = u.composition(at)
 }
 

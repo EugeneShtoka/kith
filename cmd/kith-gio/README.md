@@ -23,7 +23,9 @@ underline, strikethrough, quotes, headings), selectable, and
 links, theirs and bare URLs, which open in the browser (web and mail links only). A reply
 names what it answers, and clicking that scrolls to it. Reactions show as pills that
 follow kithd's stream, and who is typing shows over the composer. A thread's summary opens
-it beside the timeline, where a reply goes into the thread. Clicking an image shows it over
+it beside the timeline, where a reply goes into the thread; a thread draft answering or
+correcting a message (written in the TUI or the desktop) keeps that, shown over the thread's
+composer with a ✕ to drop it. Clicking an image shows it over
 the window (Esc or a click closes it), a right-click copies a message, and the room list
 reorders as messages arrive. Under each room the list has a row for each thread with unread
 replies, as `[display.threads]` caps them (a "+N more" row lists the rest), and for the

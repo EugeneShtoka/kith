@@ -494,7 +494,7 @@ func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 	case "timeline.insert":
 		u.toPane(paneComposer)
 	case "timeline.reply":
-		u.replyTo, u.editing = m.ID, ""
+		u.aim.replyTo, u.aim.editing = m.ID, ""
 		u.toPane(paneComposer)
 	case "timeline.react":
 		u.picking = &picker{target: m.ID}
@@ -616,10 +616,10 @@ func (u *ui) editKey(m domain.Message) {
 		u.note, u.noteAt = "Only your own text messages can be edited", time.Now()
 		return
 	}
-	if u.editing == "" {
-		u.editSaved = u.composer.Text()
+	if u.aim.editing == "" {
+		u.aim.editSaved = u.composer.Text()
 	}
-	u.editing, u.replyTo = m.ID, ""
+	u.aim.editing, u.aim.replyTo = m.ID, ""
 	u.composer.SetText(m.Body)
 	u.toPane(paneComposer)
 }
@@ -709,8 +709,8 @@ func (u *ui) composing(ctx context.Context, path string) bool {
 	case "spell.open_insert":
 		u.openWalk(ed)
 	case "insert.cancel":
-		if u.replyTo != "" || u.editing != "" {
-			u.dropReplyOrEdit()
+		if a := u.aimOf(ed); a.replyTo != "" || a.editing != "" {
+			u.dropReplyOrEdit(ed)
 			return true
 		}
 		u.toPane(paneTimeline)
@@ -718,23 +718,31 @@ func (u *ui) composing(ctx context.Context, path string) bool {
 	return true
 }
 
-// layoutStatus is the line over the composer: a question the next press answers, else
-// what the composer's message replies to or replaces, with a button that drops it, and
-// a key sequence typed so far.
-func (u *ui) layoutStatus(gtx C) D {
-	if u.cancel.Clicked(gtx) {
-		u.dropReplyOrEdit()
+// layoutStatus is the line over composer ed: what its message replies to or replaces,
+// with a button that drops it; over the main one first a question the next press
+// answers, and a key sequence typed so far.
+func (u *ui) layoutStatus(gtx C, ed *widget.Editor) D {
+	a, drop := u.aimOf(ed), &u.cancel
+	if ed == &u.threadComposer {
+		drop = &u.threadCancel
 	}
-	said, cancel := u.keymap.pending(), false
+	if drop.Clicked(gtx) {
+		u.dropReplyOrEdit(ed)
+	}
+	asking := ed == &u.composer && u.confirm != nil
+	said, cancel := "", false
+	if ed == &u.composer {
+		said = u.keymap.pending()
+	}
 	switch {
-	case u.confirm != nil:
+	case asking:
 		said = u.confirm.question + "  y / n"
-	case u.editing != "":
+	case a.editing != "":
 		said, cancel = "Editing your message", true
-	case u.replyTo != "":
+	case a.replyTo != "":
 		t := &u.timeline
 		said, cancel = "Replying", true
-		if i := slices.IndexFunc(t.msgs, func(m domain.Message) bool { return m.ID == u.replyTo }); i >= 0 {
+		if i := slices.IndexFunc(t.msgs, func(m domain.Message) bool { return m.ID == a.replyTo }); i >= 0 {
 			first, _, _ := strings.Cut(text(t.msgs[i]), "\n")
 			if r := []rune(first); len(r) > 80 {
 				first = string(r[:80]) + "…"
@@ -750,7 +758,7 @@ func (u *ui) layoutStatus(gtx C) D {
 			layout.Flexed(1, func(gtx C) D {
 				l := material.Body2(u.th, said)
 				l.MaxLines = 1
-				if u.confirm != nil {
+				if asking {
 					l.Font.Weight = font.Bold
 				} else {
 					l.Color = u.pal.muted
@@ -761,17 +769,33 @@ func (u *ui) layoutStatus(gtx C) D {
 				if !cancel {
 					return D{}
 				}
-				return u.button(gtx, &u.cancel, "✕", true, false)
+				return u.button(gtx, drop, "✕", true, false)
 			}),
 		)
 	})
 }
 
-// dropReplyOrEdit ends a reply or an edit in the composer; an edit puts back the words
-// it set aside.
-func (u *ui) dropReplyOrEdit() {
-	if u.editing != "" {
-		u.composer.SetText(u.editSaved)
+// dropReplyOrEdit ends a reply or an edit in ed; an edit puts back the words it set
+// aside.
+func (u *ui) dropReplyOrEdit(ed *widget.Editor) {
+	a := u.aimOf(ed)
+	if a.editing != "" {
+		ed.SetText(a.editSaved)
 	}
-	u.replyTo, u.editing, u.editSaved = "", "", ""
+	*a = aim{}
+}
+
+// aim is what a composer's message answers or replaces: a draft's targets.
+type aim struct {
+	replyTo   domain.EventID // the message it answers
+	editing   domain.EventID // the message of yours it replaces
+	editSaved string         // the composer's words an edit set aside
+}
+
+// aimOf is ed's aim: the thread composer's, else the main one's.
+func (u *ui) aimOf(ed *widget.Editor) *aim {
+	if ed == &u.threadComposer {
+		return &u.threadAim
+	}
+	return &u.aim
 }

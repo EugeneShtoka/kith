@@ -50,7 +50,8 @@ import (
 //
 //   - every word typed or appended is in a sent message or a stored draft, unless the
 //     person replaced it;
-//   - every window holds the drafts stored;
+//   - every window holds the drafts stored, what each answers or corrects too;
+//   - a thread's draft nobody sent still answers what it did at the start;
 //   - no window took a read of the drafts older than its own write (it would show again
 //     what it had sent or replaced);
 //   - a window that took in another writer's words says so;
@@ -63,7 +64,10 @@ func TestTwoGioWindowsKeepEveryWordInAnyOrder(t *testing.T) {
 	starts := map[string]domain.StoredDraft{
 		"hi stored":               {RoomID: roomA, Body: "hi", Updated: time.UnixMilli(1000)},
 		"hi stored in its thread": {RoomID: roomA, ThreadRoot: threadA.thread, Body: "hi", Updated: time.UnixMilli(1000)},
-		"nothing stored":          {},
+		"hi stored in its thread, answering": {
+			RoomID: roomA, ThreadRoot: threadA.thread, Body: "hi", ReplyTo: "matrix:x/$q", Updated: time.UnixMilli(1000),
+		},
+		"nothing stored": {},
 	}
 	// mcp is where kith-mcp appends: "append" room A, "thread" its thread.
 	type scripts struct{ a, b, mcp string }
@@ -175,6 +179,9 @@ type world struct {
 	typed, added, sent     []string
 	replaced               map[string]bool
 	silent, stale, runaway string
+	// start is the draft stored at the start; threadSent whether a window sent in the thread.
+	start      domain.StoredDraft
+	threadSent bool
 	// version counts the drafts stored, each write and append one more.
 	version int
 }
@@ -300,6 +307,7 @@ func newWorld(t *testing.T) *world {
 // reset stores start and opens a new window on each socket, in room A, having read it.
 func (w *world) reset(start domain.StoredDraft) {
 	w.drafts = map[place]domain.StoredDraft{}
+	w.start, w.threadSent = start, false
 	if !start.Empty() {
 		w.drafts[placeOf(start)] = start
 	}
@@ -356,6 +364,7 @@ func (w *world) do(step string) {
 	case "send":
 		w.frame(win, func(u *ui) {
 			w.sent = append(w.sent, strings.Fields(typing(u).Text())...)
+			w.threadSent = w.threadSent || u.timeline.thread != ""
 			u.submit(context.Background(), typing(u), u.timeline.thread)
 		})
 	case "erase":
@@ -571,7 +580,16 @@ func (w *world) check() string {
 			if has.Body != stored.Body {
 				return fmt.Sprintf("window %s holds %q in %v, not the draft stored (%s)", win.name, has.Body, room, where)
 			}
+			if !sameTargets(has, stored) {
+				return fmt.Sprintf("window %s holds %v's draft answering %q, correcting %q (%q); stored: %q, %q (%q)",
+					win.name, room, has.ReplyTo, has.Editing, has.EditSaved, stored.ReplyTo, stored.Editing, stored.EditSaved)
+			}
 		}
+	}
+	if d, ok := w.drafts[threadA]; ok && w.start.ThreadRoot != "" && !w.threadSent &&
+		(d.ReplyTo != w.start.ReplyTo || d.Editing != w.start.Editing) {
+		return fmt.Sprintf("the thread's draft answers %q, corrects %q; at the start %q, %q (%s)",
+			d.ReplyTo, d.Editing, w.start.ReplyTo, w.start.Editing, where)
 	}
 	alone := !slices.ContainsFunc(w.typed, func(s string) bool { return s[0] == 'b' })
 	for _, room := range places {
@@ -592,4 +610,29 @@ func (w *world) check() string {
 		return w.stale
 	}
 	return w.silent
+}
+
+// sameTargets is whether two drafts answer and correct the same message, the words an
+// edit set aside the same.
+func sameTargets(a, b domain.StoredDraft) bool {
+	return a.ReplyTo == b.ReplyTo && a.Editing == b.Editing && a.EditSaved == b.EditSaved
+}
+
+// A thread's draft correcting a message comes into the thread's composer whole, the main
+// composer untouched, and dropping the correction puts back the words it set aside.
+func TestAThreadDraftKeepsItsCorrection(t *testing.T) {
+	u := &ui{current: roomA, mentions: map[*widget.Editor][]domain.Mention{}, drafts: newDrafts()}
+	u.timeline.thread = threadA.thread
+	d := domain.StoredDraft{RoomID: roomA, ThreadRoot: threadA.thread, Body: "hi", Editing: "matrix:x/$e", EditSaved: "so"}
+	u.compose(threadA, d)
+	if got := u.composition(threadA); got.Body != "hi" || !sameTargets(got, d) {
+		t.Fatalf("composed %+v, want %+v", got, d)
+	}
+	if u.aim != (aim{}) {
+		t.Fatalf("the main composer took %+v", u.aim)
+	}
+	u.dropReplyOrEdit(&u.threadComposer)
+	if got := u.composition(threadA); got.Body != "so" || got.Editing != "" || got.EditSaved != "" {
+		t.Fatalf("dropped: %+v, want the words set aside back", got)
+	}
 }

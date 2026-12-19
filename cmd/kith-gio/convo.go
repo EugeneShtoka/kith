@@ -217,6 +217,7 @@ func (u *ui) layoutThread(ctx context.Context, gtx C) D {
 				return u.layoutMessage(ctx, gtx, t, shown, k, true)
 			})
 		}),
+		layout.Rigid(func(gtx C) D { return u.layoutStatus(gtx, &u.threadComposer) }),
 		layout.Rigid(func(gtx C) D {
 			return u.layoutEditor(ctx, gtx, &u.threadComposer, nil, "Reply in thread", t.thread)
 		}),
