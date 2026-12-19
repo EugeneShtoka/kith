@@ -164,6 +164,11 @@ type ui struct {
 	ran         *commandRan          // what one came to, to put where it goes next frame
 	asking      *pollForm            // the poll form, nil when closed
 	pollBtn     widget.Clickable
+	emojiBtn    widget.Clickable
+	laterBtn    widget.Clickable
+	later       *laterForm // the Later form, nil when closed
+	markdown    bool       // [composer] markdown: the formatting bar shows
+	formats     formatBar
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state
 }
@@ -214,7 +219,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 		mentions: map[*widget.Editor][]domain.Mention{}, drafts: newDrafts(),
 		unread: map[domain.RoomID]domain.Unread{}, faces: map[face]*picture{}, saves: map[domain.EventID]*save{},
 		last: map[domain.RoomID]time.Time{}, typing: map[domain.RoomID][]string{},
-		presents: make(chan domain.RoomID, 1), completionKeys: map[string]string{}, display: dev.Display, jumps: keys.Jump,
+		presents: make(chan domain.RoomID, 1), completionKeys: map[string]string{}, display: dev.Display, markdown: dev.Composer.MarkdownEnabled(), jumps: keys.Jump,
 		helpRows: helpRows(keys), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
 		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath,
 		spells: map[*widget.Editor]*spelling{}, spellKeys: map[string]string{}, ghostKeys: map[string]string{},
@@ -1833,11 +1838,8 @@ func (u *ui) layoutPlayer(gtx C) D {
 // in the desktop's file chooser, and Send; root is the thread a reply goes into, "" for
 // the main timeline.
 func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach *widget.Clickable, hint string, root domain.EventID) D {
-	if attach != nil && u.sendBtn.Clicked(gtx) {
-		u.submit(ctx, ed, root)
-	}
-	if attach != nil && u.pollBtn.Clicked(gtx) {
-		u.togglePoll()
+	if attach != nil {
+		u.composerClicks(ctx, gtx, ed, attach, root)
 	}
 	u.pasteKey(ctx, gtx, ed)
 	offer := u.complete(ctx, gtx, ed)
@@ -1849,25 +1851,18 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}
 	}
 	u.walkKeys(ctx, gtx, ed, s, ghosted)
-	if attach != nil && attach.Clicked(gtx) {
-		go u.attach(ctx, u.current)
-	}
 	box := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
-				rows := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
-				})}
+				var rows []layout.FlexChild
 				if attach != nil {
-					rows = append(rows, layout.Rigid(func(gtx C) D {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx C) D { return u.button(gtx, attach, "Attach", true, false) }),
-							layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-							layout.Rigid(func(gtx C) D { return u.button(gtx, &u.pollBtn, "Poll", true, u.asking != nil) }),
-							layout.Flexed(1, layout.Spacer{}.Layout),
-							layout.Rigid(func(gtx C) D { return u.accentButton(gtx, &u.sendBtn, "Send") }),
-						)
-					}))
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutFormatBar(gtx, ed) }))
+				}
+				rows = append(rows, layout.Rigid(func(gtx C) D {
+					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
+				}))
+				if attach != nil {
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerActions(gtx, attach) }))
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 			})
@@ -1879,6 +1874,12 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 				return D{}
 			}
 			return u.layoutPollForm(ctx, gtx)
+		}),
+		layout.Rigid(func(gtx C) D {
+			if attach == nil {
+				return D{}
+			}
+			return u.layoutLaterForm(ctx, gtx)
 		}),
 		layout.Rigid(func(gtx C) D { return u.layoutWalk(gtx, s) }),
 		layout.Rigid(func(gtx C) D { return u.layoutCompletion(gtx, offer) }),
