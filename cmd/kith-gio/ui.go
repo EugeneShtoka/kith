@@ -42,6 +42,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
 	"github.com/EugeneShtoka/kith/internal/seltext"
+	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
 type (
@@ -213,48 +214,51 @@ type picture struct {
 }
 
 func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string) *ui {
-	keys := dev.Keys
 	u := &ui{
-		w: w, backend: backend, th: material.NewTheme(), local: local, pal: pal, railShown: true,
-		keymap: newKeymap(keys, actions), pane: paneComposer, selves: map[string]bool{},
+		w: w, backend: backend, th: material.NewTheme(), local: local, railShown: true,
+		pane: paneComposer, selves: map[string]bool{},
 		mentions: map[*widget.Editor][]domain.Mention{}, drafts: newDrafts(),
 		unread: map[domain.RoomID]domain.Unread{}, faces: map[face]*picture{}, saves: map[domain.EventID]*save{},
 		last: map[domain.RoomID]time.Time{}, typing: map[domain.RoomID][]string{},
-		presents: make(chan domain.RoomID, 1), completionKeys: map[string]string{}, display: dev.Display, markdown: dev.Composer.MarkdownEnabled(), jumps: keys.Jump,
-		helpRows: helpRows(keys), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
-		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath,
-		spells: map[*widget.Editor]*spelling{}, spellKeys: map[string]string{}, ghostKeys: map[string]string{},
-		spellConf: dev.Spell, completeConf: dev.Complete, keyConf: keys, device: dev,
+		presents: make(chan domain.RoomID, 1), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
+		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath, spells: map[*widget.Editor]*spelling{},
 	}
 	if len(dev.Bridges) > 0 {
 		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}
-	for _, path := range spellPaths {
-		binding, _ := keys.Binding(path)
-		for _, press := range config.SplitKeys(binding) {
-			u.spellKeys[press] = path
-		}
-	}
-	for _, path := range []string{"insert.complete", "insert.complete_all"} {
-		binding, _ := keys.Binding(path)
-		for _, press := range config.SplitKeys(binding) {
-			u.ghostKeys[press] = path
-		}
-	}
-	for _, path := range []string{"completion.next", "completion.prev", "completion.accept", "completion.dismiss"} {
-		binding, _ := keys.Binding(path)
-		for _, press := range config.SplitKeys(binding) {
-			u.completionKeys[press] = path
-		}
-	}
 	// go-text's sans-serif fallback has no emoji family, so name it, or emoji are tofu.
 	u.th.Face = "sans-serif, emoji"
 	u.th.TextSize = 15
-	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
+	u.useSettings(pal, dev)
 	u.search.SingleLine, u.search.Submit = true, true
 	u.roomList.Axis = layout.Vertical
 	u.filter.SingleLine, u.filter.Submit = true, true
 	return u
+}
+
+// useSettings draws with pal from now on, and takes the device's settings dev: its keys,
+// [display], [composer], spelling and completion.
+func (u *ui) useSettings(pal palette, dev config.Device) {
+	keys := dev.Keys
+	u.pal, u.device, u.keyConf, u.display = pal, dev, keys, dev.Display
+	u.keymap, u.jumps, u.helpRows = newKeymap(keys, actions), keys.Jump, helpRows(keys)
+	u.markdown, u.spellConf, u.completeConf = dev.Composer.MarkdownEnabled(), dev.Spell, dev.Complete
+	u.spellKeys = pressesOf(keys, spellPaths)
+	u.ghostKeys = pressesOf(keys, []string{"insert.complete", "insert.complete_all"})
+	u.completionKeys = pressesOf(keys, []string{"completion.next", "completion.prev", "completion.accept", "completion.dismiss"})
+	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
+}
+
+// pressesOf is the action each press of keys' bindings for paths runs, by press.
+func pressesOf(keys config.Keys, paths []string) map[string]string {
+	presses := map[string]string{}
+	for _, path := range paths {
+		binding, _ := keys.Binding(path)
+		for _, press := range config.SplitKeys(binding) {
+			presses[press] = path
+		}
+	}
+	return presses
 }
 
 func rgb(c uint32) color.NRGBA {
@@ -594,19 +598,7 @@ func (u *ui) follow(ctx context.Context) {
 			}
 			u.attached(ctx, back)
 		case c := <-b.Changed():
-			switch c {
-			case domain.ChangeRooms:
-				go u.rereadRooms(ctx)
-			case domain.ChangeRail:
-				go u.loadRail(ctx)
-			case domain.ChangeAccounts:
-				go u.readLink(ctx) // a bridge took an account over, or gave it back
-			case domain.ChangeDrafts:
-				// Another window, or kith-mcp, wrote a draft: each changed one is taken
-				// where nothing typed here is unsaved (loadDrafts).
-				go u.loadDrafts(ctx)
-			default: // read and dropped: the window does not follow the others yet
-			}
+			u.changed(ctx, c)
 		case a := <-b.Activity():
 			u.mu.Lock()
 			u.typing[a.RoomID] = a.Typing
@@ -628,9 +620,62 @@ func (u *ui) follow(ctx context.Context) {
 			u.w.Invalidate()
 		case uri := <-b.Follows():
 			go u.followLink(ctx, uri)
-		case <-b.ConfigChanges():
+		case snap := <-b.ConfigChanges():
+			go u.configChanged(ctx, snap)
 		}
 	}
+}
+
+// changed reads again what kithd says changed.
+func (u *ui) changed(ctx context.Context, c domain.Change) {
+	switch c {
+	case domain.ChangeRooms:
+		go u.rereadRooms(ctx)
+	case domain.ChangeRail:
+		go u.loadRail(ctx)
+	case domain.ChangeAccounts:
+		go u.readLink(ctx) // a bridge took an account over, or gave it back
+	case domain.ChangeDrafts:
+		// Another window, or kith-mcp, wrote a draft: each changed one is taken
+		// where nothing typed here is unsaved (loadDrafts).
+		go u.loadDrafts(ctx)
+	default: // read and dropped: the window does not follow the others yet
+	}
+}
+
+// configChanged takes the config as a change, however made, left it: the device file is
+// read again with it, and the theme, keys, [display] and unread counts drawn from then on
+// are the two files' as they are now; the profiles listed and the rooms are read again, as
+// the desktop does. A device file that does not check leaves the last settings.
+// shortcut: an edit of the device file alone (by hand, or the TUI's) shows only with the
+// next config change or start, as the desktop's.
+func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
+	u.mu.Lock()
+	dev := u.device
+	u.mu.Unlock()
+	if read, err := readDevice(u.devicePath); err != nil {
+		log.Printf("the device file: %v (its last settings kept)", err)
+	} else {
+		read.Keys.FillDefaults()
+		dev = read
+	}
+	pal := themeOf(snap.Config, dev)
+	source, serr := setup.UnreadSource(snap.Config.Display.Unread)
+	profiles, perr := setup.Profiles(snap.Config)
+	u.mu.Lock()
+	u.useSettings(pal, dev)
+	if serr == nil {
+		u.local = source != config.UnreadNotifications
+	}
+	if perr == nil {
+		u.profiles.names = u.profiles.names[:0:0]
+		for _, p := range profiles {
+			u.profiles.names = append(u.profiles.names, p.Name)
+		}
+	}
+	u.mu.Unlock()
+	u.w.Invalidate()
+	u.rereadRooms(ctx)
 }
 
 // attached takes losing kithd (back false) and getting it back: the banner says so,

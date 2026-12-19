@@ -99,10 +99,7 @@ func attach(path, profile string) (backend *daemon.Remote, local bool, pal palet
 		return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, err
 	}
 	devicePath = config.DevicePath(path)
-	dev, derr := config.LoadDevice(devicePath)
-	if derr == nil {
-		derr = setup.ValidateDevice(dev)
-	}
+	dev, derr := readDevice(devicePath)
 	if derr != nil {
 		dev = config.Device{} // as an unreadable file: none of its settings taken
 		log.Printf("the device file: %v (the config's first profile, the shared theme)", derr)
@@ -133,6 +130,15 @@ func attach(path, profile string) (backend *daemon.Remote, local bool, pal palet
 	dev.Keys.FillDefaults() // a device file that failed to load is all defaults
 	cmds = commandsAt{dir: commandsDir(cfg.Commands.Dir, devicePath), keyring: storage.KeyringService}
 	return backend, source != config.UnreadNotifications, themeOf(cfg, dev), dev, devicePath, cmds, menu, nil
+}
+
+// readDevice reads the device file at path, refusing one that does not check.
+func readDevice(path string) (config.Device, error) {
+	dev, err := config.LoadDevice(path)
+	if err == nil {
+		err = setup.ValidateDevice(dev)
+	}
+	return dev, err
 }
 
 // attachHere reads the config at path and dials this machine's kithd.
@@ -199,12 +205,14 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	var shown atomic.Pointer[ui] // the ui the streams' end is told to
 	var ended atomic.Bool
 	streaming := false
-	focused, view := false, uintptr(0) // the window's, which the next ui starts with
-	var kept []*unsent                 // sends that failed, kept for their rooms whatever the profile
+	var left *ui // the ui of the profile moved from
 	for {
 		ui := newUI(w, backend, local, pal, dev, devicePath)
 		ui.cmds, ui.profiles = cmds, menu
-		ui.focused, ui.view, ui.unsent = focused, view, kept
+		if left != nil {
+			left.handOn(ui)
+			left = nil
+		}
 		shown.Store(ui)
 		inProfile, leave := context.WithCancel(ctx)
 		followed := make(chan struct{})
@@ -247,24 +255,26 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 		if done {
 			return err
 		}
-		focused, view, kept = ui.handedOn()
+		left = ui
 		dev, room, play = next, "", ""
 		menu.current, menu.picking, menu.switching = next.ProfileInUse, false, ""
 	}
 }
 
-// handedOn is what of u's the next profile's ui starts with, being the window's: whether
-// it has the focus, its X11 ID, and the sends that failed.
-func (u *ui) handedOn() (focused bool, view uintptr, kept []*unsent) {
+// handOn gives the next profile's ui what of u's is the window's: whether it has the
+// focus, its X11 ID, the sends that failed, and what the config says as of the last change
+// (the theme, the unread counts, the profiles).
+func (u *ui) handOn(next *ui) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	next.focused, next.view, next.local, next.profiles.names = u.focused, u.view, u.local, u.profiles.names
+	next.useSettings(u.pal, next.device)
 	for _, s := range u.unsent {
 		// shortcut: one being sent again stays with the ui left, its answer with it.
 		if !s.busy {
-			kept = append(kept, &unsent{room: s.room, draft: s.draft, file: s.file, err: s.err})
+			next.unsent = append(next.unsent, &unsent{room: s.room, draft: s.draft, file: s.file, err: s.err})
 		}
 	}
-	return u.focused, u.view, kept
 }
 
 // loop handles the window's events for ui until the window closes (done, with its
