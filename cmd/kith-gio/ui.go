@@ -86,6 +86,7 @@ type ui struct {
 	invites   invitations // listed above the rooms
 	roomReads int         // room list reads begun; only the newest is taken
 	verify    verifying   // this session verified at another's request
+	offers    offering    // the dictionaries, word counts and model offered once, and the backups warning
 
 	pal          palette
 	faces        map[face]*picture
@@ -304,6 +305,10 @@ func (u *ui) loadRooms(ctx context.Context, room domain.RoomID, play domain.Even
 	u.w.Invalidate()
 	u.loadRail(ctx)
 	u.loadDrafts(ctx)
+	go u.readBackupWarning(ctx)
+	if len(rooms) > 0 {
+		go u.startOffers(ctx) // the cache has words to count
+	}
 	if link != "" {
 		u.followLink(ctx, link)
 		return
@@ -386,8 +391,13 @@ func (u *ui) takeRooms(read int, rooms []domain.Room) {
 // rereadRooms reads the rooms again once kithd says they changed: one joined, left,
 // created or renamed anywhere. A failure keeps the list as it was.
 func (u *ui) rereadRooms(ctx context.Context) {
-	if _, _, err := u.readRooms(ctx); err != nil {
+	rooms, _, err := u.readRooms(ctx)
+	if err != nil {
 		log.Printf("rooms changed: %v", err)
+		return
+	}
+	if len(rooms) > 0 {
+		u.startOffers(ctx) // a first account's rooms arrived
 	}
 }
 
@@ -642,6 +652,10 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 		// Another window, or kith-mcp, wrote a draft: each changed one is taken
 		// where nothing typed here is unsaved (loadDrafts).
 		go u.loadDrafts(ctx)
+	case domain.ChangeLanguages:
+		go u.offerOwed(ctx)
+	case domain.ChangeBackupWarning:
+		go u.readBackupWarning(ctx)
 	default: // read and dropped: the window does not follow the others yet
 	}
 }
@@ -698,6 +712,7 @@ func (u *ui) attached(ctx context.Context, back bool) {
 		go u.loadRail(ctx)
 		go u.loadDrafts(ctx) // written elsewhere meanwhile
 		go u.readInvites(ctx)
+		go u.readBackupWarning(ctx)
 	}
 }
 
@@ -931,6 +946,7 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	if u.filing != nil {
 		u.layoutFiling(ctx, gtx)
 	}
+	u.layoutOffers(ctx, gtx)
 	u.layoutVerify(ctx, gtx) // over everything: a request may come at any time
 }
 
