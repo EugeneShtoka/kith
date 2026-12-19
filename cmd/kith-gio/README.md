@@ -92,6 +92,11 @@ ended), kithd waiting and why, answers from kith-proxy's store and as of when, a
 bridges serving the accounts when that is not just the one joined. It is read from kithd's
 status at start, on each loss and return, and when an account changes.
 
+Invitations are listed above the rooms, each with who sent it by the name the room shows
+them, and Accept (joins, then reads the rooms again) and Decline (leaves), as the desktop's
+(`invites.go`). The list is read whole at start and on each return of kithd, and replaced by
+each list the stream sends; a read answered after a newer list is dropped.
+
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back page by page when older than those loaded (a link's
