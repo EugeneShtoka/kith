@@ -3,15 +3,20 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"testing"
 
 	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 	"gioui.org/widget/material"
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/richtext"
+	"github.com/EugeneShtoka/kith/internal/seltext"
 )
 
 func TestBareLinksStopBeforePunctuation(t *testing.T) {
@@ -67,6 +72,25 @@ func TestOnlyWebAndMailLinksOpen(t *testing.T) {
 	} {
 		if got := webOrMail(href); got != opens {
 			t.Errorf("webOrMail(%q) = %v, want %v", href, got, opens)
+		}
+	}
+}
+
+// A right-to-left message's reactions sit at the right: their row takes the whole
+// width, its pills pushed to the end. A left-to-right message's row is only as wide
+// as its pills.
+func TestReactionsFollowTheMessagesSide(t *testing.T) {
+	u := &ui{th: material.NewTheme(), pal: themeOf(config.Config{}, config.Device{})}
+	rs := []domain.Reaction{{ID: "$a", Key: "👍"}, {ID: "$b", Key: "😂"}}
+	for _, tc := range []struct {
+		body string
+		full bool
+	}{{"כן, זה לא פשוט", true}, {"sounds good", false}} {
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Constraints{Max: image.Pt(600, 400)}}
+		dims := u.layoutReactions(gtx, rs, seltext.RightToLeft(tc.body))
+		if full := dims.Size.X == 600; full != tc.full {
+			t.Errorf("%q: reactions %d wide of 600, want the whole width %v", tc.body, dims.Size.X, tc.full)
 		}
 	}
 }

@@ -10,11 +10,14 @@
 package seltext
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+
 	"unicode/utf8"
 
 	"gioui.org/font"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -22,6 +25,7 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"golang.org/x/image/math/fixed"
+	"golang.org/x/text/unicode/bidi"
 )
 
 // SpanStyle is one run of text and how it is drawn.
@@ -80,11 +84,16 @@ type spanResult struct {
 	clusters         []cluster
 }
 
-func (t TextStyle) iterateSpan(gtx layout.Context, maxWidth int, span SpanStyle, truncate bool) (op.CallOp, textIterator) {
+func (t TextStyle) iterateSpan(gtx layout.Context, maxWidth int, span SpanStyle, rtl, truncate bool) (op.CallOp, textIterator) {
 	var glyphs [32]text.Glyph
 	maxLines := 0
 	if truncate {
 		maxLines = 1
+	}
+	locale := gtx.Locale
+	locale.Direction = system.LTR
+	if rtl {
+		locale.Direction = system.RTL
 	}
 	macro := op.Record(gtx.Ops)
 	paint.ColorOp{Color: span.Color}.Add(gtx.Ops)
@@ -94,7 +103,7 @@ func (t TextStyle) iterateSpan(gtx layout.Context, maxWidth int, span SpanStyle,
 		MaxLines:   maxLines,
 		MaxWidth:   maxWidth,
 		Truncator:  "\u200b",
-		Locale:     gtx.Locale,
+		Locale:     locale,
 		WrapPolicy: text.WrapWords,
 	}, span.Content)
 	ti := textIterator{viewport: image.Rectangle{Max: gtx.Constraints.Max}, maxLines: 1, content: span.Content}
@@ -118,8 +127,8 @@ func (t TextStyle) iterateSpan(gtx layout.Context, maxWidth int, span SpanStyle,
 	return macro.Stop(), ti
 }
 
-func (t TextStyle) layoutSpan(gtx layout.Context, maxWidth int, span SpanStyle) spanResult {
-	call, ti := t.iterateSpan(gtx, maxWidth, span, true)
+func (t TextStyle) layoutSpan(gtx layout.Context, maxWidth int, span SpanStyle, rtl bool) spanResult {
+	call, ti := t.iterateSpan(gtx, maxWidth, span, rtl, true)
 	runesDisplayed := ti.runes
 	multiLine := runesDisplayed < utf8.RuneCountInString(span.Content)
 	endedWithNewline := ti.hasNewline
@@ -143,7 +152,7 @@ func (t TextStyle) layoutSpan(gtx layout.Context, maxWidth int, span SpanStyle) 
 		} else if runesDisplayed == 0 {
 			// Not even one word fits and no newline cut it: wrap without truncating to
 			// find the word that does not fit (styledtext's WrapWords case).
-			call, ti = t.iterateSpan(gtx, maxWidth, span, false)
+			call, ti = t.iterateSpan(gtx, maxWidth, span, rtl, false)
 			runesDisplayed = ti.runes
 			multiLine = runesDisplayed < utf8.RuneCountInString(span.Content)
 			endedWithNewline = ti.hasNewline
@@ -177,7 +186,7 @@ func (t TextStyle) Layout(gtx layout.Context) layout.Dimensions {
 	for i := 0; i < len(spans); i++ {
 		span := spans[i]
 		maxWidth := l.maxX - l.line.X
-		res := t.layoutSpan(gtx, maxWidth, span)
+		res := t.layoutSpan(gtx, maxWidth, span, l.direction(all, span.start))
 		forceToNextLine := l.line.X > 0 && res.width > maxWidth
 		if !forceToNextLine {
 			l.add(span, res)
@@ -217,6 +226,7 @@ const lineHeightScale = 1.2
 type lines struct {
 	maxX      int            // the width a line fills
 	alignment text.Alignment // where a shorter line sits
+	rtl       bool           // the line's paragraph reads right to left
 	line      image.Point    // the line being filled: its width so far, its tallest piece
 	size      image.Point    // the lines finished so far
 	shapes    []shape        // the line's pieces
@@ -240,6 +250,15 @@ func (l *lines) add(span SpanStyle, res spanResult) {
 	l.size.X = max(l.size.X, l.line.X)
 }
 
+// direction reports whether the line reads right to left, deciding it by its first
+// piece, which starts at byte at of the text.
+func (l *lines) direction(text []byte, at int) bool {
+	if len(l.shapes) == 0 {
+		l.rtl = rightToLeft(text[bytes.LastIndexByte(text[:at], '\n')+1:])
+	}
+	return l.rtl
+}
+
 // finish draws the line's pieces under the lines before it, aligned, and starts the
 // next line.
 func (l *lines) finish(gtx layout.Context, spans []SpanStyle) {
@@ -247,16 +266,25 @@ func (l *lines) finish(gtx layout.Context, spans []SpanStyle) {
 	lineWidth := last.offset.X + last.size.X
 	pad := 0
 	if lineWidth < l.maxX {
-		switch l.alignment {
-		case text.Middle:
+		switch {
+		case l.alignment == text.Middle:
 			pad = (l.maxX - lineWidth) / 2
-		case text.End:
+		case (l.alignment == text.End) != l.rtl:
 			pad = l.maxX - lineWidth
-		default: // text.Start: no pad
+		default: // the start side: no pad
 		}
+	}
+	if l.rtl {
+		// A right-to-left line starts at the right edge, so the text's box is the
+		// whole width.
+		l.size.X = l.maxX
 	}
 	height := int(float32(l.line.Y) * lineHeightScale)
 	for k, sh := range l.shapes {
+		if l.rtl {
+			// The line's first piece is its rightmost.
+			sh.offset.X = lineWidth - sh.offset.X - sh.size.X
+		}
 		sh.offset.X += pad
 		sh.offset.Y = l.size.Y
 		st := op.Offset(sh.offset).Push(gtx.Ops)
@@ -272,6 +300,28 @@ func (l *lines) finish(gtx layout.Context, spans []SpanStyle) {
 	l.shapes = l.shapes[:0]
 	l.size.Y += height
 	l.line = image.Point{}
+}
+
+// RightToLeft reports whether s reads right to left: its first paragraph does.
+func RightToLeft(s string) bool { return rightToLeft(s) }
+
+// rightToLeft reports whether s's first paragraph reads right to left: its first strong
+// letter is, as the desktop's unicode-bidi: plaintext decides.
+func rightToLeft[T string | []byte](s T) bool {
+	for _, r := range string(s) {
+		if r == '\n' {
+			break
+		}
+		p, _ := bidi.LookupRune(r)
+		switch p.Class() {
+		case bidi.R, bidi.AL:
+			return true
+		case bidi.L:
+			return false
+		default:
+		}
+	}
+	return false
 }
 
 // restOf is what is left of span past res, the part of it laid out.
