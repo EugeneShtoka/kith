@@ -84,6 +84,7 @@ type ui struct {
 	kithd     kithdLink   // the link to kithd, as the banner says it
 	invites   invitations // listed above the rooms
 	roomReads int         // room list reads begun; only the newest is taken
+	verify    verifying   // this session verified at another's request
 
 	pal          palette
 	faces        map[face]*picture
@@ -612,7 +613,11 @@ func (u *ui) follow(ctx context.Context) {
 			u.w.Invalidate()
 		case rooms := <-b.Invites():
 			u.takeInvites(rooms)
-		case <-b.Verifications():
+		case step := <-b.Verifications():
+			u.mu.Lock()
+			u.verify.stepped(step)
+			u.mu.Unlock()
+			u.w.Invalidate()
 		case uri := <-b.Follows():
 			go u.followLink(ctx, uri)
 		case <-b.ConfigChanges():
@@ -625,6 +630,9 @@ func (u *ui) follow(ctx context.Context) {
 func (u *ui) attached(ctx context.Context, back bool) {
 	u.mu.Lock()
 	u.kithd.detached = !back
+	if !back {
+		u.verify.lost()
+	}
 	u.mu.Unlock()
 	u.w.Invalidate()
 	go u.readLink(ctx)
@@ -863,6 +871,7 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	if u.filing != nil {
 		u.layoutFiling(ctx, gtx)
 	}
+	u.layoutVerify(ctx, gtx) // over everything: a request may come at any time
 }
 
 // title puts the unread count in the window's title and the tray, as the desktop's tray
