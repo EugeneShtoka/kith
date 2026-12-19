@@ -17,7 +17,6 @@ import (
 	"log"
 	"maps"
 	"math"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -80,7 +79,7 @@ type ui struct {
 	current   domain.RoomID
 	timeline  timeline
 	composer  widget.Editor
-	sendError string
+	unsent    []*unsent   // sends that failed, each in its room
 	kithd     kithdLink   // the link to kithd, as the banner says it
 	invites   invitations // listed above the rooms
 	roomReads int         // room list reads begun; only the newest is taken
@@ -1853,11 +1852,7 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
 				rows := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-					h := hint
-					if u.sendError != "" {
-						h = u.sendError
-					}
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, h) })
+					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
 				})}
 				if attach != nil {
 					rows = append(rows, layout.Rigid(func(gtx C) D {
@@ -1883,6 +1878,12 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}),
 		layout.Rigid(func(gtx C) D { return u.layoutWalk(gtx, s) }),
 		layout.Rigid(func(gtx C) D { return u.layoutCompletion(gtx, offer) }),
+		layout.Rigid(func(gtx C) D {
+			if attach == nil {
+				return D{} // a thread's composer: the room's shows them
+			}
+			return u.layoutUnsent(ctx, gtx)
+		}),
 		layout.Rigid(box))
 }
 
@@ -1908,16 +1909,11 @@ func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 	if errors.Is(err, filedialog.ErrCanceled) {
 		return
 	}
-	if err == nil {
-		_, err = u.backend.SendFile(ctx, room, path, filepath.Base(path), "", "")
-	}
-	u.mu.Lock()
-	u.sendError = ""
 	if err != nil {
-		u.sendError = "Not sent: " + err.Error()
+		u.say("No file: " + err.Error())
+		return
 	}
-	u.mu.Unlock()
-	u.w.Invalidate()
+	u.sendFile(ctx, room, path)
 }
 
 // submit sends what ed holds into root ("" for the main timeline): from the main
@@ -1946,17 +1942,6 @@ func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID)
 		u.replyTo, u.editing, u.editSaved = "", "", ""
 	}
 	go u.send(ctx, u.current, draft)
-}
-
-func (u *ui) send(ctx context.Context, room domain.RoomID, draft domain.Draft) {
-	_, err := u.backend.Send(ctx, room, draft)
-	u.mu.Lock()
-	u.sendError = ""
-	if err != nil {
-		u.sendError = "Not sent: " + err.Error()
-	}
-	u.mu.Unlock()
-	u.w.Invalidate()
 }
 
 func sender(m domain.Message) string {

@@ -103,6 +103,10 @@ it came to, as the desktop's (`verify.go`, its verify.ts). kithd takes one answe
 step, so a step answered in another window waits here and says so; losing kithd ends the one
 shown. Starting a verification from here comes with Settings.
 
+A message or attached file kithd did not take stays above the room's composer with why, and
+Send again or Dismiss (`unsent.go`), as the desktop's: each send carries a transaction ID of
+its own, and Send again goes under the same one, so it goes out once.
+
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back page by page when older than those loaded (a link's
