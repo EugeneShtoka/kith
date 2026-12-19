@@ -83,6 +83,7 @@ type ui struct {
 	sendError string
 	kithd     kithdLink   // the link to kithd, as the banner says it
 	invites   invitations // listed above the rooms
+	roomReads int         // room list reads begun; only the newest is taken
 
 	pal          palette
 	faces        map[face]*picture
@@ -279,8 +280,9 @@ func (u *ui) fail(err error) {
 // loadRooms lists the rooms and opens room (the most recent when ""), playing play in
 // it when set.
 func (u *ui) loadRooms(ctx context.Context, room domain.RoomID, play domain.EventID) {
-	rooms, link, ok := u.readRooms(ctx)
-	if !ok {
+	rooms, link, err := u.readRooms(ctx)
+	if err != nil {
+		u.fail(err)
 		return
 	}
 	u.w.Invalidate()
@@ -307,17 +309,19 @@ func (u *ui) loadRooms(ctx context.Context, room domain.RoomID, play domain.Even
 
 // readRooms reads the rooms, newest first, with their last messages, your own accounts
 // and the unread cache into the window. It answers the rooms, and the link the window
-// was handed meanwhile; false when kithd failed (said).
-func (u *ui) readRooms(ctx context.Context) (rooms []domain.Room, link string, ok bool) {
-	rooms, err := u.backend.Rooms(ctx)
+// was handed meanwhile. Reads overlap (a burst of changes), so one a later read
+// overtook leaves the list to that one.
+func (u *ui) readRooms(ctx context.Context) (rooms []domain.Room, link string, err error) {
+	u.mu.Lock()
+	read := u.beginRoomRead()
+	u.mu.Unlock()
+	rooms, err = u.backend.Rooms(ctx)
 	if err != nil {
-		u.fail(fmt.Errorf("rooms: %w", err))
-		return nil, "", false
+		return nil, "", fmt.Errorf("rooms: %w", err)
 	}
 	last, err := u.backend.LastMessages(ctx)
 	if err != nil {
-		u.fail(fmt.Errorf("last messages: %w", err))
-		return nil, "", false
+		return nil, "", fmt.Errorf("last messages: %w", err)
 	}
 	byRecent(rooms, last)
 	selves, err := u.backend.Selves(ctx)
@@ -332,19 +336,43 @@ func (u *ui) readRooms(ctx context.Context) (rooms []domain.Room, link string, o
 	u.mu.Unlock()
 	unread, err := u.backend.CachedUnread(ctx)
 	if err != nil {
-		u.fail(fmt.Errorf("unread: %w", err))
-		return nil, "", false
+		return nil, "", fmt.Errorf("unread: %w", err)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for _, n := range unread {
 		u.unread[n.RoomID] = n
 	}
+	u.takeRooms(read, rooms)
+	return rooms, u.link, nil
+}
+
+// beginRoomRead is the mark a read of the rooms starts at, under mu.
+func (u *ui) beginRoomRead() int {
+	u.roomReads++
+	return u.roomReads
+}
+
+// takeRooms lists rooms, read from mark read, under mu: unless a later read began
+// since, which then lists them.
+func (u *ui) takeRooms(read int, rooms []domain.Room) {
+	if read != u.roomReads {
+		return // overtaken
+	}
+	if u.rooms == nil {
+		u.mark(fmt.Sprintf("%d rooms loaded", len(rooms))) // the first time, for -measure
+	}
 	u.rooms = rooms
 	u.roomBtns = make([]widget.Clickable, len(rooms))
 	u.foldBtns = make([]widget.Clickable, len(rooms))
-	u.mark(fmt.Sprintf("%d rooms loaded", len(rooms)))
-	return rooms, u.link, true
+}
+
+// rereadRooms reads the rooms again once kithd says they changed: one joined, left,
+// created or renamed anywhere. A failure keeps the list as it was.
+func (u *ui) rereadRooms(ctx context.Context) {
+	if _, _, err := u.readRooms(ctx); err != nil {
+		log.Printf("rooms changed: %v", err)
+	}
 }
 
 // playCached plays the cached attachment play in room, as -play asks.
@@ -558,6 +586,8 @@ func (u *ui) follow(ctx context.Context) {
 			u.attached(ctx, back)
 		case c := <-b.Changed():
 			switch c {
+			case domain.ChangeRooms:
+				go u.rereadRooms(ctx)
 			case domain.ChangeRail:
 				go u.loadRail(ctx)
 			case domain.ChangeAccounts:
@@ -600,6 +630,7 @@ func (u *ui) attached(ctx context.Context, back bool) {
 	go u.readLink(ctx)
 	if back {
 		go u.reloadUnread(ctx)
+		go u.rereadRooms(ctx) // changed while away: no frame says so
 		go u.loadRail(ctx)
 		go u.loadDrafts(ctx) // written elsewhere meanwhile
 		go u.readInvites(ctx)
