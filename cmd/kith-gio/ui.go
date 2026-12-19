@@ -241,8 +241,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 			u.completionKeys[press] = path
 		}
 	}
-	// go-text's sans-serif fallback has no emoji family, so name it, or emoji are tofu.
-	u.th.Face = "sans-serif, emoji"
+	u.th.Face = faces
 	u.th.TextSize = 15
 	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
 	u.search.SingleLine, u.search.Submit = true, true
