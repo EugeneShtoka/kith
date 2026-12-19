@@ -81,7 +81,8 @@ type ui struct {
 	timeline  timeline
 	composer  widget.Editor
 	sendError string
-	kithd     kithdLink // the link to kithd, as the banner says it
+	kithd     kithdLink   // the link to kithd, as the banner says it
+	invites   invitations // listed above the rooms
 
 	pal          palette
 	faces        map[face]*picture
@@ -579,7 +580,8 @@ func (u *ui) follow(ctx context.Context) {
 			}
 			u.mu.Unlock()
 			u.w.Invalidate()
-		case <-b.Invites():
+		case rooms := <-b.Invites():
+			u.takeInvites(rooms)
 		case <-b.Verifications():
 		case uri := <-b.Follows():
 			go u.followLink(ctx, uri)
@@ -600,6 +602,7 @@ func (u *ui) attached(ctx context.Context, back bool) {
 		go u.reloadUnread(ctx)
 		go u.loadRail(ctx)
 		go u.loadDrafts(ctx) // written elsewhere meanwhile
+		go u.readInvites(ctx)
 	}
 }
 
@@ -998,7 +1001,12 @@ func (u *ui) layoutRooms(ctx context.Context, gtx C) D {
 			})
 		}),
 		layout.Flexed(1, func(gtx C) D {
-			return material.List(u.th, &u.roomList).Layout(gtx, len(rows)+len(places), func(gtx C, j int) D {
+			invites := u.inviteRows()
+			return material.List(u.th, &u.roomList).Layout(gtx, invites+len(rows)+len(places), func(gtx C, j int) D {
+				if j < invites {
+					return u.layoutInviteRow(ctx, gtx, j)
+				}
+				j -= invites
 				if j < len(rows) {
 					return u.layoutListRow(ctx, gtx, rows[j], u.rowOpen(rows[j], threadListed), u.pane == paneRooms && j == cursor)
 				}

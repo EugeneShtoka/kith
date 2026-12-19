@@ -421,7 +421,8 @@ func (u *ui) move(path string, count int) bool {
 		}
 		to, _ := moved(path, count, max(0, u.cursorRow(rows)), u.roomList.Position.Count, len(rows))
 		u.roomAt, u.threadAt = u.rooms[rows[to].room].ID, rows[to].key()
-		reveal(&u.roomList.List, to, len(rows))
+		above := u.inviteRows() // the invitations listed before the rooms
+		reveal(&u.roomList.List, above+to, above+len(rows))
 	case paneTimeline:
 		t := &u.timeline
 		if len(t.shown) == 0 {
