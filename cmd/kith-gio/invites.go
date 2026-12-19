@@ -103,7 +103,7 @@ func (u *ui) answerInvite(ctx context.Context, room domain.Room, accept bool) {
 		case err != nil:
 			u.say("Not declined " + room.DisplayName() + ": " + err.Error())
 		case accept:
-			u.readRooms(ctx)
+			u.rereadRooms(ctx)
 		}
 		u.readInvites(ctx)
 	}()
