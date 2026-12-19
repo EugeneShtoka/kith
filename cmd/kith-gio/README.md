@@ -72,7 +72,11 @@ are `[keys.completion]`'s. `/` at the start offers the commands the window does:
 then the commands folder's that run in the room (`commands.go`), which the window runs
 itself as the TUI does, argument and all, their output going where their `[[command]]`
 says. The TUI's others say so, `//` sends one slash, and any other slash word is a message.
-The Poll button opens the desktop's form for one. A room's unsent text, reply and edit are kithd's draft,
+The Poll button opens the desktop's form for one. Emoji opens the reaction picker to put an
+emoji at the caret; Later opens a form sending the words at a clock time or after a delay
+(read as `/at` and `/in` are; Queued here lists the room's queue); and while `[composer]
+markdown` is on, a bar over the composer puts bold, italic, code or a link around what is
+selected (`composerbar.go`). A room's unsent text, reply and edit are kithd's draft,
 and the open thread's composer holds that thread's own draft, set aside when the thread or
 room is left and back on return (`drafts.go`, the desktop's `drafts.ts` in less), which any
 number of windows and kith-mcp write: written over the version last read after a pause in typing, and read at start, when
@@ -119,7 +123,21 @@ Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back when older than those loaded (a link's message
 too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, then from the
-network once the cache is read out. People and Settings are drawn but do nothing; "system" theme mode is dark.
+network once the cache is read out.
+
+With several `[[profile]]`s and none named by `-profile` or remembered by the device, the
+window first asks which to run in, as the desktop does; after, the toolbar's profile button
+opens the same list (`profiles.go`). A move writes the drafts in the profile they were
+typed in and waits for them (a draft that cannot be written keeps the window where it is),
+moves kithd's streams over (`SwitchProfile`), remembers the profile as the device's
+`profile_in_use`, and starts the window over in it; the link to kithd, the tray and failed
+sends carry over. The phone layout has no profile button yet.
+
+A config change, however made (Settings in another window, the TUI, by hand), is drawn
+without a restart, as the desktop does: the device file is read again with it, and the
+theme, the device's keys, `[display]`, `[composer]` and spelling and completion settings,
+the unread counts, the profiles listed and the rooms are taken as the two files now say. An
+edit of the device file alone shows with the next config change, as on the desktop. People and Settings are drawn but do nothing; "system" theme mode is dark.
 
 ## Build and run
 

@@ -27,7 +27,7 @@ import (
 // picker is the reaction picker over the window: a name to search by, and the emoji it
 // offers, the ones this person uses most first.
 type picker struct {
-	target domain.EventID
+	target domain.EventID // "" for the composer's Emoji button: the emoji goes into the composer
 	query  widget.Editor
 	scores map[string]int // nil until kithd answers
 	asked  bool
@@ -92,11 +92,31 @@ func firstN[T any](s []T, n int) []T {
 	return s[:min(len(s), n)]
 }
 
-// react sends glyph as a reaction to the picker's message and closes it.
+// closePicker closes the picker, back where it was opened from.
+func (u *ui) closePicker() {
+	composed := u.picking.target == ""
+	u.picking = nil
+	if composed {
+		u.toPane(paneComposer)
+		return
+	}
+	u.toPane(paneTimeline)
+}
+
+// react sends glyph as a reaction to the picker's message, or puts it in the composer at
+// its caret, and closes the picker.
 func (u *ui) react(ctx context.Context, glyph string) {
 	room, target := u.timeline.room, u.picking.target
-	u.picking = nil
-	u.toPane(paneTimeline)
+	u.closePicker()
+	if target == "" {
+		u.composer.Insert(glyph)
+		go func() {
+			if err := u.backend.RecordEmoji(ctx, domain.EmojiComposed, room, glyph); err != nil {
+				log.Printf("record emoji: %v", err)
+			}
+		}()
+		return
+	}
 	go func() {
 		if err := u.backend.SendReaction(ctx, room, target, glyph); err != nil {
 			u.say("Not sent: " + err.Error())
@@ -162,9 +182,12 @@ func (u *ui) startPicker(ctx context.Context, p *picker) {
 	p.asked, p.btns = true, map[string]*widget.Clickable{}
 	p.query.SingleLine, p.query.Submit = true, true
 	u.focus = &p.query
-	room := u.timeline.room
+	room, kind := u.timeline.room, domain.EmojiReaction
+	if p.target == "" {
+		kind = domain.EmojiComposed
+	}
 	go func() {
-		scores, err := u.backend.EmojiScores(ctx, domain.EmojiReaction, room, nil, "")
+		scores, err := u.backend.EmojiScores(ctx, kind, room, nil, "")
 		if err != nil {
 			log.Printf("emoji scores: %v", err)
 		}
@@ -186,8 +209,7 @@ func (u *ui) pickerDone(ctx context.Context, gtx C, p *picker, offered []string)
 			break
 		}
 		if e, ok := ev.(key.Event); ok && e.State == key.Press {
-			u.picking = nil
-			u.toPane(paneTimeline)
+			u.closePicker()
 			return true
 		}
 	}
@@ -202,8 +224,7 @@ func (u *ui) pickerDone(ctx context.Context, gtx C, p *picker, offered []string)
 		}
 	}
 	if p.close.Clicked(gtx) {
-		u.picking = nil
-		u.toPane(paneTimeline)
+		u.closePicker()
 		return true
 	}
 	for glyph, btn := range p.btns {

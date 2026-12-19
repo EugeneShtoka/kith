@@ -42,6 +42,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
 	"github.com/EugeneShtoka/kith/internal/seltext"
+	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
 type (
@@ -164,8 +165,14 @@ type ui struct {
 	ran         *commandRan          // what one came to, to put where it goes next frame
 	asking      *pollForm            // the poll form, nil when closed
 	pollBtn     widget.Clickable
+	emojiBtn    widget.Clickable
+	laterBtn    widget.Clickable
+	later       *laterForm // the Later form, nil when closed
+	markdown    bool       // [composer] markdown: the formatting bar shows
+	formats     formatBar
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state
+	profiles    profileMenu
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -207,48 +214,51 @@ type picture struct {
 }
 
 func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string) *ui {
-	keys := dev.Keys
 	u := &ui{
-		w: w, backend: backend, th: material.NewTheme(), local: local, pal: pal, railShown: true,
-		keymap: newKeymap(keys, actions), pane: paneComposer, selves: map[string]bool{},
+		w: w, backend: backend, th: material.NewTheme(), local: local, railShown: true,
+		pane: paneComposer, selves: map[string]bool{},
 		mentions: map[*widget.Editor][]domain.Mention{}, drafts: newDrafts(),
 		unread: map[domain.RoomID]domain.Unread{}, faces: map[face]*picture{}, saves: map[domain.EventID]*save{},
 		last: map[domain.RoomID]time.Time{}, typing: map[domain.RoomID][]string{},
-		presents: make(chan domain.RoomID, 1), completionKeys: map[string]string{}, display: dev.Display, jumps: keys.Jump,
-		helpRows: helpRows(keys), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
-		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath,
-		spells: map[*widget.Editor]*spelling{}, spellKeys: map[string]string{}, ghostKeys: map[string]string{},
-		spellConf: dev.Spell, completeConf: dev.Complete, keyConf: keys, device: dev,
+		presents: make(chan domain.RoomID, 1), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
+		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath, spells: map[*widget.Editor]*spelling{},
 	}
 	if len(dev.Bridges) > 0 {
 		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}
-	for _, path := range spellPaths {
-		binding, _ := keys.Binding(path)
-		for _, press := range config.SplitKeys(binding) {
-			u.spellKeys[press] = path
-		}
-	}
-	for _, path := range []string{"insert.complete", "insert.complete_all"} {
-		binding, _ := keys.Binding(path)
-		for _, press := range config.SplitKeys(binding) {
-			u.ghostKeys[press] = path
-		}
-	}
-	for _, path := range []string{"completion.next", "completion.prev", "completion.accept", "completion.dismiss"} {
-		binding, _ := keys.Binding(path)
-		for _, press := range config.SplitKeys(binding) {
-			u.completionKeys[press] = path
-		}
-	}
 	// go-text's sans-serif fallback has no emoji family, so name it, or emoji are tofu.
 	u.th.Face = "sans-serif, emoji"
 	u.th.TextSize = 15
-	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
+	u.useSettings(pal, dev)
 	u.search.SingleLine, u.search.Submit = true, true
 	u.roomList.Axis = layout.Vertical
 	u.filter.SingleLine, u.filter.Submit = true, true
 	return u
+}
+
+// useSettings draws with pal from now on, and takes the device's settings dev: its keys,
+// [display], [composer], spelling and completion.
+func (u *ui) useSettings(pal palette, dev config.Device) {
+	keys := dev.Keys
+	u.pal, u.device, u.keyConf, u.display = pal, dev, keys, dev.Display
+	u.keymap, u.jumps, u.helpRows = newKeymap(keys, actions), keys.Jump, helpRows(keys)
+	u.markdown, u.spellConf, u.completeConf = dev.Composer.MarkdownEnabled(), dev.Spell, dev.Complete
+	u.spellKeys = pressesOf(keys, spellPaths)
+	u.ghostKeys = pressesOf(keys, []string{"insert.complete", "insert.complete_all"})
+	u.completionKeys = pressesOf(keys, []string{"completion.next", "completion.prev", "completion.accept", "completion.dismiss"})
+	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
+}
+
+// pressesOf is the action each press of keys' bindings for paths runs, by press.
+func pressesOf(keys config.Keys, paths []string) map[string]string {
+	presses := map[string]string{}
+	for _, path := range paths {
+		binding, _ := keys.Binding(path)
+		for _, press := range config.SplitKeys(binding) {
+			presses[press] = path
+		}
+	}
+	return presses
 }
 
 func rgb(c uint32) color.NRGBA {
@@ -588,19 +598,7 @@ func (u *ui) follow(ctx context.Context) {
 			}
 			u.attached(ctx, back)
 		case c := <-b.Changed():
-			switch c {
-			case domain.ChangeRooms:
-				go u.rereadRooms(ctx)
-			case domain.ChangeRail:
-				go u.loadRail(ctx)
-			case domain.ChangeAccounts:
-				go u.readLink(ctx) // a bridge took an account over, or gave it back
-			case domain.ChangeDrafts:
-				// Another window, or kith-mcp, wrote a draft: each changed one is taken
-				// where nothing typed here is unsaved (loadDrafts).
-				go u.loadDrafts(ctx)
-			default: // read and dropped: the window does not follow the others yet
-			}
+			u.changed(ctx, c)
 		case a := <-b.Activity():
 			u.mu.Lock()
 			u.typing[a.RoomID] = a.Typing
@@ -622,9 +620,62 @@ func (u *ui) follow(ctx context.Context) {
 			u.w.Invalidate()
 		case uri := <-b.Follows():
 			go u.followLink(ctx, uri)
-		case <-b.ConfigChanges():
+		case snap := <-b.ConfigChanges():
+			go u.configChanged(ctx, snap)
 		}
 	}
+}
+
+// changed reads again what kithd says changed.
+func (u *ui) changed(ctx context.Context, c domain.Change) {
+	switch c {
+	case domain.ChangeRooms:
+		go u.rereadRooms(ctx)
+	case domain.ChangeRail:
+		go u.loadRail(ctx)
+	case domain.ChangeAccounts:
+		go u.readLink(ctx) // a bridge took an account over, or gave it back
+	case domain.ChangeDrafts:
+		// Another window, or kith-mcp, wrote a draft: each changed one is taken
+		// where nothing typed here is unsaved (loadDrafts).
+		go u.loadDrafts(ctx)
+	default: // read and dropped: the window does not follow the others yet
+	}
+}
+
+// configChanged takes the config as a change, however made, left it: the device file is
+// read again with it, and the theme, keys, [display] and unread counts drawn from then on
+// are the two files' as they are now; the profiles listed and the rooms are read again, as
+// the desktop does. A device file that does not check leaves the last settings.
+// shortcut: an edit of the device file alone (by hand, or the TUI's) shows only with the
+// next config change or start, as the desktop's.
+func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
+	u.mu.Lock()
+	dev := u.device
+	u.mu.Unlock()
+	if read, err := readDevice(u.devicePath); err != nil {
+		log.Printf("the device file: %v (its last settings kept)", err)
+	} else {
+		read.Keys.FillDefaults()
+		dev = read
+	}
+	pal := themeOf(snap.Config, dev)
+	source, serr := setup.UnreadSource(snap.Config.Display.Unread)
+	profiles, perr := setup.Profiles(snap.Config)
+	u.mu.Lock()
+	u.useSettings(pal, dev)
+	if serr == nil {
+		u.local = source != config.UnreadNotifications
+	}
+	if perr == nil {
+		u.profiles.names = u.profiles.names[:0:0]
+		for _, p := range profiles {
+			u.profiles.names = append(u.profiles.names, p.Name)
+		}
+	}
+	u.mu.Unlock()
+	u.w.Invalidate()
+	u.rereadRooms(ctx)
 }
 
 // attached takes losing kithd (back false) and getting it back: the banner says so,
@@ -784,6 +835,9 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	}
 	if u.err != "" {
 		return layout.UniformInset(unit.Dp(16)).Layout(gtx, material.Body1(u.th, u.err).Layout)
+	}
+	if u.profiles.picking || u.profiles.switching != "" {
+		return u.layoutProfiles(gtx)
 	}
 	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
 	u.leftWidth = gtx.Dp(300) + gtx.Dp(1)
@@ -955,7 +1009,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.scope, scopeNames[u.searchScope], true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.search, "Search", true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.goTo, "Go to", true, false) }), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "People", false, false) }), gap,
+			layout.Rigid(u.layoutProfileButton), layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "People", false, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "Settings", false, false) }),
 		)
 	})
@@ -1833,11 +1887,8 @@ func (u *ui) layoutPlayer(gtx C) D {
 // in the desktop's file chooser, and Send; root is the thread a reply goes into, "" for
 // the main timeline.
 func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach *widget.Clickable, hint string, root domain.EventID) D {
-	if attach != nil && u.sendBtn.Clicked(gtx) {
-		u.submit(ctx, ed, root)
-	}
-	if attach != nil && u.pollBtn.Clicked(gtx) {
-		u.togglePoll()
+	if attach != nil {
+		u.composerClicks(ctx, gtx, ed, attach, root)
 	}
 	u.pasteKey(ctx, gtx, ed)
 	offer := u.complete(ctx, gtx, ed)
@@ -1849,25 +1900,18 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}
 	}
 	u.walkKeys(ctx, gtx, ed, s, ghosted)
-	if attach != nil && attach.Clicked(gtx) {
-		go u.attach(ctx, u.current)
-	}
 	box := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
-				rows := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
-				})}
+				var rows []layout.FlexChild
 				if attach != nil {
-					rows = append(rows, layout.Rigid(func(gtx C) D {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx C) D { return u.button(gtx, attach, "Attach", true, false) }),
-							layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-							layout.Rigid(func(gtx C) D { return u.button(gtx, &u.pollBtn, "Poll", true, u.asking != nil) }),
-							layout.Flexed(1, layout.Spacer{}.Layout),
-							layout.Rigid(func(gtx C) D { return u.accentButton(gtx, &u.sendBtn, "Send") }),
-						)
-					}))
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutFormatBar(gtx, ed) }))
+				}
+				rows = append(rows, layout.Rigid(func(gtx C) D {
+					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
+				}))
+				if attach != nil {
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerActions(gtx, attach) }))
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 			})
@@ -1879,6 +1923,12 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 				return D{}
 			}
 			return u.layoutPollForm(ctx, gtx)
+		}),
+		layout.Rigid(func(gtx C) D {
+			if attach == nil {
+				return D{}
+			}
+			return u.layoutLaterForm(ctx, gtx)
 		}),
 		layout.Rigid(func(gtx C) D { return u.layoutWalk(gtx, s) }),
 		layout.Rigid(func(gtx C) D { return u.layoutCompletion(gtx, offer) }),
