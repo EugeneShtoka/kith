@@ -131,7 +131,13 @@ opens the same list (`profiles.go`). A move writes the drafts in the profile the
 typed in and waits for them (a draft that cannot be written keeps the window where it is),
 moves kithd's streams over (`SwitchProfile`), remembers the profile as the device's
 `profile_in_use`, and starts the window over in it; the link to kithd, the tray and failed
-sends carry over. The phone layout has no profile button yet. People and Settings are drawn but do nothing; "system" theme mode is dark.
+sends carry over. The phone layout has no profile button yet.
+
+A config change, however made (Settings in another window, the TUI, by hand), is drawn
+without a restart, as the desktop does: the device file is read again with it, and the
+theme, the device's keys, `[display]`, `[composer]` and spelling and completion settings,
+the unread counts, the profiles listed and the rooms are taken as the two files now say. An
+edit of the device file alone shows with the next config change, as on the desktop. People and Settings are drawn but do nothing; "system" theme mode is dark.
 
 ## Build and run
 
