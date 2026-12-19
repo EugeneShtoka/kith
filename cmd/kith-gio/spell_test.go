@@ -118,7 +118,7 @@ func TestTheWalkClosesWhenTheTextChanges(t *testing.T) {
 		t.Fatal("the walk did not open")
 	}
 	ed.SetText("another room's draft")
-	u.walkKeys(context.Background(), C{}, ed, s, "")
+	u.walkKeys(context.Background(), C{}, ed, s, nextOffer{})
 	if s.walk != nil || ed.ReadOnly {
 		t.Errorf("walk %v, read-only %v after the text changed", s.walk, ed.ReadOnly)
 	}
