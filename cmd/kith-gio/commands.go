@@ -213,7 +213,7 @@ func (u *ui) commandMessage(c *commandRun) ([]domain.Message, *domain.Message) {
 			}
 		}
 	}
-	if i := slices.IndexFunc(shown, func(m domain.Message) bool { return m.ID == u.replyTo && c.ed == &u.composer }); i >= 0 {
+	if i := slices.IndexFunc(shown, func(m domain.Message) bool { return m.ID == u.aim.replyTo && c.ed == &u.composer }); i >= 0 {
 		return shown, &shown[i]
 	}
 	if len(shown) == 0 {
@@ -330,9 +330,7 @@ func (u *ui) landCommand(ctx context.Context, gtx C) {
 		u.openReading(said, r.body, r.truncated)
 	case domain.OutputSend:
 		done("Sending")
-		if c.ed == &u.composer {
-			u.replyTo = ""
-		}
+		u.aimOf(c.ed).replyTo = ""
 		go u.send(ctx, c.room, domain.Draft{Body: r.body})
 	case domain.OutputStatus:
 		line, _, _ := strings.Cut(r.body, "\n")
