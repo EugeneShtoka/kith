@@ -96,6 +96,15 @@ func (u *ui) layoutComposerActions(gtx C, attach *widget.Clickable) D {
 			return u.button(gtx, &u.laterBtn, "Later", true, u.later != nil)
 		}),
 		layout.Flexed(1, layout.Spacer{}.Layout),
+		layout.Rigid(func(gtx C) D {
+			marker := u.marker(u.spells[&u.composer])
+			if marker == "" {
+				return D{}
+			}
+			l := material.Caption(u.th, "⌂ "+marker) // the completion model on this machine
+			l.Color = u.pal.muted
+			return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, l.Layout)
+		}),
 		layout.Rigid(func(gtx C) D { return u.accentButton(gtx, &u.sendBtn, "Send") }),
 	)
 }

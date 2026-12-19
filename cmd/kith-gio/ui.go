@@ -138,6 +138,7 @@ type ui struct {
 	spells         map[*widget.Editor]*spelling        // each composer's marks, walk and completion
 	spellKeys      map[string]string                   // [keys.spell]: the walk's presses
 	ghostKeys      map[string]string                   // [keys.insert] complete, complete_all
+	chooseKeys     map[string]string                   // [keys.insert] choose_N
 	spellConf      config.DeviceSpell                  // the device's [spell]
 	completeConf   config.DeviceComplete               // and [complete]
 
@@ -173,6 +174,7 @@ type ui struct {
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state
 	profiles    profileMenu
+	phrases     phraseCache // the open room's next-word index
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -245,6 +247,7 @@ func (u *ui) useSettings(pal palette, dev config.Device) {
 	u.markdown, u.spellConf, u.completeConf = dev.Composer.MarkdownEnabled(), dev.Spell, dev.Complete
 	u.spellKeys = pressesOf(keys, spellPaths)
 	u.ghostKeys = pressesOf(keys, []string{"insert.complete", "insert.complete_all"})
+	u.chooseKeys = pressesOf(keys, choosePaths)
 	u.completionKeys = pressesOf(keys, []string{"completion.next", "completion.prev", "completion.accept", "completion.dismiss"})
 	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
 }
@@ -1892,14 +1895,16 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 	}
 	u.pasteKey(ctx, gtx, ed)
 	offer := u.complete(ctx, gtx, ed)
-	s := u.followWords(ctx, ed)
-	ghosted := ""
-	if caret, _ := ed.Selection(); offer == nil && s.walk == nil {
-		if typed := wordBeingTyped([]rune(ed.Text()), caret); strings.EqualFold(typed, s.prefix) {
-			ghosted = ghost(typed, s.words, u.completeConf.RatioOrDefault())
-		}
+	replyTo := u.aimOf(ed).replyTo
+	if replyTo == "" {
+		replyTo = root // the thread the draft answers
 	}
-	u.walkKeys(ctx, gtx, ed, s, ghosted)
+	s := u.followWords(ctx, ed, replyTo, offer != nil)
+	var next nextOffer
+	if caret, _ := ed.Selection(); offer == nil && s.walk == nil {
+		next = u.offerAt(ed.Text(), caret, s)
+	}
+	u.walkKeys(ctx, gtx, ed, s, next)
 	box := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
@@ -1908,7 +1913,7 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutFormatBar(gtx, ed) }))
 				}
 				rows = append(rows, layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
+					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, next.ghost, hint) })
 				}))
 				if attach != nil {
 					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerActions(gtx, attach) }))
@@ -1932,6 +1937,7 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}),
 		layout.Rigid(func(gtx C) D { return u.layoutWalk(gtx, s) }),
 		layout.Rigid(func(gtx C) D { return u.layoutCompletion(gtx, offer) }),
+		layout.Rigid(func(gtx C) D { return u.layoutNextWords(gtx, ed, s, next) }),
 		layout.Rigid(func(gtx C) D {
 			if attach == nil {
 				return D{} // a thread's composer: the room's shows them
