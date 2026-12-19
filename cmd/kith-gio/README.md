@@ -24,7 +24,9 @@ links, theirs and bare URLs, which open in the browser (web and mail links only)
 names what it answers, and clicking that goes to it (read back when not loaded); one not loaded is read from kithd
 by itself, as a thread's root is. Reactions show as pills that
 follow kithd's stream, and who is typing shows over the composer. A thread's summary opens
-it beside the timeline, where a reply goes into the thread. Clicking an image shows it over
+it beside the timeline, where a reply goes into the thread; a thread draft answering or
+correcting a message (written in the TUI or the desktop) keeps that, shown over the thread's
+composer with a ✕ to drop it. Clicking an image shows it over
 the window (Esc or a click closes it), a right-click copies a message, and the room list
 reorders as messages arrive. Under each room the list has a row for each thread with unread
 replies, as `[display.threads]` caps them (a "+N more" row lists the rest), and for the
@@ -70,7 +72,11 @@ are `[keys.completion]`'s. `/` at the start offers the commands the window does:
 then the commands folder's that run in the room (`commands.go`), which the window runs
 itself as the TUI does, argument and all, their output going where their `[[command]]`
 says. The TUI's others say so, `//` sends one slash, and any other slash word is a message.
-The Poll button opens the desktop's form for one. A room's unsent text, reply and edit are kithd's draft,
+The Poll button opens the desktop's form for one. Emoji opens the reaction picker to put an
+emoji at the caret; Later opens a form sending the words at a clock time or after a delay
+(read as `/at` and `/in` are; Queued here lists the room's queue); and while `[composer]
+markdown` is on, a bar over the composer puts bold, italic, code or a link around what is
+selected (`composerbar.go`). A room's unsent text, reply and edit are kithd's draft,
 and the open thread's composer holds that thread's own draft, set aside when the thread or
 room is left and back on return (`drafts.go`, the desktop's `drafts.ts` in less), which any
 number of windows and kith-mcp write: written over the version last read after a pause in typing, and read at start, when

@@ -98,19 +98,14 @@ func (u *ui) command(ctx context.Context, ed *widget.Editor, root domain.EventID
 	}
 	ed.SetText("")
 	delete(u.mentions, ed)
-	if ed == &u.composer {
-		u.replyTo = ""
-	}
+	u.aimOf(ed).replyTo = ""
 	return true
 }
 
 // doCommand does command name with its words, answering why not where it cannot.
 func (u *ui) doCommand(ctx context.Context, ed *widget.Editor, root domain.EventID, name, arg string) string {
 	room, mentions := u.current, u.mentions[ed]
-	var replyTo domain.EventID
-	if ed == &u.composer {
-		replyTo = u.replyTo
-	}
+	replyTo := u.aimOf(ed).replyTo
 	switch name {
 	case "/me", "/plain":
 		go u.send(ctx, room, domain.Draft{Body: arg, ThreadRoot: root, ReplyTo: replyTo, Mentions: mentions, Emote: name == "/me", Plain: name == "/plain"})

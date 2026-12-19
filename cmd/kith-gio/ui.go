@@ -105,6 +105,8 @@ type ui struct {
 	noteAt         time.Time
 	viewing        *paint.ImageOp // the image shown over the window; nil for none
 	threadComposer widget.Editor
+	threadAim      aim // what the thread composer's message answers or replaces
+	threadCancel   widget.Clickable
 	closeThread    widget.Clickable
 
 	view      uintptr // the Gio window's X11 ID; 0 on Wayland
@@ -120,8 +122,7 @@ type ui struct {
 	expanded domain.RoomID // the open room once its count of threads was entered: it lists them all
 	blur     bool          // take the focus from the fields on the next frame
 	confirm  *confirmation
-	replyTo  domain.EventID // what the composer's message answers
-	editing  domain.EventID // the message of yours the composer replaces
+	aim      aim // what the composer's message answers or replaces
 	cancel   widget.Clickable
 	selves   map[string]bool // every ID that is this person
 	picking  *picker         // the reaction picker, nil when closed
@@ -133,7 +134,6 @@ type ui struct {
 	dismissed      string                              // the word whose popup Esc closed
 	mentions       map[*widget.Editor][]domain.Mention // people chosen into each composer's draft
 	drafts         drafts                              // each room's draft as kithd stores it
-	editSaved      string                              // the composer's words an edit set aside
 	spells         map[*widget.Editor]*spelling        // each composer's marks, walk and completion
 	spellKeys      map[string]string                   // [keys.spell]: the walk's presses
 	ghostKeys      map[string]string                   // [keys.insert] complete, complete_all
@@ -164,6 +164,11 @@ type ui struct {
 	ran         *commandRan          // what one came to, to put where it goes next frame
 	asking      *pollForm            // the poll form, nil when closed
 	pollBtn     widget.Clickable
+	emojiBtn    widget.Clickable
+	laterBtn    widget.Clickable
+	later       *laterForm // the Later form, nil when closed
+	markdown    bool       // [composer] markdown: the formatting bar shows
+	formats     formatBar
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state
 }
@@ -214,7 +219,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 		mentions: map[*widget.Editor][]domain.Mention{}, drafts: newDrafts(),
 		unread: map[domain.RoomID]domain.Unread{}, faces: map[face]*picture{}, saves: map[domain.EventID]*save{},
 		last: map[domain.RoomID]time.Time{}, typing: map[domain.RoomID][]string{},
-		presents: make(chan domain.RoomID, 1), completionKeys: map[string]string{}, display: dev.Display, jumps: keys.Jump,
+		presents: make(chan domain.RoomID, 1), completionKeys: map[string]string{}, display: dev.Display, markdown: dev.Composer.MarkdownEnabled(), jumps: keys.Jump,
 		helpRows: helpRows(keys), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
 		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath,
 		spells: map[*widget.Editor]*spelling{}, spellKeys: map[string]string{}, ghostKeys: map[string]string{},
@@ -1381,7 +1386,7 @@ func (u *ui) layoutRoom(ctx context.Context, gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Flexed(1, func(gtx C) D { return u.layoutTimeline(ctx, gtx) }),
 					layout.Rigid(u.layoutTyping),
-					layout.Rigid(u.layoutStatus),
+					layout.Rigid(func(gtx C) D { return u.layoutStatus(gtx, &u.composer) }),
 					layout.Rigid(func(gtx C) D {
 						return u.layoutEditor(ctx, gtx, &u.composer, &u.attachBtn, "A message", "")
 					}),
@@ -1833,11 +1838,8 @@ func (u *ui) layoutPlayer(gtx C) D {
 // in the desktop's file chooser, and Send; root is the thread a reply goes into, "" for
 // the main timeline.
 func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach *widget.Clickable, hint string, root domain.EventID) D {
-	if attach != nil && u.sendBtn.Clicked(gtx) {
-		u.submit(ctx, ed, root)
-	}
-	if attach != nil && u.pollBtn.Clicked(gtx) {
-		u.togglePoll()
+	if attach != nil {
+		u.composerClicks(ctx, gtx, ed, attach, root)
 	}
 	u.pasteKey(ctx, gtx, ed)
 	offer := u.complete(ctx, gtx, ed)
@@ -1849,25 +1851,18 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}
 	}
 	u.walkKeys(ctx, gtx, ed, s, ghosted)
-	if attach != nil && attach.Clicked(gtx) {
-		go u.attach(ctx, u.current)
-	}
 	box := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
-				rows := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
-				})}
+				var rows []layout.FlexChild
 				if attach != nil {
-					rows = append(rows, layout.Rigid(func(gtx C) D {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx C) D { return u.button(gtx, attach, "Attach", true, false) }),
-							layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-							layout.Rigid(func(gtx C) D { return u.button(gtx, &u.pollBtn, "Poll", true, u.asking != nil) }),
-							layout.Flexed(1, layout.Spacer{}.Layout),
-							layout.Rigid(func(gtx C) D { return u.accentButton(gtx, &u.sendBtn, "Send") }),
-						)
-					}))
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutFormatBar(gtx, ed) }))
+				}
+				rows = append(rows, layout.Rigid(func(gtx C) D {
+					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
+				}))
+				if attach != nil {
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerActions(gtx, attach) }))
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 			})
@@ -1879,6 +1874,12 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 				return D{}
 			}
 			return u.layoutPollForm(ctx, gtx)
+		}),
+		layout.Rigid(func(gtx C) D {
+			if attach == nil {
+				return D{}
+			}
+			return u.layoutLaterForm(ctx, gtx)
 		}),
 		layout.Rigid(func(gtx C) D { return u.layoutWalk(gtx, s) }),
 		layout.Rigid(func(gtx C) D { return u.layoutCompletion(gtx, offer) }),
@@ -1920,14 +1921,15 @@ func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 	u.sendFile(ctx, room, path)
 }
 
-// submit sends what ed holds into root ("" for the main timeline): from the main
-// composer as a reply or an edit when one is pending.
+// submit sends what ed holds into root ("" for the main timeline): as a reply or an
+// edit when one is pending in ed.
 func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID) {
 	body := strings.TrimSpace(ed.Text())
 	if body == "" {
 		return
 	}
-	if ed != &u.composer || u.editing == "" { // an edit's words are the message
+	a := u.aimOf(ed)
+	if a.editing == "" { // an edit's words are the message
 		if u.command(ctx, ed, root, body) {
 			return
 		}
@@ -1938,13 +1940,11 @@ func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID)
 	ed.SetText("")
 	draft := domain.Draft{Body: body, ThreadRoot: root, Mentions: u.mentions[ed]}
 	delete(u.mentions, ed)
-	if ed == &u.composer {
-		draft.ReplyTo, draft.Edits = u.replyTo, u.editing
-		if u.editing != "" {
-			u.composer.SetText(u.editSaved) // the words the edit set aside
-		}
-		u.replyTo, u.editing, u.editSaved = "", "", ""
+	draft.ReplyTo, draft.Edits = a.replyTo, a.editing
+	if a.editing != "" {
+		ed.SetText(a.editSaved) // the words the edit set aside
 	}
+	*a = aim{}
 	go u.send(ctx, u.current, draft)
 }
 
