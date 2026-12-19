@@ -33,6 +33,13 @@ const (
 		"them in the system keyring.\n\nOnly one Messages for web session is active at a time: pairing kith " +
 		"takes it over from a browser or a bridge."
 	emojiNote = "On the phone, Messages asks to pair: tap this emoji there."
+	// botguardNote is asked only when Google wants a browser's security check first.
+	botguardNote = "Google asks for a security check that only a browser can run."
+	botguardHelp = "In the same browser, signed in with the same account, open " +
+		"https://messages.google.com/web/config and its developer tools (F12) → Console. Paste the " +
+		"script from kith's Google Messages docs (docs/google-messages.md, \"Google's security " +
+		"check\") and press Enter: within half a minute it copies a line of JSON to the clipboard. " +
+		"Paste that here. (Chrome asks you to type \"allow pasting\" into its console first.)"
 )
 
 // LoginNetwork is Google Messages and its accounts as a login lists them.
@@ -78,7 +85,10 @@ func (a *Adapter) pairByGoogle(ctx context.Context, talk api.LoginTalk) (*libgm.
 			note = err.Error()
 			continue
 		}
-		client, phone, err := a.gaia(ctx, talk, cookies)
+		client, phone, err := a.gaia(ctx, talk, cookies, nil)
+		if errors.Is(err, errCheckNeeded) {
+			client, phone, err = a.gaiaChecked(ctx, talk, cookies)
+		}
 		if err == nil {
 			return client, phone, nil
 		}
@@ -89,8 +99,34 @@ func (a *Adapter) pairByGoogle(ctx context.Context, talk api.LoginTalk) (*libgm.
 	}
 }
 
-// gaia pairs with the Google account's cookies.
-func (a *Adapter) gaia(ctx context.Context, talk api.LoginTalk, cookies map[string]string) (*libgm.Client, string, error) {
+// gaiaChecked pairs with a BotGuard token from the person's browser, after Google
+// refused the cookies alone. A token the browser could not make is asked for again.
+func (a *Adapter) gaiaChecked(ctx context.Context, talk api.LoginTalk, cookies map[string]string) (*libgm.Client, string, error) {
+	note := botguardNote
+	for {
+		got, err := talk.Ask(ctx, note, api.LoginField{Key: "botguard", Label: "security check", Secret: true, Help: botguardHelp})
+		if err != nil {
+			return nil, "", err
+		}
+		token, err := libgm.ParseBotGuardToken(strings.TrimSpace(got["botguard"]))
+		if err == nil && token == nil {
+			err = errors.New("that is empty")
+		}
+		if err != nil {
+			note = "that is not the security check's answer (" + err.Error() + "): run the script again and paste what it copies"
+			continue
+		}
+		token.Token.IsRetry = 1
+		client, phone, err := a.gaia(ctx, talk, cookies, token)
+		if errors.Is(err, errCheckNeeded) {
+			err = errCheckFailed
+		}
+		return client, phone, err
+	}
+}
+
+// gaia pairs with the Google account's cookies, and token when Google wants one.
+func (a *Adapter) gaia(ctx context.Context, talk api.LoginTalk, cookies map[string]string, token *libgm.BotGuardToken) (*libgm.Client, string, error) {
 	auth := libgm.NewAuthData()
 	auth.SetCookies(cookies)
 	client := a.newClient(auth)
@@ -104,7 +140,7 @@ func (a *Adapter) gaia(ctx context.Context, talk api.LoginTalk, cookies map[stri
 			return err //nolint:wrapcheck // read below
 		}
 		var err error
-		emoji, session, err = client.StartGaiaPairing(ctx, pairing)
+		emoji, session, err = client.StartGaiaPairing(ctx, pairing, token)
 		return err //nolint:wrapcheck // read below
 	})
 	if err != nil {
@@ -137,6 +173,11 @@ var (
 	errWrongEmoji  = errors.New("the phone said that was the wrong emoji; log in again to try once more")
 	errDeclined    = errors.New("the pairing was canceled on the phone")
 	errTooSlow     = errors.New("no emoji was tapped on the phone in time; log in again")
+	errCheckNeeded = errors.New("google wants a browser's security check before pairing")
+	errCheckFailed = errors.New("google refused the pairing even with the security check; open Messages on " +
+		"the phone and try again later")
+	errAccountBarred = errors.New("google does not let this account pair with Messages for web (Workspace and " +
+		"supervised accounts cannot): use a personal Google account")
 )
 
 // gaiaFailed says why a Google-account pairing failed.
@@ -144,6 +185,10 @@ func gaiaFailed(err error) error {
 	switch {
 	case errors.Is(err, events.ErrInvalidCredentials), errors.Is(err, libgm.ErrNoCookies):
 		return fmt.Errorf("%w (%w)", errCookiesRefused, err)
+	case errors.Is(err, events.ErrAttestationRequired):
+		return errCheckNeeded
+	case errors.Is(err, events.ErrCallerNoPermission):
+		return errAccountBarred
 	case errors.Is(err, libgm.ErrNoDevicesFound):
 		return errNoPhone
 	case errors.Is(err, libgm.ErrPairingInitTimeout):

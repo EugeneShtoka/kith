@@ -99,6 +99,96 @@ name = "phone"
 
 `kith login gmessages phone` pairs that account again.
 
+## Google's security check
+
+Google may ask for a security check that only a browser can run before it lets kith
+pair. kith then asks for it after the cookies. In the same browser, signed in with the
+same account, open <https://messages.google.com/web/config>, then the developer tools
+(F12) → Console. Paste this script and press Enter (Chrome asks you to type
+`allow pasting` the first time):
+
+```js
+copy((await (async () => {
+  if (location.hostname !== "messages.google.com") {
+    return new Promise(() => {})
+  }
+  const finish = (value) => ({ botguard_token: JSON.stringify(value) })
+  const mint = async () => {
+    let config
+    if (location.pathname === "/web/config") {
+      try {
+        config = JSON.parse(document.body.innerText)
+      } catch {}
+    }
+    if (!config) {
+      config = await (await fetch("/web/config", { credentials: "include" })).json()
+    }
+    const email = config[4]?.[1]
+    const requestKey = config[3]?.[0]?.find((flag) => flag[0] === "E7HgEf")?.[1]?.[2]
+    if (!email || !requestKey) {
+      return finish({ error: "missing email or request key in config" })
+    }
+    const createResp = await fetch("https://waa-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/Create", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json+protobuf",
+        "X-Goog-Api-Key": "AIzaSyBGb5fGAyC-pRcRU6MUHb__b_vKha71HRE",
+        "X-User-Agent": "grpc-web-javascript/0.1",
+      },
+      body: JSON.stringify([requestKey]),
+    })
+    const created = await createResp.json()
+    let challenge = created[0]
+    if (!challenge && created[1]) {
+      const shifted = Uint8Array.from(atob(created[1]), (c) => (c.charCodeAt(0) + 97) & 0xff)
+      challenge = JSON.parse(new TextDecoder().decode(shifted))
+    }
+    const scriptURL = challenge?.[2]?.[3]
+    const program = challenge?.[4]
+    const globalName = challenge?.[5]
+    if (!scriptURL || !program || !globalName) {
+      return finish({ error: `unexpected Waa/Create response (status ${createResp.status})` })
+    }
+    if (!globalThis[globalName]) {
+      const src = new URL(scriptURL, "https://www.google.com").href
+      const policy = globalThis.trustedTypes?.createPolicy("botguard-js-src", { createScriptURL: () => src })
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script")
+        script.src = policy ? policy.createScriptURL(src) : src
+        script.onload = resolve
+        script.onerror = () => reject(new Error("failed to load BotGuard interpreter"))
+        ;(document.head || document.documentElement).appendChild(script)
+      })
+    }
+    const snapshot = await new Promise((resolve) => {
+      globalThis[globalName].a(program, resolve, true, undefined, () => {}, [[], []], undefined, false, [() => {}, () => {}, () => {}, () => {}])
+    })
+    const salt = crypto.randomUUID().toUpperCase()
+    const hash = async (value) => Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value + salt))),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("")
+    const bindings = { selfId: await hash(email), salt: await hash("") }
+    const token = await new Promise((resolve) => snapshot(resolve, [bindings]))
+    const uaData = navigator.userAgentData
+    return finish({
+      token,
+      salt,
+      user_agent: navigator.userAgent,
+      sec_ch_ua: uaData?.brands.map((b) => `"${b.brand}";v="${b.version}"`).join(", "),
+      sec_ch_ua_mobile: uaData ? (uaData.mobile ? "?1" : "?0") : undefined,
+      sec_ch_ua_platform: uaData?.platform ? `"${uaData.platform}"` : undefined,
+    })
+  }
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(finish({ error: "timed out" })), 25000))
+  return Promise.race([mint().catch((err) => finish({ error: String(err) })), timeout])
+})()).botguard_token)
+```
+
+Within half a minute it copies one line of JSON to the clipboard: paste that at kith's
+prompt. If Google refuses the pairing even then, open Messages on the phone and try
+again later.
+
 ## When the pairing ends
 
 kith keeps the pairing in the system keyring and saves it again whenever Google

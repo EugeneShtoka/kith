@@ -15,6 +15,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/httpclient"
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 	"go.mau.fi/mautrix-meta/pkg/messagix/types"
+	"go.mau.fi/util/l10n"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"github.com/EugeneShtoka/kith/internal/api"
@@ -399,9 +400,9 @@ func TestLoginStepsAreAsked(t *testing.T) {
 
 	ctx := context.Background()
 	fields := []bridgev2.LoginInputDataField{
-		{Type: bridgev2.LoginInputFieldTypeUsername, ID: "username", Name: "Email or phone", Description: "Your login."},
-		{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: "Password"},
-		{Type: bridgev2.LoginInputFieldTypeSelect, ID: "mfatype", Name: "Method", Options: []string{"sms", "totp"},
+		{Type: bridgev2.LoginInputFieldTypeUsername, ID: "username", Name: l10n.Unlocalized("Email or phone"), Description: l10n.Unlocalized("Your login.")},
+		{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: l10n.Unlocalized("Password")},
+		{Type: bridgev2.LoginInputFieldTypeSelect, ID: "mfatype", Name: l10n.Unlocalized("Method"), Options: []bridgev2.LoginInputOption{{Value: "sms"}, {Value: "totp"}},
 			Validate: func(v string) (string, error) {
 				if v != "sms" && v != "totp" {
 					return "", errors.New("pick sms or totp")
@@ -413,7 +414,7 @@ func TestLoginStepsAreAsked(t *testing.T) {
 		{"username": " me@example.com ", "password": " pass word ", "mfatype": "email"},
 		{"username": "me@example.com", "password": " pass word ", "mfatype": "totp"},
 	}}
-	step := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, Instructions: "Sign in",
+	step := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, Instructions: l10n.Unlocalized("Sign in"),
 		UserInputParams: &bridgev2.LoginUserInputParams{Fields: fields}}
 	got, err := answer(ctx, talk, step)
 	if err != nil {
@@ -430,7 +431,7 @@ func TestLoginStepsAreAsked(t *testing.T) {
 		t.Errorf("fields asked = %+v", asked)
 	}
 
-	wait := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, Instructions: "Check your phone",
+	wait := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, Instructions: l10n.Unlocalized("Check your phone"),
 		DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeNothing}}
 	if got, err := answer(ctx, talk, wait); err != nil || got != nil {
 		t.Errorf("waiting = %v, %v", got, err)
@@ -461,10 +462,10 @@ func TestTheCredentialsStepIsAskedInKithsWords(t *testing.T) {
 		{"Facebook rejected that login. " + messagixCredentials, "Facebook rejected that login. " + credentialsNote},
 	} {
 		talk := &talkScript{answers: []map[string]string{{"username": "me@example.com", "password": "pw"}}}
-		step := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, Instructions: tc.messagix,
+		step := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, Instructions: l10n.Unlocalized(tc.messagix),
 			UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
-				{Type: bridgev2.LoginInputFieldTypeUsername, ID: "username", Name: "Username or email address"},
-				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: "Password"},
+				{Type: bridgev2.LoginInputFieldTypeUsername, ID: "username", Name: l10n.Unlocalized("Username or email address")},
+				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: l10n.Unlocalized("Password")},
 			}}}
 		if _, err := answer(context.Background(), talk, step); err != nil {
 			t.Fatal(err)

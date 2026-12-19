@@ -151,7 +151,7 @@ func (a *Adapter) SendTyping(ctx context.Context, room domain.RoomID, typing boo
 	}
 	via, _ := c.route(conversation) // unlisted: the phone picks the SIM
 	err = a.guard("sending typing", func() error {
-		return client.SetTyping(ctx, conversation, via.sim)
+		return client.SetTyping(ctx, conversation, true, via.sim)
 	})
 	if err != nil {
 		return fmt.Errorf("gmessages: typing in %s: %w", room, err)

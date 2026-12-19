@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -740,7 +742,8 @@ func (s *talkScript) Named(account string) { s.named = account }
 
 // A new phone is named and written into the config; cookies without what a pairing
 // needs are asked for again, naming what is missing; a pairing for an account the
-// config does not have is refused.
+// config does not have is refused; a security check the browser did not answer is
+// asked for again.
 func TestPairingAsks(t *testing.T) {
 	t.Parallel()
 
@@ -768,6 +771,15 @@ func TestPairingAsks(t *testing.T) {
 	if _, err := a.Login(context.Background(), "nobody", talk); !errors.Is(err, ErrNoAccount) {
 		t.Errorf("Login(nobody) = %v", err)
 	}
+
+	talk = &talkScript{answers: []map[string]string{{"botguard": "not json"}, {"botguard": `{"error":"timed out"}`}, {"botguard": " "}}}
+	if _, _, err := a.gaiaChecked(context.Background(), talk, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("gaiaChecked = %v", err)
+	}
+	if len(talk.asked) != 4 || talk.asked[0][0].Key != "botguard" || !talk.asked[0][0].Secret || talk.notes[0] != botguardNote ||
+		!strings.Contains(talk.notes[2], "timed out") || !strings.Contains(talk.notes[3], "empty") {
+		t.Errorf("asked %v, notes %q", talk.asked, talk.notes)
+	}
 	if n := a.LoginNetwork(); n.Network != "gmessages" || len(n.Accounts) != 1 || n.Accounts[0].Name != "phone" {
 		t.Errorf("LoginNetwork = %+v", n)
 	}
@@ -786,6 +798,8 @@ func TestGoogleAccountPairingFailures(t *testing.T) {
 		libgm.ErrIncorrectEmoji:                            errWrongEmoji,
 		libgm.ErrPairingCancelled:                          errDeclined,
 		libgm.ErrPairingTimeout:                            errTooSlow,
+		events.ErrAttestationRequired:                      errCheckNeeded,
+		events.ErrCallerNoPermission:                       errAccountBarred,
 		errors.New("something new"):                        nil,
 		fmt.Errorf("wrapped: %w", libgm.ErrNoDevicesFound): errNoPhone,
 	} {
@@ -808,8 +822,7 @@ func TestALibraryPanicIsAnError(t *testing.T) {
 
 	a := New(nil, newSecrets(), nil, nil)
 	err := a.guard("connecting", func() error {
-		var c *libgm.Client
-		return c.SetActiveSession(context.Background())
+		panic("a library bug")
 	})
 	if !errors.Is(err, errLibraryPanicked) || !strings.Contains(err.Error(), "while connecting") {
 		t.Errorf("guard = %v", err)
@@ -860,5 +873,20 @@ func TestAPairingDuringAnOldWriteStillWins(t *testing.T) {
 	<-landed
 	if got := tokenOf(t, secrets, "phone"); got != fmt.Sprintf("s%d-0", newest) {
 		t.Errorf("the stored token is %s, not the pairing's s%d-0", got, newest)
+	}
+}
+
+// The script docs/google-messages.md gives for Google's security check is the one the
+// library's token parser reads.
+func TestTheDocsGiveTheLibrarysSecurityCheckScript(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "google-messages.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := strings.ReplaceAll(strings.TrimSpace(libgm.BotGuardExtractJS), "\t", "  ") // markdownlint refuses tabs
+	want := "```js\ncopy((await " + script + ").botguard_token)\n```"
+	if !strings.Contains(string(raw), want) {
+		t.Error("docs/google-messages.md does not give libgm's botguard.js as it is now; copy it in again")
 	}
 }

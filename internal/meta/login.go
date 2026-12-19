@@ -88,7 +88,7 @@ func (a *Adapter) Login(ctx context.Context, account string, talk api.LoginTalk)
 func answer(ctx context.Context, talk api.LoginTalk, step *bridgev2.LoginStep) (map[string]string, error) {
 	switch {
 	case step.Type == bridgev2.LoginStepTypeUserInput && step.UserInputParams != nil:
-		note := step.Instructions
+		note := step.Instructions.String()
 		if rejected, ok := strings.CutSuffix(note, messagixCredentials); ok {
 			note = rejected + credentialsNote
 		}
@@ -98,7 +98,7 @@ func answer(ctx context.Context, talk api.LoginTalk, step *bridgev2.LoginStep) (
 		if p := step.DisplayAndWaitParams; p != nil && p.Type == bridgev2.LoginDisplayTypeCode && p.Data != "" {
 			code = p.Data
 		}
-		return nil, talk.Show(ctx, code, step.Instructions)
+		return nil, talk.Show(ctx, code, step.Instructions.String())
 	}
 	return nil, fmt.Errorf("meta: Meta asked for a step kith cannot take (%s); sign in once at facebook.com, "+
 		"then log in here again", step.Type)
@@ -125,7 +125,7 @@ func askFields(ctx context.Context, talk api.LoginTalk, note string, fields []br
 			if f.Validate != nil {
 				cleaned, err := f.Validate(value)
 				if err != nil {
-					refused = fmt.Sprintf("%s: %v", strings.ToLower(f.Name), err)
+					refused = fmt.Sprintf("%s: %v", strings.ToLower(f.Name.String()), err)
 					break
 				}
 				value = cleaned
@@ -141,12 +141,16 @@ func askFields(ctx context.Context, talk api.LoginTalk, note string, fields []br
 
 // loginField is one of messagix's fields as kith asks it.
 func loginField(f *bridgev2.LoginInputDataField) api.LoginField {
-	help := f.Description
+	help := f.Description.String()
 	if len(f.Options) > 0 {
-		help = strings.TrimSpace(help + "\n\nOne of: " + strings.Join(f.Options, ", ") + ".")
+		values := make([]string, len(f.Options))
+		for i, o := range f.Options {
+			values[i] = o.Value
+		}
+		help = strings.TrimSpace(help + "\n\nOne of: " + strings.Join(values, ", ") + ".")
 	}
 	return api.LoginField{
-		Key: f.ID, Label: strings.ToLower(f.Name), Help: help, Value: f.DefaultValue,
+		Key: f.ID, Label: strings.ToLower(f.Name.String()), Help: help, Value: f.DefaultValue,
 		Secret: f.Type == bridgev2.LoginInputFieldTypePassword,
 	}
 }
