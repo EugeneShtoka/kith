@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/app"
@@ -44,11 +45,11 @@ func main() {
 	go func() {
 		w := new(app.Window)
 		w.Option(app.Title("kith (gio)"), app.Size(unit.Dp(1100), unit.Dp(760)))
-		backend, local, pal, dev, devicePath, cmds, err := attachJoining(w, *configPath, *profile)
+		backend, local, pal, dev, devicePath, cmds, menu, err := attachJoining(w, *configPath, *profile)
 		if err != nil {
 			log.Fatal(err)
 		}
-		if err := run(w, backend, local, pal, dev, devicePath, cmds, *measure, domain.RoomID(*room), domain.EventID(*play)); err != nil {
+		if err := run(w, backend, local, pal, dev, devicePath, cmds, menu, *measure, domain.RoomID(*room), domain.EventID(*play)); err != nil {
 			log.Fatal(err)
 		}
 		os.Exit(0)
@@ -64,23 +65,24 @@ func main() {
 // profile: the one named, else the one the device remembers, else the config's first.
 // local is whether badges count cached messages rather than notifications; pal is the
 // desktop's theme, as [gui.theme] sets it; dev is the device's settings ([keys],
-// [display]), read from devicePath; cmds is the commands folder.
+// [display]), read from devicePath; cmds is the commands folder; menu the config's
+// profiles, picking when there are several and neither -profile nor the device names one.
 // attachJoining is attach, once joinFirst has joined a bridge where the window must.
-func attachJoining(w *app.Window, configPath, profile string) (*daemon.Remote, bool, palette, config.Device, string, commandsAt, error) {
+func attachJoining(w *app.Window, configPath, profile string) (*daemon.Remote, bool, palette, config.Device, string, commandsAt, profileMenu, error) {
 	path := configPath
 	if path == "" {
 		var err error
 		if path, err = config.Path(); err != nil {
-			return nil, false, palette{}, config.Device{}, "", commandsAt{}, fmt.Errorf("finding the config: %w", err)
+			return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, fmt.Errorf("finding the config: %w", err)
 		}
 	}
 	if err := joinFirst(w, path); err != nil {
-		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
+		return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, err
 	}
 	return attach(path, profile)
 }
 
-func attach(path, profile string) (backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, err error) {
+func attach(path, profile string) (backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, menu profileMenu, err error) {
 	var cfg config.Config
 	var storage domain.Storage
 	b, joined, err := setup.JoinedBridge(path)
@@ -90,11 +92,11 @@ func attach(path, profile string) (backend *daemon.Remote, local bool, pal palet
 		cfg, storage, backend, err = attachHere(path)
 	}
 	if err != nil {
-		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
+		return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, err
 	}
 	source, err := setup.UnreadSource(cfg.Display.Unread)
 	if err != nil {
-		return nil, false, palette{}, config.Device{}, "", commandsAt{}, err
+		return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, err
 	}
 	devicePath = config.DevicePath(path)
 	dev, derr := config.LoadDevice(devicePath)
@@ -108,20 +110,29 @@ func attach(path, profile string) (backend *daemon.Remote, local bool, pal palet
 	if profile == "" {
 		profile = dev.ProfileInUse
 	}
-	if profile != "" {
-		profiles, perr := setup.Profiles(cfg)
-		if perr != nil {
-			return nil, false, palette{}, config.Device{}, "", commandsAt{}, perr
-		}
+	profiles, err := setup.Profiles(cfg)
+	if err != nil {
+		return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, err
+	}
+	for _, p := range profiles {
+		menu.names = append(menu.names, p.Name)
+	}
+	switch {
+	case profile != "":
 		i := slices.IndexFunc(profiles, func(p domain.Profile) bool { return strings.EqualFold(p.Name, strings.TrimSpace(profile)) })
 		if i < 0 {
-			return nil, false, palette{}, config.Device{}, "", commandsAt{}, fmt.Errorf("no [[profile]] %q in %s", profile, path)
+			return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, fmt.Errorf("no [[profile]] %q in %s", profile, path)
 		}
 		backend.UseProfile(profiles[i].Name)
+		menu.current = profiles[i].Name
+	case len(profiles) > 1:
+		menu.picking = true
+	default:
+		menu.current = profiles[0].Name
 	}
 	dev.Keys.FillDefaults() // a device file that failed to load is all defaults
 	cmds = commandsAt{dir: commandsDir(cfg.Commands.Dir, devicePath), keyring: storage.KeyringService}
-	return backend, source != config.UnreadNotifications, themeOf(cfg, dev), dev, devicePath, cmds, nil
+	return backend, source != config.UnreadNotifications, themeOf(cfg, dev), dev, devicePath, cmds, menu, nil
 }
 
 // attachHere reads the config at path and dials this machine's kithd.
@@ -177,48 +188,122 @@ func attachBridge(path string, b config.Bridge) (config.Config, domain.Storage, 
 	return snap.Config, storage, backend, nil
 }
 
-func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, measure bool, room domain.RoomID, play domain.EventID) error {
-	ui := newUI(w, backend, local, pal, dev, devicePath)
-	ui.cmds = cmds
+// run draws the window until it closes, in one profile after another: menu says which
+// to start in, or that the person is asked first. The link to kithd, its streams and the
+// tray outlive a move; everything else the window holds is the profile's, and starts
+// over in a new ui.
+func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, menu profileMenu, measure bool, room domain.RoomID, play domain.EventID) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ui.tray = ui.startTray(ctx)
-	go ui.loadRooms(ctx, room, play)
-	go ui.readLink(ctx)
-	go ui.readInvites(ctx)
-	go func() {
-		_ = backend.Start(ctx)
-		ui.streamsEnded()
-	}()
-	go ui.follow(ctx)
-	go ui.presenting(ctx)
+	var tray *tray
+	var shown atomic.Pointer[ui] // the ui the streams' end is told to
+	var ended atomic.Bool
+	streaming := false
+	focused, view := false, uintptr(0) // the window's, which the next ui starts with
+	var kept []*unsent                 // sends that failed, kept for their rooms whatever the profile
+	for {
+		ui := newUI(w, backend, local, pal, dev, devicePath)
+		ui.cmds, ui.profiles = cmds, menu
+		ui.focused, ui.view, ui.unsent = focused, view, kept
+		shown.Store(ui)
+		inProfile, leave := context.WithCancel(ctx)
+		followed := make(chan struct{})
+		if menu.picking {
+			close(followed) // nothing runs until a profile is chosen
+		} else {
+			if tray == nil {
+				tray = ui.startTray(ctx)
+			}
+			ui.tray = tray
+			go ui.loadRooms(inProfile, room, play)
+			go ui.readLink(inProfile)
+			go ui.readInvites(inProfile)
+			go func() {
+				ui.follow(inProfile)
+				close(followed)
+			}()
+			go ui.presenting(inProfile)
+			if !streaming {
+				streaming = true
+				go func() {
+					_ = backend.Start(ctx)
+					ended.Store(true)
+					shown.Load().streamsEnded()
+				}()
+			}
+			if ended.Load() {
+				ui.streamsEnded()
+			}
+		}
+		moved := make(chan config.Device, 1)
+		ui.profiles.move = func(name string) {
+			if next, ok := ui.moveTo(inProfile, name, leave, followed); ok {
+				moved <- next
+				w.Invalidate()
+			}
+		}
+		next, done, err := ui.loop(inProfile, w, moved, measure)
+		leave()
+		if done {
+			return err
+		}
+		focused, view, kept = ui.handedOn()
+		dev, room, play = next, "", ""
+		menu.current, menu.picking, menu.switching = next.ProfileInUse, false, ""
+	}
+}
 
+// handedOn is what of u's the next profile's ui starts with, being the window's: whether
+// it has the focus, its X11 ID, and the sends that failed.
+func (u *ui) handedOn() (focused bool, view uintptr, kept []*unsent) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for _, s := range u.unsent {
+		// shortcut: one being sent again stays with the ui left, its answer with it.
+		if !s.busy {
+			kept = append(kept, &unsent{room: s.room, draft: s.draft, file: s.file, err: s.err})
+		}
+	}
+	return u.focused, u.view, kept
+}
+
+// loop handles the window's events for ui until the window closes (done, with its
+// error) or ui has moved to another profile, which leaves the device's settings on moved.
+func (u *ui) loop(ctx context.Context, w *app.Window, moved <-chan config.Device, measure bool) (config.Device, bool, error) {
 	var ops op.Ops
 	first := true
 	for {
 		ev := w.Event()
-		ui.takeView(ev)
+		u.takeView(ev)
 		switch e := ev.(type) {
 		case app.ConfigEvent:
-			ui.focusChanged(ctx, e.Config.Focused)
+			u.focusChanged(ctx, e.Config.Focused)
 		case app.DestroyEvent:
-			ui.mu.Lock()
-			ui.stopLocked()
-			ui.mu.Unlock()
-			return e.Err
+			u.mu.Lock()
+			u.stopLocked()
+			u.mu.Unlock()
+			return config.Device{}, true, e.Err
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
-			ui.layout(ctx, gtx)
+			u.layout(ctx, gtx)
 			e.Frame(gtx.Ops)
 			if first {
 				first = false
-				ui.mark("first frame")
+				u.mark("first frame")
 			}
-			if measure && ui.drawnTimeline() {
-				ui.mark("first room's timeline drawn")
-				ui.printMeasured()
-				return nil
+			if measure && u.drawnTimeline() {
+				u.mark("first room's timeline drawn")
+				u.printMeasured()
+				return config.Device{}, true, nil
 			}
+		}
+		select {
+		case dev := <-moved:
+			u.mu.Lock()
+			u.stopLocked()
+			u.mu.Unlock()
+			return dev, false, nil
+		default:
 		}
 	}
 }

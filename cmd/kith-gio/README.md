@@ -123,7 +123,15 @@ Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`
 in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back when older than those loaded (a link's message
 too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, then from the
-network once the cache is read out. People and Settings are drawn but do nothing; "system" theme mode is dark.
+network once the cache is read out.
+
+With several `[[profile]]`s and none named by `-profile` or remembered by the device, the
+window first asks which to run in, as the desktop does; after, the toolbar's profile button
+opens the same list (`profiles.go`). A move writes the drafts in the profile they were
+typed in and waits for them (a draft that cannot be written keeps the window where it is),
+moves kithd's streams over (`SwitchProfile`), remembers the profile as the device's
+`profile_in_use`, and starts the window over in it; the link to kithd, the tray and failed
+sends carry over. The phone layout has no profile button yet. People and Settings are drawn but do nothing; "system" theme mode is dark.
 
 ## Build and run
 

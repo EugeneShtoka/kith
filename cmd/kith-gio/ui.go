@@ -171,6 +171,7 @@ type ui struct {
 	formats     formatBar
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state
+	profiles    profileMenu
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -790,6 +791,9 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	if u.err != "" {
 		return layout.UniformInset(unit.Dp(16)).Layout(gtx, material.Body1(u.th, u.err).Layout)
 	}
+	if u.profiles.picking || u.profiles.switching != "" {
+		return u.layoutProfiles(gtx)
+	}
 	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
 	u.leftWidth = gtx.Dp(300) + gtx.Dp(1)
 	if u.railShown {
@@ -960,7 +964,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.scope, scopeNames[u.searchScope], true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.search, "Search", true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.goTo, "Go to", true, false) }), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "People", false, false) }), gap,
+			layout.Rigid(u.layoutProfileButton), layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "People", false, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "Settings", false, false) }),
 		)
 	})

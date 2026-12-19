@@ -6,6 +6,7 @@ import (
 	"context"
 	"log"
 	"slices"
+	"sync"
 	"time"
 
 	"gioui.org/widget"
@@ -55,6 +56,7 @@ type drafts struct {
 	seen    map[place]domain.StoredDraft // each open composer as last looked at
 	changed map[place]time.Time          // and when it last changed
 	stamp   time.Time                    // the newest stamp given a write: stamps only go up
+	writes  *sync.WaitGroup              // the writes on the wire, which a flush waits for
 }
 
 func newDrafts() drafts {
@@ -62,6 +64,7 @@ func newDrafts() drafts {
 		base: map[place]domain.StoredDraft{}, local: map[place]domain.StoredDraft{},
 		unsure: map[place][]domain.StoredDraft{}, busy: map[place]bool{},
 		touched: map[place]uint64{}, seen: map[place]domain.StoredDraft{}, changed: map[place]time.Time{},
+		writes: new(sync.WaitGroup),
 	}
 }
 
@@ -194,6 +197,38 @@ func (u *ui) saveDrafts(ctx context.Context) {
 	}
 }
 
+// flushDrafts writes every draft with words not stored yet, the open ones as they stand,
+// and waits for the answers: the window is leaving the profile they were typed in. A
+// place whose write was on the wire, or failed, is written once more. It reports whether
+// every draft is stored. The caller draws no composer meanwhile (layoutProfiles), so no
+// other write starts.
+func (u *ui) flushDrafts(ctx context.Context) bool {
+	for try := 0; ; try++ {
+		u.mu.Lock()
+		var owed []domain.StoredDraft
+		for _, at := range u.opened() {
+			if now := u.composition(at); u.owed(now) {
+				owed = append(owed, now)
+			}
+		}
+		for at := range u.drafts.local {
+			if d := u.drafts.local[at]; u.owed(d) {
+				owed = append(owed, d)
+			}
+		}
+		if try < 2 {
+			for i := range owed {
+				u.writeDraft(ctx, owed[i])
+			}
+		}
+		u.mu.Unlock()
+		if len(owed) == 0 || try == 2 {
+			return len(owed) == 0
+		}
+		u.drafts.writes.Wait()
+	}
+}
+
 // owed is whether d is to be written: it says other than its place's stored version, or
 // a write of the place was not answered (it may hold what d no longer does).
 func (u *ui) owed(d domain.StoredDraft) bool {
@@ -216,7 +251,7 @@ func (u *ui) writeDraft(ctx context.Context, d domain.StoredDraft) {
 	}
 	u.drafts.stamp, d.Updated = stamp, stamp
 	base, unsure := u.drafts.base[at], slices.Clone(u.drafts.unsure[at])
-	go func() {
+	u.drafts.writes.Go(func() {
 		stored, added, err := u.backend.RebaseDraft(ctx, d, base, unsure)
 		u.mu.Lock()
 		defer u.mu.Unlock()
@@ -234,7 +269,7 @@ func (u *ui) writeDraft(ctx context.Context, d domain.StoredDraft) {
 			u.fold(at, added)
 		}
 		u.w.Invalidate()
-	}()
+	})
 }
 
 // fold puts another writer's words, which kithd stored after this window's, after the
