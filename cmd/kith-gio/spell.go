@@ -44,9 +44,9 @@ import (
 // marks blinking out as you type grates.
 // shortcut: no autocorrect, no [spell] check_before_send, no click on a mark, and a
 // suggestion taken fixes that copy only; the TUI and the desktop have them.
-// shortcut: completion is the word being typed only: not the model's next words nor the
-// room's phrases, not Tab's list with none leading, and [complete] scope "space" is
-// asked without the space's rooms.
+// The next words at a word's end are nextwords.go's.
+// shortcut: no Tab list with none leading, and [complete] scope "space" is asked without
+// the space's rooms.
 
 const (
 	spellDebounce  = 200 * time.Millisecond // the TUI's and the desktop's
@@ -66,6 +66,8 @@ type spelling struct {
 	prefix          string // lower-cased, as asked
 	words           []domain.WordCandidate
 	wordTimer       *time.Timer
+	model           modelAsk
+	optionBtns      [domain.MaxCompletionOptions]widget.Clickable // the next words' row
 }
 
 // mark is a word worth marking, by rune offsets into the text checked.
@@ -147,21 +149,28 @@ func wordBeingTyped(runes []rune, caret int) string {
 // ghost is what is drawn after typed: the rest of the completion clearly leading
 // (re-cased like typed, going on from it and saving enough), "" for none.
 func ghost(typed string, words []domain.WordCandidate, ratio int) string {
-	var offered []domain.WordCandidate
-	for _, c := range words {
-		w := domain.RecaseLike(typed, c.Word)
-		if strings.HasPrefix(w, typed) && domain.LongEnough(typed, w) {
-			offered = append(offered, domain.WordCandidate{Word: w, Score: c.Score})
-		}
-		if len(offered) == domain.CompleteChoices {
-			break
-		}
-	}
-	lead, ok := domain.Dominant(offered, ratio)
+	lead, ok := domain.Dominant(offered(typed, words), ratio)
 	if !ok {
 		return ""
 	}
 	return lead.Word[len(typed):]
+}
+
+// offered is kithd's answer applied to typed: re-cased, a word that does not go on from
+// it (or saves too little) dropped, at most CompleteChoices. The ghost and choose_N both
+// read it, so they agree on positions.
+func offered(typed string, words []domain.WordCandidate) []domain.WordCandidate {
+	var out []domain.WordCandidate
+	for _, c := range words {
+		w := domain.RecaseLike(typed, c.Word)
+		if strings.HasPrefix(w, typed) && domain.LongEnough(typed, w) {
+			out = append(out, domain.WordCandidate{Word: w, Score: c.Score})
+		}
+		if len(out) == domain.CompleteChoices {
+			break
+		}
+	}
+	return out
 }
 
 // spellingOf is ed's, made on first use.
@@ -175,8 +184,10 @@ func (u *ui) spellingOf(ed *widget.Editor) *spelling {
 }
 
 // followWords asks kithd about ed's text as it now is: its spelling after a pause, the word
-// being typed after a shorter one. Each answer is taken only while it is still the ask.
-func (u *ui) followWords(ctx context.Context, ed *widget.Editor) *spelling {
+// being typed after a shorter one, the next words at a word's end (replyTo is what the
+// draft answers; quiet while a popup is open). Each answer is taken only while it is
+// still the ask.
+func (u *ui) followWords(ctx context.Context, ed *widget.Editor, replyTo domain.EventID, quiet bool) *spelling {
 	s := u.spellingOf(ed)
 	text := ed.Text()
 	if strings.TrimSpace(text) == "" {
@@ -191,7 +202,7 @@ func (u *ui) followWords(ctx context.Context, ed *widget.Editor) *spelling {
 	}
 	caret, _ := ed.Selection()
 	typed := ""
-	if u.completeConf.CompleteEnabled() && u.completeConf.GhostEnabled() {
+	if u.completeConf.CompleteEnabled() {
 		typed = wordBeingTyped([]rune(text), caret)
 	}
 	if prefix := strings.ToLower(typed); prefix != s.prefix {
@@ -207,6 +218,7 @@ func (u *ui) followWords(ctx context.Context, ed *widget.Editor) *spelling {
 			s.wordTimer = time.AfterFunc(assistDebounce, func() { u.completeWord(ctx, s, req) })
 		}
 	}
+	u.followModel(ctx, s, text, caret, replyTo, quiet || s.walk != nil)
 	return s
 }
 
@@ -274,8 +286,9 @@ var spellPaths = []string{
 	"spell.choose_6", "spell.choose_7", "spell.choose_8", "spell.choose_9",
 }
 
-// walkKeys takes the walk's keys before ed does, and the ghost's while one is drawn.
-func (u *ui) walkKeys(ctx context.Context, gtx C, ed *widget.Editor, s *spelling, ghosted string) {
+// walkKeys takes the walk's keys before ed does, the ghost's while one is drawn, and
+// choose_N's while anything is on offer.
+func (u *ui) walkKeys(ctx context.Context, gtx C, ed *widget.Editor, s *spelling, o nextOffer) {
 	if s.walk != nil && ed.Text() != s.walk.text {
 		s.walk = nil
 	}
@@ -286,8 +299,13 @@ func (u *ui) walkKeys(ctx context.Context, gtx C, ed *widget.Editor, s *spelling
 	names := map[string]string{}
 	if s.walk != nil {
 		maps.Copy(names, u.spellKeys)
-	} else if ghosted != "" {
-		maps.Copy(names, u.ghostKeys)
+	} else {
+		if o.ghost != "" {
+			maps.Copy(names, u.ghostKeys)
+		}
+		if len(o.words) > 0 || len(o.options) > 0 {
+			maps.Copy(names, u.chooseKeys)
+		}
 	}
 	var filters []event.Filter
 	for name := range names {
@@ -301,21 +319,16 @@ func (u *ui) walkKeys(ctx context.Context, gtx C, ed *widget.Editor, s *spelling
 			return
 		}
 		if e, ok := ev.(key.Event); ok && e.State == key.Press {
-			if path := names[keyName(e)]; s.walk != nil {
+			switch path := names[keyName(e)]; {
+			case s.walk != nil:
 				u.walkStep(ctx, ed, s, path)
-			} else if path != "" {
-				u.takeGhost(ed, ghosted)
+			case strings.HasPrefix(path, "insert.choose_"):
+				u.chooseNext(ed, o, int(path[len(path)-1]-'1'))
+			case path != "":
+				u.takeGhost(ed, o, path == "insert.complete_all")
 			}
 		}
 	}
-}
-
-// takeGhost puts the ghost after the caret, at the text's end.
-func (u *ui) takeGhost(ed *widget.Editor, ghosted string) {
-	text := ed.Text() + ghosted
-	ed.SetText(text)
-	n := utf8.RuneCountInString(text)
-	ed.SetCaret(n, n)
 }
 
 // walkStep is a [keys.spell] action in the walk.
