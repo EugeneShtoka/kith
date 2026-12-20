@@ -139,6 +139,9 @@ func (u *ui) layoutRailRow(gtx C, i int) D {
 					if row.Icon == "" {
 						return D{}
 					}
+					if domain.IsPictureIcon(row.Icon) {
+						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.layoutIcon(gtx, &row, 18) })
+					}
 					return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, material.Body2(u.th, row.Icon).Layout)
 				}),
 				layout.Flexed(1, func(gtx C) D {

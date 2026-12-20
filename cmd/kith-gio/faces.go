@@ -71,26 +71,47 @@ type face struct {
 // layoutFace draws a face size dp square: its picture once fetched (version is the one
 // kithd names, "" for none), else its initials on its hue.
 func (u *ui) layoutFace(ctx context.Context, gtx C, f face, version, id, name string, size unit.Dp) D {
+	if version != "" && u.pal.pictures {
+		if d, ok := u.layoutPicture(ctx, gtx, f, size); ok {
+			return d
+		}
+	}
+	return u.layoutGlyph(gtx, id, initials(name), size)
+}
+
+// layoutIcon draws a rail row's icon size dp square: its picture once fetched (its
+// initials till then), else its text on its hue.
+func (u *ui) layoutIcon(gtx C, row *domain.RailRow, size unit.Dp) D {
+	if !domain.IsPictureIcon(row.Icon) {
+		return u.layoutGlyph(gtx, row.Key, row.Icon, size)
+	}
+	if d, ok := u.layoutPicture(context.Background(), gtx, face{person: row.Icon}, size); ok {
+		return d
+	}
+	return u.layoutGlyph(gtx, row.Key, initials(row.Label), size)
+}
+
+// layoutPicture draws f's picture size dp square once fetched, starting the fetch the
+// first time; false till it is there.
+func (u *ui) layoutPicture(ctx context.Context, gtx C, f face, size unit.Dp) (D, bool) {
 	px := gtx.Dp(size)
 	box := image.Pt(px, px)
 	radius := gtx.Dp(6)
 	if u.narrow {
 		radius = px / 2 // a phone's faces are round
 	}
-	if version != "" && u.pal.pictures {
-		p := u.faces[f]
-		if p == nil {
-			p = new(picture)
-			u.faces[f] = p
-			go u.loadFace(ctx, f, p, px)
-		}
-		if p.ok {
-			defer clip.UniformRRect(image.Rectangle{Max: box}, radius).Push(gtx.Ops).Pop()
-			gtx.Constraints = layout.Exact(box)
-			return widget.Image{Src: p.op, Fit: widget.Cover}.Layout(gtx)
-		}
+	p := u.faces[f]
+	if p == nil {
+		p = new(picture)
+		u.faces[f] = p
+		go u.loadFace(ctx, f, p, px)
 	}
-	return u.layoutGlyph(gtx, id, initials(name), size)
+	if !p.ok {
+		return D{}, false
+	}
+	defer clip.UniformRRect(image.Rectangle{Max: box}, radius).Push(gtx.Ops).Pop()
+	gtx.Constraints = layout.Exact(box)
+	return widget.Image{Src: p.op, Fit: widget.Cover}.Layout(gtx), true
 }
 
 // layoutGlyph draws text (initials, an icon) on id's hue in a face size dp square.

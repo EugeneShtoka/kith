@@ -221,8 +221,8 @@ func (u *ui) layoutPlaceBar(gtx C) D {
 				dims := layout.Stack{Alignment: layout.NE}.Layout(gtx,
 					layout.Stacked(func(gtx C) D {
 						return layout.Inset{Top: unit.Dp(8), Right: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
-							if row := r.rows[i]; row.Icon != "" {
-								return u.layoutGlyph(gtx, row.Key, row.Icon, 40)
+							if row := &r.rows[i]; row.Icon != "" {
+								return u.layoutIcon(gtx, row, 40)
 							}
 							return u.layoutFace(context.Background(), gtx, face{}, "", r.rows[i].Key, r.rows[i].Label, 40)
 						})

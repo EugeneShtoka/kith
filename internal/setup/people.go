@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -94,6 +95,14 @@ func FacesOf(ids []config.Identity) map[string][]string {
 
 // savedPicture is a picture kithd keeps (local.SavePicture): "file:" and its sha256.
 var savedPicture = regexp.MustCompile(`^file:[0-9a-f]{64}$`)
+
+// errIconPicture refuses an icon that starts as a saved picture's name but is not one.
+var errIconPicture = errors.New(`icon: a "file:" icon is a picture kith saved, which a place's Icon picture setting makes`)
+
+// iconValid is whether icon is text, or a saved picture's name.
+func iconValid(icon string) bool {
+	return !domain.IsPictureIcon(icon) || savedPicture.MatchString(icon)
+}
 
 // identityPictures refuses an identity's picture that is neither one of its people's IDs
 // nor a picture kithd keeps.

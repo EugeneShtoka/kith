@@ -9,6 +9,13 @@ import (
 // config says, each holding the rooms it lists. BuildRail judges every row for every
 // room in the state the room is in now; ShownRows is the rows drawn.
 
+// PictureIconPrefix starts an icon that is a picture kithd keeps: "file:" and its hash,
+// the name SavePicture returns.
+const PictureIconPrefix = "file:"
+
+// IsPictureIcon is whether icon names a picture kithd keeps rather than text to draw.
+func IsPictureIcon(icon string) bool { return strings.HasPrefix(icon, PictureIconPrefix) }
+
 // RailSpec is what a rail is built from besides the spaces and the rooms: the tags as
 // the profile has them, [display.rail]'s lists, and the labels [[display.name]] gives
 // rows.
@@ -38,7 +45,8 @@ type RailRow struct {
 	// RailFallbackKey for the one row of a rail with nothing else; Label is what it
 	// shows.
 	Key, Label string
-	// Icon is drawn in place of its initials (Tag.Icon, a space's from Icons); "" for none.
+	// Icon is drawn in place of its initials (Tag.Icon, a space's from Icons): text, or a
+	// picture kithd keeps (IsPictureIcon); "" for none.
 	Icon string
 	// Space is the space a space's row is; "" for any other.
 	Space SpaceID

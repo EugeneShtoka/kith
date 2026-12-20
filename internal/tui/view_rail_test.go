@@ -26,4 +26,8 @@ func TestARailRowDrawsItsIcon(t *testing.T) {
 	if row := ansi.Strip(m.railRow(long, false, false, 14)); !strings.HasPrefix(strings.TrimLeft(row, " "+cursor(false)), "💼") {
 		t.Errorf("a long iconed row is %q, want its icon kept", row)
 	}
+	pictured := groupsOf([]domain.RailRow{{Key: "tag:Work", Label: "Work", Icon: savedIcon}})[0]
+	if row := ansi.Strip(m.railRow(pictured, false, false, 30)); strings.Contains(row, "file:") || !strings.Contains(row, "Work") {
+		t.Errorf("a pictured row is %q, want its name alone (no picture in a terminal)", row)
+	}
 }

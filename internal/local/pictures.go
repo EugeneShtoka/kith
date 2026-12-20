@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -77,6 +78,22 @@ func readPicture(path string) ([]byte, error) {
 		return nil, fmt.Errorf("a picture of over %d MB", customPictureBytes>>20)
 	case !strings.HasPrefix(http.DetectContentType(data), "image/"):
 		return nil, errNotAPicture
+	}
+	return data, nil
+}
+
+// savedPicture is the picture SavePicture kept as name; nil when there is none.
+func (s *Service) savedPicture(name string) ([]byte, error) {
+	dir := s.picturesDir()
+	if dir == "" || name == "" || filepath.Base(name) != name {
+		return nil, nil
+	}
+	data, err := readPicture(filepath.Join(dir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("local: load a saved picture: %w", err)
 	}
 	return data, nil
 }
