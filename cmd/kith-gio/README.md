@@ -53,8 +53,9 @@ day, or to what a reply answers. `m` / `M` / Ctrl+M mark a room read or unread f
 list (on a thread's row, `m` marks the thread), and `m` on a rail row marks the row read
 (asks first). `a` on a room names it for you (`[[display.name]]`, which the list and header
 now show), `S` files it into spaces and tags (space ticks, Enter files), and `a` on a
-message makes its sender one of your people ("same person as": one picked keeps their
-color and picture). The toolbar's People lists the phonebook's cards (narrowed as typed:
+message makes its sender one of your people ("same person as", in a card: one of your
+people or a new one named, their own color, and their picture: each account's own, one
+account's for all, or a picture of your own, kept by kithd). The toolbar's People lists the phonebook's cards (narrowed as typed:
 words, or a `role:attorney` field term); a row, `I` on a message or `I` on a DM opens the
 person's card: a field's row writes it in place (commas make a list, nothing clears it; a
 card another writer changed meanwhile is read again and kept when that field was theirs),
