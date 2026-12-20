@@ -1455,6 +1455,31 @@ func (r *Remote) Identities(ctx context.Context) ([]config.Identity, error) {
 	return out, err
 }
 
+// People is the phonebook's cards the profile shows, narrowed by query as :people
+// narrows them, and the cards kithd cannot read.
+func (r *Remote) People(ctx context.Context, query string) (*v1.PeopleResponse, error) {
+	return call(ctx, "people", r.c.People, &v1.PeopleRequest{Query: query})
+}
+
+// PersonCard is the card of whom asks names (a person's ID, a card, or a DM's room) as
+// the folder holds it now.
+func (r *Remote) PersonCard(ctx context.Context, whom *v1.PersonCardRequest) (*v1.PersonCardResponse, error) {
+	return call(ctx, "person card", r.c.PersonCard, whom)
+}
+
+// SetPersonField writes one key of a card over the card as read; ABORTED (connect's
+// code) when it changed since.
+func (r *Remote) SetPersonField(ctx context.Context, field *v1.SetPersonFieldRequest) (*v1.PhonebookCard, error) {
+	resp, err := call(ctx, "set person field", r.c.SetPersonField, field)
+	return resp.GetCard(), err
+}
+
+// PersonKeys is every field key the profile's cards use.
+func (r *Remote) PersonKeys(ctx context.Context) ([]string, error) {
+	resp, err := call(ctx, "person keys", r.c.PersonKeys, &v1.PersonKeysRequest{})
+	return resp.GetKeys(), err
+}
+
 // SetIdentity makes account id one of the person alias, with their color and picture.
 func (r *Remote) SetIdentity(ctx context.Context, id, alias, color, picture string) error {
 	_, err := call(ctx, "set identity", r.c.SetIdentity, &v1.SetIdentityRequest{Id: id, Alias: alias, Color: color, Picture: picture})

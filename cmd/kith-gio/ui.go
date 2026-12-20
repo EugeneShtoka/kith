@@ -93,7 +93,7 @@ type ui struct {
 	railShown    bool
 	history      []domain.RoomID // rooms opened, for back and forward
 	at           int             // where in history the open room is
-	nav          struct{ rail, back, forward, goTo, search, scope widget.Clickable }
+	nav          struct{ rail, back, forward, goTo, search, scope, people widget.Clickable }
 	search       widget.Editor
 	attachBtn    widget.Clickable
 	sendBtn      widget.Clickable
@@ -154,6 +154,8 @@ type ui struct {
 	prompting   *prompt              // a name asked for, nil when not
 	pasteText   *widget.Editor       // the field to paste the clipboard's text into next frame
 	filing      *filingView          // the filing card, nil when closed
+	people      *peopleList          // the People list, nil when closed
+	person      *personCard          // a person's card, over the list; nil when closed
 	searching   *searchView          // a search's hits, listed in the room list's place; nil for none
 	searchScope searchScope          // where the next search looks
 	helpRows    []helpRow            // what it lists
@@ -946,6 +948,12 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	if u.filing != nil {
 		u.layoutFiling(ctx, gtx)
 	}
+	if u.people != nil {
+		u.layoutPeople(ctx, gtx)
+	}
+	if u.person != nil {
+		u.layoutPerson(ctx, gtx)
+	}
 	u.layoutOffers(ctx, gtx)
 	u.layoutVerify(ctx, gtx) // over everything: a request may come at any time
 }
@@ -976,8 +984,8 @@ func (u *ui) title() {
 }
 
 // layoutToolbar is the desktop's top bar: the rail's toggle, back and forward through
-// the rooms opened, search and its scope, and the pages. People and Settings are the
-// desktop's alone for now, drawn muted.
+// the rooms opened, search and its scope, and the pages. Settings is the desktop's alone
+// for now, drawn muted.
 func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 	if u.nav.rail.Clicked(gtx) {
 		u.railShown = !u.railShown
@@ -1028,7 +1036,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.scope, scopeNames[u.searchScope], true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.search, "Search", true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.goTo, "Go to", true, false) }), gap,
-			layout.Rigid(u.layoutProfileButton), layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "People", false, false) }), gap,
+			layout.Rigid(u.layoutProfileButton), layout.Rigid(u.peopleButton(ctx)), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "Settings", false, false) }),
 		)
 	})
