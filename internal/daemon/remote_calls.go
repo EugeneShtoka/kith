@@ -1485,3 +1485,16 @@ func (r *Remote) SetIdentity(ctx context.Context, id, alias, color, picture stri
 	_, err := call(ctx, "set identity", r.c.SetIdentity, &v1.SetIdentityRequest{Id: id, Alias: alias, Color: color, Picture: picture})
 	return err
 }
+
+// ConfigSettings is the bridge's config.toml as settings one may set one at a time, and
+// the revision of the file they were read from.
+func (r *Remote) ConfigSettings(ctx context.Context) (*v1.ConfigSettingsResponse, error) {
+	return call(ctx, "read the bridge's settings", r.c.ConfigSettings, &v1.ConfigSettingsRequest{})
+}
+
+// SetConfigSetting sets one of them (a nil value clears it) over the file at base;
+// api.ErrConfigMoved when it changed since.
+func (r *Remote) SetConfigSetting(ctx context.Context, base, path string, value *v1.ConfigValue) (*v1.SetConfigSettingResponse, error) {
+	return call(ctx, "set a bridge setting", r.c.SetConfigSetting,
+		&v1.SetConfigSettingRequest{BaseRevision: base, Path: path, Value: value})
+}

@@ -694,8 +694,12 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 			u.profiles.names = append(u.profiles.names, p.Name)
 		}
 	}
+	page := u.settings
 	u.mu.Unlock()
 	u.w.Invalidate()
+	if page != nil {
+		go u.readBridge(ctx, page)
+	}
 	u.rereadRooms(ctx)
 }
 

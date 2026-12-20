@@ -188,6 +188,7 @@ type settingsPage struct {
 	busy      bool
 	note      string
 	theme     themeView
+	bridge    bridgeView
 	sizes     [len(fontSizes)]widget.Clickable
 	themeNote string
 	list      widget.List
@@ -239,6 +240,7 @@ func (u *ui) settingsButton(ctx context.Context) layout.Widget {
 			if u.settings == nil {
 				u.openSettings()
 				go u.readTheme(ctx, u.settings)
+				go u.readBridge(ctx, u.settings)
 			} else {
 				u.settings = nil
 			}
@@ -331,6 +333,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	}
 	u.listClicks(gtx, p)
 	u.themeClicks(ctx, gtx, p)
+	u.bridgeClicks(ctx, gtx, p)
 }
 
 // listClicks acts on the read rules', the shortcodes' and the palette's rows and fields.
@@ -479,7 +482,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), append(u.windowRows(p), u.themeRows(p)...)...)
+	), slices.Concat(u.windowRows(p), u.themeRows(p), u.bridgeRows(p))...)
 }
 
 // detail is a line in the muted color.
