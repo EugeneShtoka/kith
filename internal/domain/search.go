@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+	"unicode"
+)
 
 // SearchHit is one message matching a search: enough to list it and jump to it.
 type SearchHit struct {
@@ -55,4 +59,62 @@ type MessagePlace struct {
 // Place is where msg stands.
 func (msg Message) Place() MessagePlace {
 	return MessagePlace{RoomID: msg.RoomID, ID: msg.ID, Timestamp: msg.Timestamp, Seq: msg.Seq}
+}
+
+// MatchQuery turns input into an FTS5 MATCH expression, or "". Tokens are quoted (FTS5
+// errors on "?", "(", "-x"), phrases stay whole, and the last unquoted token is
+// prefix-matched for search-as-you-type.
+func MatchQuery(input string) string {
+	tokens, lastIsPhrase := splitSearchTokens(input)
+	if len(tokens) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(tokens))
+	for i, tok := range tokens {
+		quoted := quoteFTS(tok)
+		if i == len(tokens)-1 && !lastIsPhrase {
+			quoted += "*"
+		}
+		parts = append(parts, quoted)
+	}
+	return strings.Join(parts, " ")
+}
+
+// splitSearchTokens splits input into terms, keeping "quoted phrases" whole;
+// lastIsPhrase reports a closed final phrase.
+func splitSearchTokens(input string) (tokens []string, lastIsPhrase bool) {
+	var current strings.Builder
+	inPhrase, closed := false, false
+	flush := func(wasPhrase bool) {
+		if current.Len() > 0 {
+			tokens = append(tokens, current.String())
+			lastIsPhrase = wasPhrase
+			current.Reset()
+		}
+	}
+	for _, r := range input {
+		switch {
+		case r == '"':
+			if inPhrase {
+				flush(true)
+				closed = true
+			} else {
+				flush(false)
+				closed = false
+			}
+			inPhrase = !inPhrase
+		case !inPhrase && unicode.IsSpace(r):
+			flush(false)
+		default:
+			current.WriteRune(r)
+		}
+	}
+	// An unterminated phrase is still flushed.
+	flush(inPhrase && closed)
+	return tokens, lastIsPhrase
+}
+
+// quoteFTS wraps s as an FTS5 string literal, doubling embedded quotes.
+func quoteFTS(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }

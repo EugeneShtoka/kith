@@ -391,7 +391,7 @@ func (s *syncer) keepFrame(ctx context.Context, b int, stream string, m *v1.Mess
 			return fmt.Errorf("encode a message: %w", err)
 		}
 		room = msg.GetRoomId()
-		rows = []clientstore.Message{{Event: msg.GetId(), At: msg.GetTimestamp().AsTime(), Order: msg.GetSeq(), Message: bytes}}
+		rows = []clientstore.Message{rowOf(msg, bytes)}
 		s.knowRoom(ctx, room)
 	}
 	if err := s.store.PutStream(ctx, room, rows, stream, m.GetEpoch(), m.GetChange()); err != nil {
@@ -673,9 +673,18 @@ func rowsOf(msgs []*v1.Message, skip string) ([]clientstore.Message, error) {
 		if err != nil {
 			return nil, fmt.Errorf("encode a message: %w", err)
 		}
-		rows = append(rows, clientstore.Message{Event: m.GetId(), At: m.GetTimestamp().AsTime(), Order: m.GetSeq(), Message: b})
+		rows = append(rows, rowOf(m, b))
 	}
 	return rows, nil
+}
+
+// rowOf is m, encoded as b, as the store keeps it: with what search reads of it.
+func rowOf(m *v1.Message, b []byte) clientstore.Message {
+	return clientstore.Message{Event: m.GetId(), At: m.GetTimestamp().AsTime(), Order: m.GetSeq(), Message: b,
+		Searched: clientstore.Searched{
+			Body: m.GetBody(), Sender: m.GetSender(), SenderName: m.GetSenderName(),
+			Mentioned: m.GetMentioned(), File: m.GetMedia() != nil, Redacted: m.GetRedacted(),
+		}}
 }
 
 // keepRoom keeps the answers named methods (of roomCalls) give about room.
