@@ -134,6 +134,12 @@ func (k *phonebookKithd) PersonKeys(context.Context, *connect.Request[v1.PersonK
 // phonebookUI is a window on k.
 func phonebookUI(t *testing.T, k *phonebookKithd) *ui {
 	t.Helper()
+	return kithdUI(t, k)
+}
+
+// kithdUI is a window on the kithd k stands in for.
+func kithdUI(t *testing.T, k backendv1connect.BackendServiceHandler) *ui {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "s")
 	var lc net.ListenConfig
 	ln, err := lc.Listen(t.Context(), "unix", path)

@@ -109,6 +109,9 @@ func (u *ui) focusedField(gtx C) any {
 	if u.prompting != nil {
 		fields = append(fields, &u.prompting.field)
 	}
+	if s := u.sameAs; s != nil {
+		fields = append(fields, &s.named, &s.color)
+	}
 	if l := u.people; l != nil {
 		fields = append(fields, &l.query)
 	}
@@ -177,6 +180,8 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 		return func(path string) bool { return u.chooseFiling(ctx, path) }
 	case u.linking != nil:
 		return func(path string) bool { return u.chooseLink(ctx, gtx, path) }
+	case u.sameAs != nil && !gtx.Focused(&u.sameAs.named) && !gtx.Focused(&u.sameAs.color):
+		return u.sameKey
 	case u.person != nil && u.person.editing == nil && u.person.adding == nil:
 		return u.personKey
 	case u.person == nil && u.people != nil && !gtx.Focused(&u.people.query):
