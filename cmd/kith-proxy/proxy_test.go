@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -127,6 +129,7 @@ func sameAsBridge(ctx context.Context, f *fakeBridge, r *reachable, proxied back
 		if err != nil {
 			return err
 		}
+		var held []*v1.Message
 		for _, room := range set {
 			want, err := bridge.CachedTimeline(ctx, inProfile(&v1.CachedTimelineRequest{RoomId: room}, p))
 			if err != nil {
@@ -139,39 +142,89 @@ func sameAsBridge(ctx context.Context, f *fakeBridge, r *reachable, proxied back
 			if !proto.Equal(got.Msg, want.Msg) {
 				return fmt.Errorf("the store's %s in %s = %v, the bridge's %v", room, p, got.Msg, want.Msg)
 			}
-			if err := sameHistory(ctx, bridge, proxied, p, room); err != nil {
+			h, err := sameHistory(ctx, bridge, proxied, p, room)
+			if err != nil {
 				return err
 			}
+			held = append(held, h...)
+		}
+		if err := sameSearch(ctx, proxied, p, held); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
+// searchTerms are what the generator searches for, each prefix-matched as a client
+// types it: words of the fake's bodies, before and after its events.
+var searchTerms = []string{"hello", "edited", "new", "network", "old"}
+
+// searchLimit is how many hits each search asks.
+const searchLimit = 50
+
+// sameSearch is nil when each of searchTerms, searched held in profile across every
+// room, finds the newest searchLimit messages of all, the bridge's history of the
+// profile's rooms, holding a word it begins, newest first.
+func sameSearch(ctx context.Context, proxied backendv1connect.BackendServiceClient, profile string, all []*v1.Message) error {
+	slices.SortFunc(all, func(a, b *v1.Message) int {
+		return b.GetTimestamp().AsTime().Compare(a.GetTimestamp().AsTime())
+	})
+	for _, term := range searchTerms {
+		var want []string
+		for _, m := range all {
+			if len(want) < searchLimit && !m.GetRedacted() && hasWordFrom(m.GetBody(), term) {
+				want = append(want, m.GetRoomId()+" "+m.GetId())
+			}
+		}
+		res, err := proxied.SearchMessages(ctx, inProfile(&v1.SearchMessagesRequest{
+			Query: term, AllRooms: true, Limit: searchLimit,
+		}, profile))
+		if err != nil {
+			return fmt.Errorf("the store's search for %q in %s: %w", term, profile, err)
+		}
+		var got []string
+		for _, h := range res.Msg.GetHits() {
+			got = append(got, h.GetRoomId()+" "+h.GetEventId())
+		}
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("the store's search for %q in %s found %v, the bridge holds %v", term, profile, got, want)
+		}
+	}
+	return nil
+}
+
+// hasWordFrom reports whether body holds a word beginning with prefix, as the
+// unicode61 tokenizer splits and folds it.
+func hasWordFrom(body, prefix string) bool {
+	words := strings.FieldsFunc(strings.ToLower(body), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return slices.ContainsFunc(words, func(w string) bool { return strings.HasPrefix(w, prefix) })
+}
+
 // sameHistory is nil when room's whole history, scrolled back through held, is the
 // bridge's: message for message from the bridge's oldest on. Older ones the bridge
 // trimmed since the store held them may stay.
-func sameHistory(ctx context.Context, bridge, proxied backendv1connect.BackendServiceClient, profile, room string) error {
+func sameHistory(ctx context.Context, bridge, proxied backendv1connect.BackendServiceClient, profile, room string) ([]*v1.Message, error) {
 	want, err := history(ctx, bridge, profile, room)
 	if err != nil {
-		return fmt.Errorf("the bridge's history of %s: %w", room, err)
+		return nil, fmt.Errorf("the bridge's history of %s: %w", room, err)
 	}
 	got, err := history(ctx, proxied, profile, room)
 	if err != nil {
-		return fmt.Errorf("the store's history of %s in %s: %w", room, profile, err)
+		return nil, fmt.Errorf("the store's history of %s in %s: %w", room, profile, err)
 	}
 	if len(want) > 0 {
 		oldest := want[0].GetTimestamp().AsTime()
 		got = slices.DeleteFunc(got, func(m *v1.Message) bool { return m.GetTimestamp().AsTime().Before(oldest) })
 	}
 	if len(got) != len(want) {
-		return fmt.Errorf("the store holds %d messages of %s's history in %s, the bridge %d", len(got), room, profile, len(want))
+		return nil, fmt.Errorf("the store holds %d messages of %s's history in %s, the bridge %d", len(got), room, profile, len(want))
 	}
 	for i := range want {
 		if !proto.Equal(got[i], want[i]) {
-			return fmt.Errorf("the store's message %d of %s in %s = %v, the bridge's %v", i, room, profile, got[i], want[i])
+			return nil, fmt.Errorf("the store's message %d of %s in %s = %v, the bridge's %v", i, room, profile, got[i], want[i])
 		}
 	}
-	return nil
+	return want, nil
 }
 
 // event is one thing that happens to the bridge or the proxy.
@@ -437,6 +490,7 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 				}
 			}
 		}
+		searchesKeepTo(t, c, tc.header, tc.admits, tc.err)
 	}
 	// The last change is in !b, which both profiles below hold, so each stream read
 	// back from 0 ends at it.
@@ -455,6 +509,63 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 	eventually(t, settle, "the store settled after !a left Home", func() error { return heldSame(t.Context(), w) })
 	if _, err := c.CachedTimeline(t.Context(), inProfile(&v1.CachedTimelineRequest{RoomId: "!a"}, "Home")); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("!a in Home after it left = %v, want not found", err)
+	}
+	searchesKeepTo(t, c, "Home", []string{"!b"}, 0)
+	searchesKeepTo(t, c, "Work", []string{"!a", "!b", "!c"}, 0)
+}
+
+// searchesKeepTo checks that held searches in the profile header names find messages
+// and senders of the rooms it admits and of no other, asked across every room, across
+// rooms named, or for a sender only another profile's rooms hold; or fail with code.
+func searchesKeepTo(t *testing.T, c backendv1connect.BackendServiceClient, header string, admits []string, code connect.Code) {
+	t.Helper()
+	for _, q := range []*v1.SearchMessagesRequest{
+		{Query: "hello", AllRooms: true, Limit: searchLimit},
+		{Query: "hello", RoomIds: []string{"!a", "!b", "!c", "!never"}, Limit: searchLimit},
+		{Query: "old", Sender: "bob", AllRooms: true, Limit: searchLimit},
+	} {
+		res, err := c.SearchMessages(t.Context(), inProfile(q, header))
+		if code != 0 || err != nil {
+			if connect.CodeOf(err) != code {
+				t.Errorf("searching %v in %q = %v, want %v", q, header, err, code)
+			}
+			continue
+		}
+		var found []string
+		for _, h := range res.Msg.GetHits() {
+			if room := h.GetRoomId(); !slices.Contains(found, room) {
+				found = append(found, room)
+			}
+		}
+		slices.Sort(found)
+		// Every admitted room holding a match is found: !never holds no message, and
+		// only !c holds bob's.
+		want := slices.DeleteFunc(slices.Clone(admits), func(r string) bool { return r == "!never" })
+		if q.GetSender() != "" {
+			want = slices.DeleteFunc(want, func(r string) bool { return r != "!c" })
+		}
+		if !slices.Equal(found, want) {
+			t.Errorf("searching %v in %q found rooms %v, want %v", q, header, found, want)
+		}
+	}
+	res, err := c.SearchSenders(t.Context(), inProfile(&v1.SearchSendersRequest{AllRooms: true}, header))
+	if code != 0 || err != nil {
+		if connect.CodeOf(err) != code {
+			t.Errorf("the senders in %q = %v, want %v", header, err, code)
+		}
+		return
+	}
+	var senders []string
+	for _, m := range res.Msg.GetMembers() {
+		senders = append(senders, m.GetUserId())
+	}
+	slices.Sort(senders)
+	want := []string{"@alice:x"}
+	if slices.Contains(admits, "!c") {
+		want = []string{"@alice:x", "@bob:x"}
+	}
+	if !slices.Equal(senders, want) {
+		t.Errorf("the senders in %q = %v, want %v", header, senders, want)
 	}
 }
 
