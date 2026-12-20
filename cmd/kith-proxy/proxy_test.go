@@ -347,26 +347,32 @@ var events = []event{
 // change the store copies, a restart, an outage), with the store read held once
 // settled again: every kept answer and every held room's messages, in each profile,
 // equal the bridge's answer to the same call.
+//
+// The pairs with one first event run in turn: go test keeps a parallel subtest, and
+// so its world, until its parent ends, and 225 worlds with !c's deep history held at
+// once ran a push's tests out of memory.
 func TestTheStoreAnswersAsTheBridgeOnceSettled(t *testing.T) {
 	t.Parallel()
 	for i, first := range events {
-		for j, second := range events {
-			if !everyPair && j != (i+1)%len(events) {
-				continue
+		t.Run(first.name, func(t *testing.T) {
+			t.Parallel()
+			for j, second := range events {
+				if !everyPair && j != (i+1)%len(events) {
+					continue
+				}
+				t.Run("then "+second.name, func(t *testing.T) {
+					w := newWorld(t)
+					eventually(t, settle, "the store settled at the start", func() error {
+						return heldSame(t.Context(), w)
+					})
+					first.do(t, w)
+					second.do(t, w)
+					eventually(t, settle, "the store settled after the events", func() error {
+						return heldSame(t.Context(), w)
+					})
+				})
 			}
-			t.Run(first.name+", then "+second.name, func(t *testing.T) {
-				t.Parallel()
-				w := newWorld(t)
-				eventually(t, settle, "the store settled at the start", func() error {
-					return heldSame(t.Context(), w)
-				})
-				first.do(t, w)
-				second.do(t, w)
-				eventually(t, settle, "the store settled after the events", func() error {
-					return heldSame(t.Context(), w)
-				})
-			})
-		}
+		})
 	}
 }
 
