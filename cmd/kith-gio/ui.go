@@ -152,6 +152,7 @@ type ui struct {
 	helping     *helpView            // the help overlay, nil when closed
 	revisions   *historyView         // a message's history, nil when closed
 	prompting   *prompt              // a name asked for, nil when not
+	sameAs      *sameAs              // "same person as", nil when closed
 	pasteText   *widget.Editor       // the field to paste the clipboard's text into next frame
 	filing      *filingView          // the filing card, nil when closed
 	people      *peopleList          // the People list, nil when closed
@@ -943,6 +944,9 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	}
 	if u.prompting != nil {
 		u.layoutPrompt(gtx)
+	}
+	if u.sameAs != nil {
+		u.layoutSame(ctx, gtx)
 	}
 	if u.filing != nil {
 		u.layoutFiling(ctx, gtx)
