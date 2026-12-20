@@ -449,7 +449,7 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 // the store's start.
 func heldRooms(t *testing.T, c backendv1connect.BackendServiceClient, profile string) []string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), settle)
 	defer cancel()
 	st, err := c.Messages(ctx, inProfile(&v1.MessagesRequest{}, profile))
 	if err != nil {
@@ -470,9 +470,14 @@ func heldRooms(t *testing.T, c backendv1connect.BackendServiceClient, profile st
 	if !st2.Receive() || st2.Msg().GetReadAgain() {
 		t.Fatalf("the held stream in %q would not resume from 0: %v", profile, st2.Err())
 	}
+	// Up to the change the first stream started at, or, when the profile does not hold
+	// the room of that change, until ctx ends: !c's deep history takes a while to replay.
 	for st2.Receive() {
 		if room := st2.Msg().GetMessage().GetRoomId(); room != "" && !slices.Contains(rooms, room) {
 			rooms = append(rooms, room)
+		}
+		if st2.Msg().GetChange() >= start.GetChange() {
+			break
 		}
 	}
 	slices.Sort(rooms)
