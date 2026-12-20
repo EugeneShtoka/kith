@@ -40,9 +40,9 @@ func (u *ui) loadRail(ctx context.Context) {
 		return
 	}
 	holds := make([]map[domain.RoomID]bool, len(served.Rows))
-	for i, row := range served.Rows {
-		holds[i] = make(map[domain.RoomID]bool, len(row.Rooms))
-		for _, id := range row.Rooms {
+	for i := range served.Rows {
+		holds[i] = make(map[domain.RoomID]bool, len(served.Rows[i].Rooms))
+		for _, id := range served.Rows[i].Rooms {
 			holds[i][id] = true
 		}
 	}
@@ -59,8 +59,8 @@ func (u *ui) loadRail(ctx context.Context) {
 	sel := 0
 	if old := u.rail.sel; old < len(u.rail.rows) {
 		was := u.rail.rows[old]
-		for i, row := range served.Rows {
-			if row.Key == was.Key && row.Space == was.Space {
+		for i := range served.Rows {
+			if row := &served.Rows[i]; row.Key == was.Key && row.Space == was.Space {
 				sel = i
 			}
 		}

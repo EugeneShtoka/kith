@@ -1212,8 +1212,8 @@ func (u *ui) places() []int {
 		return nil
 	}
 	var out []int
-	for i, row := range u.rail.rows {
-		if holdsAll(typed, row.Label, row.Key) {
+	for i := range u.rail.rows {
+		if row := &u.rail.rows[i]; holdsAll(typed, row.Label, row.Key) {
 			out = append(out, i)
 		}
 	}
