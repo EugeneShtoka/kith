@@ -55,6 +55,8 @@ const (
 type group struct {
 	key   string
 	label string
+	// icon is drawn before the label (a tag's icon, a space's); "" for none.
+	icon string
 	// space is the space a space's row is, "" for any other; with key it names the row whose
 	// rooms admits reads.
 	space domain.SpaceID
@@ -86,7 +88,7 @@ func groupsOf(rows []domain.RailRow) []group {
 	for i := range rows {
 		r := &rows[i]
 		groups = append(groups, group{
-			key: r.Key, label: r.Label, space: r.Space, sepAfter: r.SepAfter,
+			key: r.Key, label: r.Label, icon: r.Icon, space: r.Space, sepAfter: r.SepAfter,
 			sticky: r.Sticky, countInLabel: r.CountInLabel, hidesEmpty: r.HideWhenEmpty, home: r.Home, owner: r.Owner,
 		})
 	}

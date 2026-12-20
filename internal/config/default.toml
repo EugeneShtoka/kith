@@ -156,6 +156,13 @@ unread = "messages"
 # [[display.name]]
 # target = "thread:matrix:4f1c9e2a7b3d5c60/$abcdef"
 # name = "Release notes"
+#
+# A space's entry can give its rail row an icon (an emoji or a few letters), drawn as a
+# tag's is; `name` may then be left out. A tag's icon is in its [[tag]].
+#
+# [[display.name]]
+# target = "space:Family"
+# icon = "🏠"
 
 # Words marked wherever they are said, and listed by `/tracked` or `:tracked`. Each
 # entry sets its own width with `*`:
@@ -210,6 +217,9 @@ notify = false
 #   hide_when_empty = true  no rail row while it holds nothing
 #   first           = true  at the top of the rail, unless the order places it
 #   count_in_label  = true  the row says how many rooms it holds
+#   icon = "💼"             an emoji or a few letters on its rail row: before its
+#                           name, on a phone in place of its initials (or pick
+#                           one on the tag's page in settings: Icon)
 #   push_archive    = true  mirror the tag's membership into each room's network
 #                           archive — a room joining the tag calls SetArchived on
 #                           its network, leaving unarchives what kith archived (a

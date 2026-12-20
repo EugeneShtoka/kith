@@ -148,6 +148,15 @@ func TestSetName(t *testing.T) {
 	if len(cleared) != 1 || cleared[0].Target != config.NameTargetSpace+"Work" {
 		t.Errorf("clearing gave %+v, want only the other entry", cleared)
 	}
+	// Renaming a space, or clearing its name, keeps the icon given to it.
+	space := config.NameTargetSpace + "Work"
+	iconed := []config.DisplayName{{Target: space, Name: "B", Icon: "💼"}}
+	if renamed := config.SetName(iconed, space, "B2"); len(renamed) != 1 || renamed[0] != (config.DisplayName{Target: space, Name: "B2", Icon: "💼"}) {
+		t.Errorf("renaming an iconed space gave %+v", renamed)
+	}
+	if unnamed := config.SetName(iconed, space, ""); len(unnamed) != 1 || unnamed[0] != (config.DisplayName{Target: space, Icon: "💼"}) {
+		t.Errorf("clearing an iconed space's name gave %+v", unnamed)
+	}
 	// The input is not modified: these config values are shared with the model.
 	if len(start) != 2 || start[0].Name != "A" {
 		t.Errorf("the input was mutated: %+v", start)

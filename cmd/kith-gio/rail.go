@@ -40,9 +40,9 @@ func (u *ui) loadRail(ctx context.Context) {
 		return
 	}
 	holds := make([]map[domain.RoomID]bool, len(served.Rows))
-	for i, row := range served.Rows {
-		holds[i] = make(map[domain.RoomID]bool, len(row.Rooms))
-		for _, id := range row.Rooms {
+	for i := range served.Rows {
+		holds[i] = make(map[domain.RoomID]bool, len(served.Rows[i].Rooms))
+		for _, id := range served.Rows[i].Rooms {
 			holds[i][id] = true
 		}
 	}
@@ -59,8 +59,8 @@ func (u *ui) loadRail(ctx context.Context) {
 	sel := 0
 	if old := u.rail.sel; old < len(u.rail.rows) {
 		was := u.rail.rows[old]
-		for i, row := range served.Rows {
-			if row.Key == was.Key && row.Space == was.Space {
+		for i := range served.Rows {
+			if row := &served.Rows[i]; row.Key == was.Key && row.Space == was.Space {
 				sel = i
 			}
 		}
@@ -118,7 +118,7 @@ func (u *ui) layoutRail(gtx C) D {
 	})
 }
 
-// layoutRailRow is the rail's i-th row: its label, bold while unread, and its badge.
+// layoutRailRow is the rail's i-th row: its icon, its label, bold while unread, and its badge.
 func (u *ui) layoutRailRow(gtx C, i int) D {
 	r := &u.rail
 	row := r.rows[i]
@@ -135,6 +135,12 @@ func (u *ui) layoutRailRow(gtx C, i int) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Inset{Left: unit.Dp(10), Right: unit.Dp(8), Top: unit.Dp(7), Bottom: unit.Dp(7)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if row.Icon == "" {
+						return D{}
+					}
+					return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, material.Body2(u.th, row.Icon).Layout)
+				}),
 				layout.Flexed(1, func(gtx C) D {
 					label := row.Label
 					if row.CountInLabel {

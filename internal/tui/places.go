@@ -103,7 +103,7 @@ func (m Model) placePageRows(key string) []setting {
 	if isSpaceGroup(key) || (isTag && m.isHomeTag(key)) {
 		rows = append(rows, nameRow(key, label, group))
 	}
-	rows = append(rows, m.fieldRow(key, group), colorRow(key, group))
+	rows = append(rows, iconRow(key, group), m.fieldRow(key, group), colorRow(key, group))
 	if !isTag || !m.isArchiveTag(name) {
 		rows = append(rows, archivedRow(key, group))
 	}
@@ -119,6 +119,62 @@ func (m Model) placePageRows(key string) []setting {
 		})
 	}
 	return rows
+}
+
+// noIcon is the icon grid's first cell: the place shows no icon.
+const noIcon = "-"
+
+// iconRow is the place's rail icon, chosen from the emoji grid: a tag's in its [[tag]], a
+// space's in its [[display.name]].
+func iconRow(place, group string) setting {
+	tag, isTag := domain.TagOf(place)
+	tagAt := func(c config.Settings) int {
+		return slices.IndexFunc(c.Bridge.Tags, func(t config.Tag) bool { return domain.SameTag(t.Name, tag) })
+	}
+	icon := func(c config.Settings) string {
+		if !isTag {
+			return c.Bridge.Display.SpaceIcons()[place]
+		}
+		if i := tagAt(c); i >= 0 {
+			return c.Bridge.Tags[i].Icon
+		}
+		return ""
+	}
+	return setting{
+		key: group + "#icon", group: group, kind: settingOpen, label: "Icon",
+		show: func(c config.Settings) string {
+			if s := icon(c); s != "" {
+				return s
+			}
+			return "none"
+		},
+		open: func(m Model) (Model, tea.Cmd) {
+			items := append([]pickerItem{{label: noIcon, detail: "no icon", value: noIcon, match: "none"}},
+				m.emojiPickerItems(m.emojiCandidatesOf("", domain.EmojiComposed))...)
+			current := icon(m.settings())
+			if current == "" {
+				current = noIcon
+			}
+			// A setting's value, picked from a grid of emoji.
+			m.picker = newPickerWith(pickerSettingValue, pickerSpec{title: "Icon", grid: true}, items).at(current)
+			return m, repaint()
+		},
+		set: func(c *config.Settings, value string) error {
+			if value == noIcon {
+				value = ""
+			}
+			if !isTag {
+				c.Bridge.Display.Names = config.SetIcon(c.Bridge.Display.Names, config.GroupTarget(place), value)
+				return nil
+			}
+			i := tagAt(*c)
+			if i < 0 {
+				return fmt.Errorf("no tag is called %q", tag)
+			}
+			c.Bridge.Tags[i].Icon = value
+			return nil
+		},
+	}
 }
 
 // tagPageRows are a tag's own rows: its name, rule and rooms (edited in the tag editor's

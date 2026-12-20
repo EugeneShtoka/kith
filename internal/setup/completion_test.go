@@ -57,4 +57,11 @@ func TestANameTargetHasToSayWhatItNames(t *testing.T) {
 			t.Errorf("%q was accepted, so a typo would silently never match", target)
 		}
 	}
+	// Only a space's row takes an icon from here; on anything else it would never show.
+	if err := NameTargets(config.Display{Names: []config.DisplayName{{Target: config.NameTargetSpace + "Work", Icon: "💼"}}}); err != nil {
+		t.Errorf("a space's icon was refused: %v", err)
+	}
+	if err := NameTargets(config.Display{Names: []config.DisplayName{{Target: config.NameTargetRoom + "Standup", Icon: "💼"}}}); err == nil {
+		t.Error("a room's icon was accepted, so it would silently never show")
+	}
 }
