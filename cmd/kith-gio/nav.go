@@ -20,6 +20,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
@@ -48,7 +49,7 @@ var actions = []action{
 	{"insert.send", true}, {"insert.attach", true}, {"insert.cancel", true}, {"spell.open_insert", true},
 	{"rail.mark_read", false},
 	{"rooms.mark_read", false}, {"rooms.mark_all_read", false}, {"rooms.mark_unread", false}, {"rooms.fold_threads", false},
-	{"rooms.name", false}, {"rooms.spaces", false}, {"timeline.name", false},
+	{"rooms.name", false}, {"rooms.spaces", false}, {"rooms.person", false}, {"timeline.name", false}, {"timeline.person", false},
 	{"timeline.insert", false}, {"timeline.reply", false}, {"timeline.go_reply", false},
 	{"timeline.react", false}, {"timeline.redact", false}, {"timeline.edit", false},
 	{"timeline.next_mention", false}, {"timeline.prev_mention", false},
@@ -107,6 +108,15 @@ func (u *ui) focusedField(gtx C) any {
 	}
 	if u.prompting != nil {
 		fields = append(fields, &u.prompting.field)
+	}
+	if l := u.people; l != nil {
+		fields = append(fields, &l.query)
+	}
+	if c := u.person; c != nil && c.editing != nil {
+		fields = append(fields, &c.editing.field)
+	}
+	if c := u.person; c != nil && c.adding != nil {
+		fields = append(fields, &c.adding.name)
 	}
 	if u.asking != nil {
 		for _, ed := range u.asking.fields() {
@@ -167,6 +177,10 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 		return func(path string) bool { return u.chooseFiling(ctx, path) }
 	case u.linking != nil:
 		return func(path string) bool { return u.chooseLink(ctx, gtx, path) }
+	case u.person != nil && u.person.editing == nil && u.person.adding == nil:
+		return u.personKey
+	case u.person == nil && u.people != nil && !gtx.Focused(&u.people.query):
+		return func(path string) bool { return u.peopleKey(ctx, path) }
 	}
 	return nil
 }
@@ -256,15 +270,18 @@ func (u *ui) listKey(ctx context.Context, path string) bool {
 		go u.markRooms(ctx, []domain.RoomID{u.roomAt})
 	case "rooms.fold_threads":
 		u.foldThreads(u.roomAt)
-	case "rooms.name", "rooms.spaces":
+	case "rooms.name", "rooms.spaces", "rooms.person":
 		i := slices.IndexFunc(u.rooms, func(r domain.Room) bool { return r.ID == u.roomAt })
-		if i < 0 || u.rooms[i].IsInvite() {
+		if i < 0 || u.rooms[i].IsInvite() || (path == "rooms.person" && !u.rooms[i].IsDirect) {
 			return false
 		}
-		if path == "rooms.name" {
+		switch path {
+		case "rooms.name":
 			u.nameRoom(ctx, u.rooms[i])
-		} else {
+		case "rooms.spaces":
 			u.openFiling(ctx, u.rooms[i])
+		default:
+			u.openPerson(ctx, &v1.PersonCardRequest{RoomId: string(u.rooms[i].ID)}, "")
 		}
 	case "rooms.mark_unread":
 		room, marked := u.roomAt, u.unread[u.roomAt].Marked
@@ -477,6 +494,23 @@ func (t *timeline) seek(dir int, match func(domain.Message) bool) bool {
 	return false
 }
 
+// senderKey is a [keys.timeline] action on m's sender: name makes them one of your
+// people, person opens their card; known false for another action.
+func (u *ui) senderKey(ctx context.Context, path string, m domain.Message) (ok, known bool) {
+	if path != "timeline.name" && path != "timeline.person" {
+		return false, false
+	}
+	if m.Sender == "" {
+		return false, true
+	}
+	if path == "timeline.name" {
+		u.samePerson(ctx, m.Sender, sender(m))
+	} else {
+		u.openPerson(ctx, &v1.PersonCardRequest{Person: m.Sender}, sender(m))
+	}
+	return true, true
+}
+
 // onMessage is a [keys.timeline] action on the selected message.
 func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 	t := &u.timeline
@@ -490,6 +524,9 @@ func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 	if ok, known := u.mediaKey(ctx, path, m); known {
 		return ok
 	}
+	if ok, known := u.senderKey(ctx, path, m); known {
+		return ok
+	}
 	switch path {
 	case "timeline.insert":
 		u.toPane(paneComposer)
@@ -498,11 +535,6 @@ func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 		u.toPane(paneComposer)
 	case "timeline.react":
 		u.picking = &picker{target: m.ID}
-	case "timeline.name":
-		if m.Sender == "" {
-			return false
-		}
-		u.samePerson(ctx, m.Sender, sender(m))
 	case "timeline.history":
 		u.openHistory(ctx, m)
 	case "timeline.vote":

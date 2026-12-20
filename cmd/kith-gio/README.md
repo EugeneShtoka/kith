@@ -54,7 +54,11 @@ list (on a thread's row, `m` marks the thread), and `m` on a rail row marks the 
 (asks first). `a` on a room names it for you (`[[display.name]]`, which the list and header
 now show), `S` files it into spaces and tags (space ticks, Enter files), and `a` on a
 message makes its sender one of your people ("same person as": one picked keeps their
-color and picture). Ctrl+V in a composer asks the clipboard (xclip, or wl-paste
+color and picture). The toolbar's People lists the phonebook's cards (narrowed as typed:
+words, or a `role:attorney` field term); a row, `I` on a message or `I` on a DM opens the
+person's card: a field's row writes it in place (commas make a list, nothing clears it; a
+card another writer changed meanwhile is read again and kept when that field was theirs),
+Add a field, Everything they said, and Your conversation. Ctrl+V in a composer asks the clipboard (xclip, or wl-paste
 under Wayland) first: copied files or an image are offered to send here (y sends), text
 pastes as before; a file dropped on the window is not taken (Gio receives no drops).
 kithd checks a composer's spelling after a pause, marked under the words (`[spell]`
@@ -137,7 +141,7 @@ A config change, however made (Settings in another window, the TUI, by hand), is
 without a restart, as the desktop does: the device file is read again with it, and the
 theme, the device's keys, `[display]`, `[composer]` and spelling and completion settings,
 the unread counts, the profiles listed and the rooms are taken as the two files now say. An
-edit of the device file alone shows with the next config change, as on the desktop. People and Settings are drawn but do nothing; "system" theme mode is dark.
+edit of the device file alone shows with the next config change, as on the desktop. Settings is drawn but does nothing; "system" theme mode is dark.
 
 ## Build and run
 

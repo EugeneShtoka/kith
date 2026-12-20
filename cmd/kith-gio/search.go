@@ -56,6 +56,7 @@ type searchView struct {
 	hits  []domain.SearchHit
 	busy  bool
 	note  string // said in place of a count: nothing to search for, an error
+	about string // whose messages these are (Everything they said); "" for the field's search
 	at    int    // the hit under the room list's cursor
 	btns  []widget.Clickable
 	texts []seltext.State
@@ -96,9 +97,14 @@ func (u *ui) runSearch(ctx context.Context) {
 		s.note = "No room to search"
 		return
 	}
+	u.searchFor(ctx, s, domain.SearchRequest{Filter: filter, Rooms: rooms, Limit: searchLimit})
+}
+
+// searchFor lists in s what kithd finds for search.
+func (u *ui) searchFor(ctx context.Context, s *searchView, search domain.SearchRequest) {
 	s.busy = true
 	go func() {
-		hits, err := u.backend.SearchMessages(ctx, domain.SearchRequest{Filter: filter, Rooms: rooms, Limit: searchLimit})
+		hits, err := u.backend.SearchMessages(ctx, search)
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		if u.searching != s {
@@ -233,6 +239,9 @@ func (u *ui) layoutSearch(ctx context.Context, gtx C) D {
 		said = "1 message"
 	case said == "":
 		said = fmt.Sprintf("%d messages", len(s.hits))
+	}
+	if s.about != "" && s.note == "" {
+		said = "Everything " + s.about + " said: " + said
 	}
 	names := map[domain.RoomID]string{}
 	for i := range u.rooms {
