@@ -231,8 +231,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 	if len(dev.Bridges) > 0 {
 		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}
-	// go-text's sans-serif fallback has no emoji family, so name it, or emoji are tofu.
-	u.th.Face = "sans-serif, emoji"
+	u.th.Face = faces
 	u.th.TextSize = 15
 	u.useSettings(pal, dev)
 	u.search.SingleLine, u.search.Submit = true, true

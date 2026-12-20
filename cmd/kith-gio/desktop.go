@@ -8,6 +8,10 @@ import "gioui.org/app"
 // the config allows one (allow_token_file).
 const keyringless = false
 
+// faces is the text's font list: the desktop's own sans-serif, and emoji, which go-text's
+// sans-serif fallback does not name, or emoji are tofu.
+const faces = "sans-serif, emoji"
+
 // joinFirst asks nothing on a desktop: `kith join`, or the desktop window's Join a
 // bridge, joins one.
 func joinFirst(*app.Window, string) error { return nil }
