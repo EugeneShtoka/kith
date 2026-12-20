@@ -120,6 +120,9 @@ func (u *ui) focusedField(gtx C) any {
 		for _, r := range p.theme.rows {
 			fields = append(fields, &r.field)
 		}
+		for _, r := range p.bridge.rows {
+			fields = append(fields, &r.entry)
+		}
 	}
 	if c := u.person; c != nil && c.editing != nil {
 		fields = append(fields, &c.editing.field)
