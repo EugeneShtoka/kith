@@ -73,6 +73,7 @@ var reaches = map[string]profileReach{
 	"AcceptVerification": passes, "ConfirmSAS": passes, "CancelVerification": passes, "Status": passes, "Beat": passes,
 	"DismissBackupWarning": passes, "Selves": passes, "Directory": passes, "ClearCache": passes, "RestoreKeyBackup": passes,
 	"ExportRoomKeys": passes, "ImportRoomKeys": passes, "BootstrapKeyBackup": passes,
+	"MatrixSessions": passes, "RenameMatrixSession": passes, "SignOutMatrixSessions": passes,
 	"DetectLanguages": passes, "InstallDictionary": passes, "InstallFrequencies": passes,
 	"DetectModel": passes, "InstallModel": passes, "CheckSpelling": passes, "LearnWord": passes,
 	"AllowRareWord": passes, "SetDND": passes, "ClearDND": passes, "DND": passes,

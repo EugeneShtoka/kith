@@ -214,10 +214,12 @@ var namedFields = map[protoreflect.FullName]nameKind{
 }
 
 // roomless are requests no field of which names a room, classified whole: an account's
-// keys and their backup, by the account and what unlocks them.
+// keys and their backup, by the account and what unlocks them, and its sessions.
 var roomless = []protoreflect.FullName{
 	"backend.v1.RestoreKeyBackupRequest", "backend.v1.ExportRoomKeysRequest",
 	"backend.v1.ImportRoomKeysRequest", "backend.v1.BootstrapKeyBackupRequest",
+	"backend.v1.MatrixSessionsRequest", "backend.v1.RenameMatrixSessionRequest",
+	"backend.v1.SignOutMatrixSessionsRequest",
 }
 
 // kindOf is what field f names.

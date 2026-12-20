@@ -388,6 +388,15 @@ const (
 	// BackendServiceBootstrapKeyBackupProcedure is the fully-qualified name of the BackendService's
 	// BootstrapKeyBackup RPC.
 	BackendServiceBootstrapKeyBackupProcedure = "/backend.v1.BackendService/BootstrapKeyBackup"
+	// BackendServiceMatrixSessionsProcedure is the fully-qualified name of the BackendService's
+	// MatrixSessions RPC.
+	BackendServiceMatrixSessionsProcedure = "/backend.v1.BackendService/MatrixSessions"
+	// BackendServiceRenameMatrixSessionProcedure is the fully-qualified name of the BackendService's
+	// RenameMatrixSession RPC.
+	BackendServiceRenameMatrixSessionProcedure = "/backend.v1.BackendService/RenameMatrixSession"
+	// BackendServiceSignOutMatrixSessionsProcedure is the fully-qualified name of the BackendService's
+	// SignOutMatrixSessions RPC.
+	BackendServiceSignOutMatrixSessionsProcedure = "/backend.v1.BackendService/SignOutMatrixSessions"
 	// BackendServiceDetectLanguagesProcedure is the fully-qualified name of the BackendService's
 	// DetectLanguages RPC.
 	BackendServiceDetectLanguagesProcedure = "/backend.v1.BackendService/DetectLanguages"
@@ -873,6 +882,13 @@ type BackendServiceClient interface {
 	ImportRoomKeys(context.Context, *connect.Request[v1.ImportRoomKeysRequest]) (*connect.Response[v1.ImportRoomKeysResponse], error)
 	// BootstrapKeyBackup sets up cross-signing, secret storage and key backup.
 	BootstrapKeyBackup(context.Context, *connect.Request[v1.BootstrapKeyBackupRequest]) (*connect.Response[v1.BootstrapKeyBackupResponse], error)
+	// MatrixSessions lists the sessions logged in to a Matrix account, this one marked.
+	MatrixSessions(context.Context, *connect.Request[v1.MatrixSessionsRequest]) (*connect.Response[v1.MatrixSessionsResponse], error)
+	// RenameMatrixSession sets the name other clients show for one session.
+	RenameMatrixSession(context.Context, *connect.Request[v1.RenameMatrixSessionRequest]) (*connect.Response[v1.RenameMatrixSessionResponse], error)
+	// SignOutMatrixSessions ends other sessions, revoking their access tokens; never
+	// kithd's own.
+	SignOutMatrixSessions(context.Context, *connect.Request[v1.SignOutMatrixSessionsRequest]) (*connect.Response[v1.SignOutMatrixSessionsResponse], error)
 	// DetectLanguages counts the scripts in the cached corpus and returns the spelling
 	// dictionaries worth installing for them.
 	DetectLanguages(context.Context, *connect.Request[v1.DetectLanguagesRequest]) (*connect.Response[v1.DetectLanguagesResponse], error)
@@ -1789,6 +1805,24 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(backendServiceMethods.ByName("BootstrapKeyBackup")),
 			connect.WithClientOptions(opts...),
 		),
+		matrixSessions: connect.NewClient[v1.MatrixSessionsRequest, v1.MatrixSessionsResponse](
+			httpClient,
+			baseURL+BackendServiceMatrixSessionsProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("MatrixSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		renameMatrixSession: connect.NewClient[v1.RenameMatrixSessionRequest, v1.RenameMatrixSessionResponse](
+			httpClient,
+			baseURL+BackendServiceRenameMatrixSessionProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("RenameMatrixSession")),
+			connect.WithClientOptions(opts...),
+		),
+		signOutMatrixSessions: connect.NewClient[v1.SignOutMatrixSessionsRequest, v1.SignOutMatrixSessionsResponse](
+			httpClient,
+			baseURL+BackendServiceSignOutMatrixSessionsProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("SignOutMatrixSessions")),
+			connect.WithClientOptions(opts...),
+		),
 		detectLanguages: connect.NewClient[v1.DetectLanguagesRequest, v1.DetectLanguagesResponse](
 			httpClient,
 			baseURL+BackendServiceDetectLanguagesProcedure,
@@ -2187,6 +2221,9 @@ type backendServiceClient struct {
 	exportRoomKeys        *connect.Client[v1.ExportRoomKeysRequest, v1.ExportRoomKeysResponse]
 	importRoomKeys        *connect.Client[v1.ImportRoomKeysRequest, v1.ImportRoomKeysResponse]
 	bootstrapKeyBackup    *connect.Client[v1.BootstrapKeyBackupRequest, v1.BootstrapKeyBackupResponse]
+	matrixSessions        *connect.Client[v1.MatrixSessionsRequest, v1.MatrixSessionsResponse]
+	renameMatrixSession   *connect.Client[v1.RenameMatrixSessionRequest, v1.RenameMatrixSessionResponse]
+	signOutMatrixSessions *connect.Client[v1.SignOutMatrixSessionsRequest, v1.SignOutMatrixSessionsResponse]
 	detectLanguages       *connect.Client[v1.DetectLanguagesRequest, v1.DetectLanguagesResponse]
 	installDictionary     *connect.Client[v1.InstallDictionaryRequest, v1.InstallDictionaryResponse]
 	installFrequencies    *connect.Client[v1.InstallFrequenciesRequest, v1.InstallFrequenciesResponse]
@@ -2878,6 +2915,21 @@ func (c *backendServiceClient) BootstrapKeyBackup(ctx context.Context, req *conn
 	return c.bootstrapKeyBackup.CallUnary(ctx, req)
 }
 
+// MatrixSessions calls backend.v1.BackendService.MatrixSessions.
+func (c *backendServiceClient) MatrixSessions(ctx context.Context, req *connect.Request[v1.MatrixSessionsRequest]) (*connect.Response[v1.MatrixSessionsResponse], error) {
+	return c.matrixSessions.CallUnary(ctx, req)
+}
+
+// RenameMatrixSession calls backend.v1.BackendService.RenameMatrixSession.
+func (c *backendServiceClient) RenameMatrixSession(ctx context.Context, req *connect.Request[v1.RenameMatrixSessionRequest]) (*connect.Response[v1.RenameMatrixSessionResponse], error) {
+	return c.renameMatrixSession.CallUnary(ctx, req)
+}
+
+// SignOutMatrixSessions calls backend.v1.BackendService.SignOutMatrixSessions.
+func (c *backendServiceClient) SignOutMatrixSessions(ctx context.Context, req *connect.Request[v1.SignOutMatrixSessionsRequest]) (*connect.Response[v1.SignOutMatrixSessionsResponse], error) {
+	return c.signOutMatrixSessions.CallUnary(ctx, req)
+}
+
 // DetectLanguages calls backend.v1.BackendService.DetectLanguages.
 func (c *backendServiceClient) DetectLanguages(ctx context.Context, req *connect.Request[v1.DetectLanguagesRequest]) (*connect.Response[v1.DetectLanguagesResponse], error) {
 	return c.detectLanguages.CallUnary(ctx, req)
@@ -3456,6 +3508,13 @@ type BackendServiceHandler interface {
 	ImportRoomKeys(context.Context, *connect.Request[v1.ImportRoomKeysRequest]) (*connect.Response[v1.ImportRoomKeysResponse], error)
 	// BootstrapKeyBackup sets up cross-signing, secret storage and key backup.
 	BootstrapKeyBackup(context.Context, *connect.Request[v1.BootstrapKeyBackupRequest]) (*connect.Response[v1.BootstrapKeyBackupResponse], error)
+	// MatrixSessions lists the sessions logged in to a Matrix account, this one marked.
+	MatrixSessions(context.Context, *connect.Request[v1.MatrixSessionsRequest]) (*connect.Response[v1.MatrixSessionsResponse], error)
+	// RenameMatrixSession sets the name other clients show for one session.
+	RenameMatrixSession(context.Context, *connect.Request[v1.RenameMatrixSessionRequest]) (*connect.Response[v1.RenameMatrixSessionResponse], error)
+	// SignOutMatrixSessions ends other sessions, revoking their access tokens; never
+	// kithd's own.
+	SignOutMatrixSessions(context.Context, *connect.Request[v1.SignOutMatrixSessionsRequest]) (*connect.Response[v1.SignOutMatrixSessionsResponse], error)
 	// DetectLanguages counts the scripts in the cached corpus and returns the spelling
 	// dictionaries worth installing for them.
 	DetectLanguages(context.Context, *connect.Request[v1.DetectLanguagesRequest]) (*connect.Response[v1.DetectLanguagesResponse], error)
@@ -4368,6 +4427,24 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		connect.WithSchema(backendServiceMethods.ByName("BootstrapKeyBackup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backendServiceMatrixSessionsHandler := connect.NewUnaryHandler(
+		BackendServiceMatrixSessionsProcedure,
+		svc.MatrixSessions,
+		connect.WithSchema(backendServiceMethods.ByName("MatrixSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceRenameMatrixSessionHandler := connect.NewUnaryHandler(
+		BackendServiceRenameMatrixSessionProcedure,
+		svc.RenameMatrixSession,
+		connect.WithSchema(backendServiceMethods.ByName("RenameMatrixSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceSignOutMatrixSessionsHandler := connect.NewUnaryHandler(
+		BackendServiceSignOutMatrixSessionsProcedure,
+		svc.SignOutMatrixSessions,
+		connect.WithSchema(backendServiceMethods.ByName("SignOutMatrixSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backendServiceDetectLanguagesHandler := connect.NewUnaryHandler(
 		BackendServiceDetectLanguagesProcedure,
 		svc.DetectLanguages,
@@ -4892,6 +4969,12 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceImportRoomKeysHandler.ServeHTTP(w, r)
 		case BackendServiceBootstrapKeyBackupProcedure:
 			backendServiceBootstrapKeyBackupHandler.ServeHTTP(w, r)
+		case BackendServiceMatrixSessionsProcedure:
+			backendServiceMatrixSessionsHandler.ServeHTTP(w, r)
+		case BackendServiceRenameMatrixSessionProcedure:
+			backendServiceRenameMatrixSessionHandler.ServeHTTP(w, r)
+		case BackendServiceSignOutMatrixSessionsProcedure:
+			backendServiceSignOutMatrixSessionsHandler.ServeHTTP(w, r)
 		case BackendServiceDetectLanguagesProcedure:
 			backendServiceDetectLanguagesHandler.ServeHTTP(w, r)
 		case BackendServiceInstallDictionaryProcedure:
@@ -5503,6 +5586,18 @@ func (UnimplementedBackendServiceHandler) ImportRoomKeys(context.Context, *conne
 
 func (UnimplementedBackendServiceHandler) BootstrapKeyBackup(context.Context, *connect.Request[v1.BootstrapKeyBackupRequest]) (*connect.Response[v1.BootstrapKeyBackupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.BootstrapKeyBackup is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) MatrixSessions(context.Context, *connect.Request[v1.MatrixSessionsRequest]) (*connect.Response[v1.MatrixSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.MatrixSessions is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) RenameMatrixSession(context.Context, *connect.Request[v1.RenameMatrixSessionRequest]) (*connect.Response[v1.RenameMatrixSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.RenameMatrixSession is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) SignOutMatrixSessions(context.Context, *connect.Request[v1.SignOutMatrixSessionsRequest]) (*connect.Response[v1.SignOutMatrixSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.SignOutMatrixSessions is not implemented"))
 }
 
 func (UnimplementedBackendServiceHandler) DetectLanguages(context.Context, *connect.Request[v1.DetectLanguagesRequest]) (*connect.Response[v1.DetectLanguagesResponse], error) {

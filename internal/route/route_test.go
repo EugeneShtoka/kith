@@ -666,6 +666,9 @@ func TestWithoutMatrixNothingLiveReachesIt(t *testing.T) {
 		_, actions["ExportRoomKeys"] = r.ExportRoomKeys(ctx, domain.RoomOwner(mx), "p")
 		_, _, actions["ImportRoomKeys"] = r.ImportRoomKeys(ctx, domain.RoomOwner(mx), "p", nil)
 		_, actions["BootstrapKeyBackup"] = r.BootstrapKeyBackup(ctx, domain.RoomOwner(mx), "p")
+		_, actions["MatrixSessions"] = r.MatrixSessions(ctx, domain.RoomOwner(mx))
+		actions["RenameMatrixSession"] = r.RenameMatrixSession(ctx, domain.RoomOwner(mx), "D", "n")
+		actions["SignOutMatrixSessions"] = r.SignOutMatrixSessions(ctx, domain.RoomOwner(mx), []string{"D"}, "p")
 		for call, err := range actions {
 			if !errors.Is(err, api.ErrNetworkOff) {
 				t.Errorf("%s: %s = %v, want ErrNetworkOff", name, call, err)
