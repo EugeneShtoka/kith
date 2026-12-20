@@ -151,9 +151,11 @@ at once, over the file as the page read it (another writer's change to the same 
 meanwhile is kept, and the page says so). Its Theme sets the mode, faces, each mode's
 colors, each account's and each picked person's, every device's (the bridge's config,
 through kithd) or, with "only this device", this device's, written the same way. "System"
-mode follows the desktop portal's color scheme, as it changes. Window scale and the
-bridge's settings are the desktop's alone for now; a theme file named as the mode is drawn
-as the system's mode, not its colors.
+mode follows the desktop portal's color scheme, as it changes. This window's text size, and
+its zoom (ctrl+= / ctrl+- / ctrl+0), are kept by the window alone, in kith-gio/scale.json
+in the user's config folder; it has no menu bar to hide. The bridge's settings are the
+desktop's alone for now; a theme file named as the mode is drawn as the system's mode, not
+its colors.
 
 ## Build and run
 
