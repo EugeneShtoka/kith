@@ -117,6 +117,9 @@ func (u *ui) focusedField(gtx C) any {
 	}
 	if p := u.settings; p != nil {
 		fields = append(fields, &p.ruleMatch, &p.ruleSender, &p.code, &p.glyph, &p.paletteNew)
+		for _, r := range p.theme.rows {
+			fields = append(fields, &r.field)
+		}
 	}
 	if c := u.person; c != nil && c.editing != nil {
 		fields = append(fields, &c.editing.field)
