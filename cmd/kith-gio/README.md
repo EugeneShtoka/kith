@@ -148,8 +148,12 @@ desktop's page: read receipts and read rules, the unread line, Markdown, SMS and
 emoji (skin tone, set, your own shortcodes, the reaction palette and its ranking),
 spelling (with Find dictionaries for what I write) and completion; each change is written
 at once, over the file as the page read it (another writer's change to the same setting
-meanwhile is kept, and the page says so). Theme, window scale and the bridge's settings are
-the desktop's alone for now; "system" theme mode is dark.
+meanwhile is kept, and the page says so). Its Theme sets the mode, faces, each mode's
+colors, each account's and each picked person's, every device's (the bridge's config,
+through kithd) or, with "only this device", this device's, written the same way. "System"
+mode follows the desktop portal's color scheme, as it changes. Window scale and the
+bridge's settings are the desktop's alone for now; a theme file named as the mode is drawn
+as the system's mode, not its colors.
 
 ## Build and run
 
@@ -209,7 +213,8 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   per message still, and right-to-left text selects by cluster boxes, not yet visually.
 - **Slack shortcodes** are converted here for now; kithd's Slack adapter is to do it for
   every client, after which `shortcodes()` goes.
-- **Gio does not report the desktop's color scheme**, so the theme's "system" mode is dark here.
+- **Gio does not report the desktop's color scheme**, so the window asks the desktop portal
+  (`org.freedesktop.appearance` `color-scheme`) over D-Bus; with no portal "system" mode is dark.
 - **Gio gives a key to the first reader in the frame whose filter matches**, not to the most
   specific filter, so the window-wide key reader runs last: anything earlier (an editor's
   arrows and Backspace, the picker's Esc) keeps its own keys.

@@ -671,7 +671,7 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 // next config change or start, as the desktop's.
 func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 	u.mu.Lock()
-	dev := u.device
+	dev, now := u.device, u.pal.scheme
 	u.mu.Unlock()
 	if read, err := readDevice(u.devicePath); err != nil {
 		log.Printf("the device file: %v (its last settings kept)", err)
@@ -679,7 +679,7 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 		read.Keys.FillDefaults()
 		dev = read
 	}
-	pal := themeOf(snap.Config, dev)
+	pal := themeFrom(snap.Config.GUI.Theme, dev.GUI.Theme, now)
 	source, serr := setup.UnreadSource(snap.Config.Display.Unread)
 	profiles, perr := setup.Profiles(snap.Config)
 	u.mu.Lock()
@@ -1045,7 +1045,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.search, "Search", true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.goTo, "Go to", true, false) }), gap,
 			layout.Rigid(u.layoutProfileButton), layout.Rigid(u.peopleButton(ctx)), gap,
-			layout.Rigid(u.settingsButton),
+			layout.Rigid(u.settingsButton(ctx)),
 		)
 	})
 	call := m.Stop()
