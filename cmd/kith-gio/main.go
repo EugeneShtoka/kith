@@ -202,6 +202,7 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var tray *tray
+	scale := loadScale(scalePath())
 	var shown atomic.Pointer[ui] // the ui the streams' end is told to
 	var ended atomic.Bool
 	pal = themeFrom(pal.shared, pal.own, schemeFor(ctx, &shown))
@@ -209,7 +210,7 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	var left *ui // the ui of the profile moved from
 	for {
 		ui := newUI(w, backend, local, pal, dev, devicePath)
-		ui.cmds, ui.profiles = cmds, menu
+		ui.cmds, ui.profiles, ui.scale = cmds, menu, scale
 		if left != nil {
 			left.handOn(ui)
 			left = nil

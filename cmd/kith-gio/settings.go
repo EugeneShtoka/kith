@@ -188,6 +188,7 @@ type settingsPage struct {
 	busy      bool
 	note      string
 	theme     themeView
+	sizes     [len(fontSizes)]widget.Clickable
 	themeNote string
 	list      widget.List
 	done      widget.Clickable
@@ -307,6 +308,11 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	if p.find.Clicked(gtx) {
 		u.say("Reading what you write for its languages")
 		go u.offerLanguages(ctx, true)
+	}
+	for i := range p.sizes {
+		if p.sizes[i].Clicked(gtx) {
+			u.scale.set(func(s *windowScale) { s.FontSize = fontSizes[i] })
+		}
 	}
 	for key, s := range deviceSettings {
 		btns := p.btns[key]
@@ -473,7 +479,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), u.themeRows(p)...)
+	), append(u.windowRows(p), u.themeRows(p)...)...)
 }
 
 // detail is a line in the muted color.
@@ -612,6 +618,30 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addPalette, "Add", !p.busy, false) }),
 			)
+		},
+	}
+}
+
+// windowRows are This window's: kept by the window alone (scale.json), its text size.
+func (u *ui) windowRows(p *settingsPage) []layout.Widget {
+	now := u.scale.get().valid().FontSize
+	return []layout.Widget{
+		func(gtx C) D {
+			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "This window").Layout)
+		},
+		u.detail("Kept by this window alone, not in device.toml. ctrl+= and ctrl+- zoom it, ctrl+0 sets it back."),
+		func(gtx C) D {
+			children := []layout.FlexChild{layout.Rigid(material.Body1(u.th, "Text size  ").Layout)}
+			for i, px := range fontSizes {
+				label := fmt.Sprintf("%d px", px)
+				if px == defaultScale.FontSize {
+					label += " (the default)"
+				}
+				children = append(children, layout.Rigid(func(gtx C) D {
+					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &p.sizes[i], label, true, px == now) })
+				}))
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 		},
 	}
 }
