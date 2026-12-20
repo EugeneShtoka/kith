@@ -411,6 +411,24 @@ func SetName(names []DisplayName, target, name string) []DisplayName {
 	return out
 }
 
+// SetIcon is names with target's icon set to icon, keeping its name; an entry left with
+// neither is dropped.
+func SetIcon(names []DisplayName, target, icon string) []DisplayName {
+	out := make([]DisplayName, 0, len(names)+1)
+	name := ""
+	for _, entry := range names {
+		if entry.Target != target {
+			out = append(out, entry)
+		} else if entry.Name != "" {
+			name = entry.Name
+		}
+	}
+	if name != "" || icon != "" {
+		out = append(out, DisplayName{Target: target, Name: name, Icon: icon})
+	}
+	return out
+}
+
 // Deleted is [display.deleted]: what the timeline does with deleted messages.
 type Deleted struct {
 	Mine        string `toml:"mine"`   // DeletedModes; empty is "show"
