@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"image"
-	"slices"
 	"strings"
 
 	"gioui.org/io/event"
@@ -18,16 +17,13 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
 // Naming, as the TUI's `a` and the desktop's: [keys.rooms] name gives the room under the
 // cursor a name of your own ([[display.name]], kithd writes it; an empty one takes it
-// away), and [keys.timeline] name makes the selected message's sender one of your people
-// ([[display.identity]], "same person as"): one already made, picked under the field,
-// keeps their color and picture; a name typed makes a new one. Both ask in a card over
-// the window: Enter takes, the arrows pick, Esc or a click outside closes.
+// away), asked in a card over the window: Enter takes, the arrows pick, Esc or a click
+// outside closes. [keys.timeline] name ("same person as") is sameperson.go's.
 
 // promptChoices is how many of the choices the card lists at once.
 const promptChoices = 8
@@ -105,50 +101,6 @@ func (u *ui) nameRoom(ctx context.Context, room domain.Room) {
 			}
 		}()
 	})
-}
-
-// samePerson asks which of your people account (shown as name) is, offering those
-// already made once they are read.
-func (u *ui) samePerson(ctx context.Context, account, name string) {
-	p := u.newPrompt(name+" is the same person as", "Their name, or one of your people below", name, nil)
-	var people []config.Identity
-	p.take = func(alias string) {
-		if alias == "" {
-			u.note = "Give them a name"
-			return
-		}
-		var color, picture string
-		if i := slices.IndexFunc(people, func(id config.Identity) bool { return id.Alias == alias }); i >= 0 {
-			color, picture = people[i].Color, people[i].Picture // theirs, unchanged
-		}
-		go func() {
-			if err := u.backend.SetIdentity(ctx, account, alias, color, picture); err != nil {
-				u.say("Not saved: " + err.Error())
-				return
-			}
-			u.say(name + " is " + alias)
-		}()
-	}
-	u.prompting = p
-	go func() {
-		got, err := u.backend.Identities(ctx)
-		if err != nil {
-			u.say("Could not read your people: " + err.Error())
-			return
-		}
-		u.mu.Lock()
-		people = got
-		for _, id := range got {
-			p.choices = append(p.choices, id.Alias)
-			if slices.Contains(id.IDs, account) {
-				p.field.SetText(id.Alias) // theirs already
-				n := len([]rune(id.Alias))
-				p.field.SetCaret(n, n)
-			}
-		}
-		u.mu.Unlock()
-		u.w.Invalidate()
-	}()
 }
 
 // arrows moves the choice under the arrows by the field's Up and Down; true on Esc.

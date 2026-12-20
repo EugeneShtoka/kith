@@ -25,6 +25,7 @@ const (
 	promptRuleName
 	promptAttach
 	promptImportExport // a chat export's path, without a desktop chooser (chatimport.go)
+	promptIconPicture  // an icon picture's path, without a desktop chooser (iconpicture.go)
 	promptSetting
 	promptSettingEntry
 	promptInvite

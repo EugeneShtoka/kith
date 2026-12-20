@@ -1043,6 +1043,8 @@ func (m Model) handleAttachmentMsg(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return answered(m.handleFileChosen(msg))
 	case folderChosenMsg:
 		return answered(m.handleFolderChosen(msg))
+	case iconPictureChosenMsg, iconPictureSavedMsg:
+		return answered(m.handleIconPicture(msg))
 	case attachSentMsg:
 		return answered(m.handleAttachSent(msg))
 	case exportedMsg:
