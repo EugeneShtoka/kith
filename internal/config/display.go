@@ -328,6 +328,8 @@ type Identity struct {
 type DisplayName struct {
 	Target string `toml:"target"` // a bare room ID, or a NameTarget* prefix + key
 	Name   string `toml:"name"`
+	// Icon is a space's rail icon, for a space: target only (a tag's is in its [[tag]]).
+	Icon string `toml:"icon"`
 }
 
 // The prefixes a DisplayName target can carry.
@@ -351,6 +353,17 @@ func (d Display) SpaceLabels() map[string]string {
 			} else {
 				out[key] = entry.Name
 			}
+		}
+	}
+	return out
+}
+
+// SpaceIcons maps each space given an icon, by its name, to that icon.
+func (d Display) SpaceIcons() map[string]string {
+	out := map[string]string{}
+	for _, entry := range d.Names {
+		if key, ok := strings.CutPrefix(entry.Target, NameTargetSpace); ok && entry.Icon != "" {
+			out[key] = entry.Icon
 		}
 	}
 	return out
@@ -384,13 +397,34 @@ func isBareRoomID(target string) bool {
 // SetName adds, replaces or removes one entry, and returns the new list.
 func SetName(names []DisplayName, target, name string) []DisplayName {
 	out := make([]DisplayName, 0, len(names)+1)
+	icon := ""
 	for _, entry := range names {
 		if entry.Target != target {
 			out = append(out, entry)
+		} else if entry.Icon != "" {
+			icon = entry.Icon // a space keeps its icon through a rename
 		}
 	}
-	if name != "" {
-		out = append(out, DisplayName{Target: target, Name: name})
+	if name != "" || icon != "" {
+		out = append(out, DisplayName{Target: target, Name: name, Icon: icon})
+	}
+	return out
+}
+
+// SetIcon is names with target's icon set to icon, keeping its name; an entry left with
+// neither is dropped.
+func SetIcon(names []DisplayName, target, icon string) []DisplayName {
+	out := make([]DisplayName, 0, len(names)+1)
+	name := ""
+	for _, entry := range names {
+		if entry.Target != target {
+			out = append(out, entry)
+		} else if entry.Name != "" {
+			name = entry.Name
+		}
+	}
+	if name != "" || icon != "" {
+		out = append(out, DisplayName{Target: target, Name: name, Icon: icon})
 	}
 	return out
 }

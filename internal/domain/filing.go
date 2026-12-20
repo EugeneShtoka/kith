@@ -98,8 +98,9 @@ func (r FilingRail) spacePlaces(room RoomID) []FilingPlace {
 		return r.namedSpaces(room)
 	}
 	out := make([]FilingPlace, 0, len(r.Rows))
-	for _, row := range r.Rows {
-		space, ok := r.spaceOfRow(row)
+	for k := range r.Rows {
+		row := &r.Rows[k]
+		space, ok := r.spaceOfRow(*row)
 		if !ok || space.Managed() {
 			continue
 		}
@@ -177,7 +178,8 @@ func (r FilingRail) tagPlaces() []FilingPlace {
 		}
 		out = append(out, FilingPlace{Tag: r.Tags.At(i).Name, Label: label, In: i < len(r.Held) && r.Held[i]})
 	}
-	for _, row := range r.Rows {
+	for k := range r.Rows {
+		row := &r.Rows[k]
 		if name, ok := TagOf(row.Key); ok {
 			if i, ok := r.Tags.Index(name); ok && !listed[i] {
 				add(i, row.Label)

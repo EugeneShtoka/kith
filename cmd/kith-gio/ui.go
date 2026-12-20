@@ -86,6 +86,7 @@ type ui struct {
 	invites   invitations // listed above the rooms
 	roomReads int         // room list reads begun; only the newest is taken
 	verify    verifying   // this session verified at another's request
+	offers    offering    // the dictionaries, word counts and model offered once, and the backups warning
 
 	pal          palette
 	faces        map[face]*picture
@@ -138,6 +139,7 @@ type ui struct {
 	spells         map[*widget.Editor]*spelling        // each composer's marks, walk and completion
 	spellKeys      map[string]string                   // [keys.spell]: the walk's presses
 	ghostKeys      map[string]string                   // [keys.insert] complete, complete_all
+	chooseKeys     map[string]string                   // [keys.insert] choose_N
 	spellConf      config.DeviceSpell                  // the device's [spell]
 	completeConf   config.DeviceComplete               // and [complete]
 
@@ -173,6 +175,7 @@ type ui struct {
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state
 	profiles    profileMenu
+	phrases     phraseCache // the open room's next-word index
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -245,6 +248,7 @@ func (u *ui) useSettings(pal palette, dev config.Device) {
 	u.markdown, u.spellConf, u.completeConf = dev.Composer.MarkdownEnabled(), dev.Spell, dev.Complete
 	u.spellKeys = pressesOf(keys, spellPaths)
 	u.ghostKeys = pressesOf(keys, []string{"insert.complete", "insert.complete_all"})
+	u.chooseKeys = pressesOf(keys, choosePaths)
 	u.completionKeys = pressesOf(keys, []string{"completion.next", "completion.prev", "completion.accept", "completion.dismiss"})
 	u.th.Palette = material.Palette{Fg: pal.text, Bg: pal.background, ContrastBg: pal.accent, ContrastFg: pal.focusText}
 }
@@ -301,6 +305,10 @@ func (u *ui) loadRooms(ctx context.Context, room domain.RoomID, play domain.Even
 	u.w.Invalidate()
 	u.loadRail(ctx)
 	u.loadDrafts(ctx)
+	go u.readBackupWarning(ctx)
+	if len(rooms) > 0 {
+		go u.startOffers(ctx) // the cache has words to count
+	}
 	if link != "" {
 		u.followLink(ctx, link)
 		return
@@ -383,8 +391,13 @@ func (u *ui) takeRooms(read int, rooms []domain.Room) {
 // rereadRooms reads the rooms again once kithd says they changed: one joined, left,
 // created or renamed anywhere. A failure keeps the list as it was.
 func (u *ui) rereadRooms(ctx context.Context) {
-	if _, _, err := u.readRooms(ctx); err != nil {
+	rooms, _, err := u.readRooms(ctx)
+	if err != nil {
 		log.Printf("rooms changed: %v", err)
+		return
+	}
+	if len(rooms) > 0 {
+		u.startOffers(ctx) // a first account's rooms arrived
 	}
 }
 
@@ -639,6 +652,10 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 		// Another window, or kith-mcp, wrote a draft: each changed one is taken
 		// where nothing typed here is unsaved (loadDrafts).
 		go u.loadDrafts(ctx)
+	case domain.ChangeLanguages:
+		go u.offerOwed(ctx)
+	case domain.ChangeBackupWarning:
+		go u.readBackupWarning(ctx)
 	default: // read and dropped: the window does not follow the others yet
 	}
 }
@@ -695,6 +712,7 @@ func (u *ui) attached(ctx context.Context, back bool) {
 		go u.loadRail(ctx)
 		go u.loadDrafts(ctx) // written elsewhere meanwhile
 		go u.readInvites(ctx)
+		go u.readBackupWarning(ctx)
 	}
 }
 
@@ -928,6 +946,7 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	if u.filing != nil {
 		u.layoutFiling(ctx, gtx)
 	}
+	u.layoutOffers(ctx, gtx)
 	u.layoutVerify(ctx, gtx) // over everything: a request may come at any time
 }
 
@@ -1193,8 +1212,8 @@ func (u *ui) places() []int {
 		return nil
 	}
 	var out []int
-	for i, row := range u.rail.rows {
-		if holdsAll(typed, row.Label, row.Key) {
+	for i := range u.rail.rows {
+		if row := &u.rail.rows[i]; holdsAll(typed, row.Label, row.Key) {
 			out = append(out, i)
 		}
 	}
@@ -1892,14 +1911,16 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 	}
 	u.pasteKey(ctx, gtx, ed)
 	offer := u.complete(ctx, gtx, ed)
-	s := u.followWords(ctx, ed)
-	ghosted := ""
-	if caret, _ := ed.Selection(); offer == nil && s.walk == nil {
-		if typed := wordBeingTyped([]rune(ed.Text()), caret); strings.EqualFold(typed, s.prefix) {
-			ghosted = ghost(typed, s.words, u.completeConf.RatioOrDefault())
-		}
+	replyTo := u.aimOf(ed).replyTo
+	if replyTo == "" {
+		replyTo = root // the thread the draft answers
 	}
-	u.walkKeys(ctx, gtx, ed, s, ghosted)
+	s := u.followWords(ctx, ed, replyTo, offer != nil)
+	var next nextOffer
+	if caret, _ := ed.Selection(); offer == nil && s.walk == nil {
+		next = u.offerAt(ed.Text(), caret, s)
+	}
+	u.walkKeys(ctx, gtx, ed, s, next)
 	box := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
@@ -1908,7 +1929,7 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutFormatBar(gtx, ed) }))
 				}
 				rows = append(rows, layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, ghosted, hint) })
+					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, next.ghost, hint) })
 				}))
 				if attach != nil {
 					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerActions(gtx, attach) }))
@@ -1932,6 +1953,7 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}),
 		layout.Rigid(func(gtx C) D { return u.layoutWalk(gtx, s) }),
 		layout.Rigid(func(gtx C) D { return u.layoutCompletion(gtx, offer) }),
+		layout.Rigid(func(gtx C) D { return u.layoutNextWords(gtx, ed, s, next) }),
 		layout.Rigid(func(gtx C) D {
 			if attach == nil {
 				return D{} // a thread's composer: the room's shows them

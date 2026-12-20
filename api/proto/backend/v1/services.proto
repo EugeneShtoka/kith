@@ -272,6 +272,8 @@ message RailRow {
   bool sep_after = 11;
   // rooms are the rooms the row holds.
   repeated string rooms = 12;
+  // icon is drawn in place of the row's initials (a tag's icon, a space's); empty for none.
+  string icon = 13;
 }
 
 // RailRoom is one room as the rail judged it (domain.ServedRoom).

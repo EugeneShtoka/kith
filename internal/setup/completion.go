@@ -118,6 +118,8 @@ func NameTargets(cfg config.Display) error {
 			return fmt.Errorf("display.name: an entry names %q with no target", entry.Name)
 		case domain.BareMatrixID(target):
 			return fmt.Errorf("setup: %w", domain.BareMatrixError("display.name", target))
+		case entry.Icon != "" && !strings.HasPrefix(target, config.NameTargetSpace):
+			return fmt.Errorf("display.name: %q has an icon, which only a space: target takes (a tag's is in its [[tag]])", target)
 		case domain.IsRoomID(target):
 		case strings.HasPrefix(target, config.NameTargetRoom),
 			strings.HasPrefix(target, config.NameTargetSpace),

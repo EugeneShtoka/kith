@@ -121,3 +121,45 @@ func TestATagsPageTogglesNotifies(t *testing.T) {
 		t.Errorf("notifies = %v, want unset (on)", *n)
 	}
 }
+
+// A place's Icon row opens the emoji grid; the emoji picked is written as a tag's icon,
+// or a space's in its [[display.name]] beside its label, and the first cell clears it.
+func TestAPlacesPagePicksItsIcon(t *testing.T) {
+	t.Parallel()
+	pick := func(t *testing.T, m Model, value string) Model {
+		t.Helper()
+		if m.picker.kind != pickerSettingValue || !m.picker.spec.grid {
+			t.Fatalf("the Icon row opened picker %v, want the icon grid", m.picker.kind)
+		}
+		m.picker = m.picker.at(value)
+		next, cmd := m.acceptPick()
+		return deliver(t, next, cmd)
+	}
+
+	m, _ := editingTag(t, "Pinned")
+	m = pickLabel(t, m, "Icon")
+	emoji := m.picker.items[1].value
+	m = pick(t, m, emoji)
+	if got := m.conf.base.Tags[m.configTag("Pinned")].Icon; got != emoji {
+		t.Fatalf("Pinned's icon = %q, want %q", got, emoji)
+	}
+	if got := rowFor(t, m, "Icon").detail; got != emoji {
+		t.Errorf("the Icon row reads %q, want %q", got, emoji)
+	}
+	m = pick(t, pickLabel(t, m, "Icon"), noIcon)
+	if got := m.conf.base.Tags[m.configTag("Pinned")].Icon; got != "" {
+		t.Errorf("after none, Pinned's icon = %q, want none", got)
+	}
+
+	m, _ = laidOut(t, config.Display{Names: []config.DisplayName{{Target: config.NameTargetSpace + "Work", Name: "Job"}}})
+	m = pick(t, pickLabel(t, m.settingsIn(placePage("Work"), ""), "Icon"), emoji)
+	want := []config.DisplayName{{Target: config.NameTargetSpace + "Work", Name: "Job", Icon: emoji}}
+	if got := m.conf.base.Display.Names; !slices.Equal(got, want) {
+		t.Fatalf("names = %+v, want Work's label kept beside its icon", got)
+	}
+	m = pick(t, pickLabel(t, m.settingsIn(placePage("Work"), ""), "Icon"), noIcon)
+	want[0].Icon = ""
+	if got := m.conf.base.Display.Names; !slices.Equal(got, want) {
+		t.Errorf("after none, names = %+v, want Work's label alone", got)
+	}
+}
