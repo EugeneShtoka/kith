@@ -53,6 +53,11 @@ type fakeBridge struct {
 	// onTimeline, when set, runs after CachedTimeline read its page and before it
 	// answers: what happens meanwhile is newer than the page.
 	onTimeline func(room string)
+	// onAround, when set, runs after MessagesAround read its page and before it
+	// answers, given the page.
+	onAround func(room string, page []*v1.Message)
+	// arounds counts the MessagesAround asked.
+	arounds atomic.Int64
 	// silent has its streams say nothing more, their connections left open: a network
 	// that stops passing anything without closing.
 	silent atomic.Bool
@@ -105,22 +110,54 @@ func (f *fakeBridge) post(room, body string) {
 	f.ring()
 }
 
-// edit rewrites the n-th change's message, as an edit arriving does.
+// edit rewrites room's first message, as an edit arriving does.
 func (f *fakeBridge) edit(room, body string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if msgs := f.msgs[room]; len(msgs) > 0 {
+		f.editLocked(room, msgs[0].GetId(), body)
+	}
+}
+
+// editLocked rewrites room's message id; f.mu is held.
+func (f *fakeBridge) editLocked(room, id, body string) {
 	msgs := f.msgs[room]
-	if len(msgs) == 0 {
+	i := slices.IndexFunc(msgs, func(m *v1.Message) bool { return m.GetId() == id })
+	if i < 0 {
 		return
 	}
 	m := &v1.Message{
-		Id: msgs[0].GetId(), RoomId: room, Sender: msgs[0].GetSender(), Body: body,
-		Timestamp: msgs[0].GetTimestamp(), Edited: true,
+		Id: id, RoomId: room, Sender: msgs[i].GetSender(), Body: body,
+		Timestamp: msgs[i].GetTimestamp(), Edited: true,
 	}
-	msgs[0] = m
+	msgs[i] = m
 	f.changes = append(f.changes, m)
 	f.changedAt = append(f.changedAt, time.Now())
 	f.ring()
+}
+
+// history gives room n messages older than any it has, as a cache filled back from
+// the network holds them: more than CachedTimeline answers, so only paging back reads
+// them all.
+func (f *fakeBridge) history(room string, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	old := make([]*v1.Message, 0, n+len(f.msgs[room]))
+	for i := range n {
+		old = append(old, &v1.Message{
+			Id: fmt.Sprintf("$%s-%d", room, i), RoomId: room, Sender: "@bob:x", Body: fmt.Sprintf("old %d", i),
+			Timestamp: timestamppb.New(time.UnixMilli(int64(1_600_000_000_000 + i*1000))),
+		})
+	}
+	f.msgs[room] = append(old, f.msgs[room]...)
+}
+
+// trim drops room's n oldest messages, as kithd's [storage] messages_per_room does:
+// numbering no change.
+func (f *fakeBridge) trim(room string, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.msgs[room] = slices.Clone(f.msgs[room][min(n, len(f.msgs[room])):])
 }
 
 // clear is the bridge's cache cleared and filled again from the network, which gave
@@ -280,13 +317,34 @@ func (f *fakeBridge) CachedTimeline(_ context.Context, r *connect.Request[v1.Cac
 		return nil, err
 	}
 	f.mu.Lock()
-	page := slices.Clone(f.msgs[r.Msg.GetRoomId()])
+	msgs := f.msgs[r.Msg.GetRoomId()]
+	page := slices.Clone(msgs[max(0, len(msgs)-timelineLimit):])
 	hook := f.onTimeline
 	f.mu.Unlock()
 	if hook != nil {
 		hook(r.Msg.GetRoomId())
 	}
 	return connect.NewResponse(&v1.CachedTimelineResponse{Messages: page}), nil
+}
+
+func (f *fakeBridge) MessagesAround(_ context.Context, r *connect.Request[v1.MessagesAroundRequest]) (*connect.Response[v1.MessagesAroundResponse], error) {
+	room := r.Msg.GetRoomId()
+	if err := f.admit(r.Header(), room); err != nil {
+		return nil, err
+	}
+	f.arounds.Add(1)
+	f.mu.Lock()
+	msgs := f.msgs[room]
+	var page []*v1.Message
+	if i := slices.IndexFunc(msgs, func(m *v1.Message) bool { return m.GetId() == r.Msg.GetEventId() }); i >= 0 {
+		page = slices.Clone(msgs[max(0, i-int(r.Msg.GetBefore())):min(len(msgs), i+int(r.Msg.GetAfter())+1)])
+	}
+	hook := f.onAround
+	f.mu.Unlock()
+	if hook != nil {
+		hook(room, page)
+	}
+	return connect.NewResponse(&v1.MessagesAroundResponse{Messages: page}), nil
 }
 
 func (f *fakeBridge) CachedReactions(_ context.Context, r *connect.Request[v1.CachedReactionsRequest]) (*connect.Response[v1.CachedReactionsResponse], error) {

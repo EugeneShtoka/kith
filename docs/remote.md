@@ -388,12 +388,16 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
 - **Reading offline.** `kith-proxy` keeps a copy of what the bridge answers, sealed with a
   key of its own in the keyring (`proxy-<instance>.db` in the data directory, one per
   machine): every profile's rooms, rail, unread counts and the settings the clients
-  start with, and each room's newest messages (as many as kithd's cache gives a room
-  on entry, 2000), kept current by the bridge's streams. Once the bridge has not
-  answered for 10 seconds, the clients here read that copy: the rooms open, the
-  timeline shows what was held, and anything that needs the bridge (sending, history
-  older than the copy, search, a person's card) fails as it does with the bridge out
-  of reach. Once the bridge has answered again for 5 seconds, the clients are switched
+  start with, and each room's history back to the oldest message kithd's cache holds,
+  kept current by the bridge's streams. Every room's newest messages are copied
+  first, then each room's older ones, the room with the newest message first, until
+  `[cache] text_max_mb` (1024 by default, in `config.toml` for every device and in
+  `device.toml` over it): past it, the oldest messages across every room go first, and
+  the file gives back what they held the next time the proxy starts. Once the bridge
+  has not answered for 10 seconds, the clients here read that copy: the rooms open, the
+  timeline scrolls back as far as the copy holds, and anything that needs the bridge
+  (sending, history older than the copy, search, a person's card) fails as it does
+  with the bridge out of reach. Once the bridge has answered again for 5 seconds, the clients are switched
   back; the message stream goes on where it stood, nothing read again. While offline the window says "Offline:
   showing what this device held at" and when it last heard the bridge, the terminal
   client's status line says "offline · as of" that time, and kith-mcp adds a note

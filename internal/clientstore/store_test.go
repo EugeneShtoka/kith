@@ -95,7 +95,7 @@ func TestAPageNeverOverwritesNewerWord(t *testing.T) {
 	if ferr := s.PutStream(ctx, "!r", []clientstore.Message{msg("$1", 1, "edited")}, "messages", "e", 1); ferr != nil {
 		t.Fatal(ferr)
 	}
-	if ferr := s.PutPage(ctx, "!r", []clientstore.Message{msg("$1", 1, "as the page had it"), msg("$0", 0, "older")}, asked); ferr != nil {
+	if ferr := s.PutPage(ctx, "!r", []clientstore.Message{msg("$0", 0, "older"), msg("$1", 1, "as the page had it")}, asked, true); ferr != nil {
 		t.Fatal(ferr)
 	}
 	if got := bodies(t, s, "!r"); !slices.Equal(got, []string{"older", "edited"}) {
@@ -112,7 +112,7 @@ func TestAPageNeverOverwritesNewerWord(t *testing.T) {
 	if err := s.Unfill(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.PutPage(ctx, "!r", nil, asked); err != nil {
+	if err := s.PutPage(ctx, "!r", nil, asked, true); err != nil {
 		t.Fatal(err)
 	}
 	if left, err := s.Unfilled(ctx); err != nil || !slices.Equal(left, []string{"!r"}) {
