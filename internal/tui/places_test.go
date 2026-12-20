@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/EugeneShtoka/kith/internal/api"
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/filedialog"
 )
 
 // Places lists every rail row that is a space or a tag, in rail order, then tags the
@@ -126,6 +129,12 @@ func TestATagsPageTogglesNotifies(t *testing.T) {
 // or a space's in its [[display.name]] beside its label, and the first cell clears it.
 func TestAPlacesPagePicksItsIcon(t *testing.T) {
 	t.Parallel()
+	// The Icon row by its key: "Icon" also matches Icon picture, which asks the desktop.
+	icon := func(t *testing.T, m Model) Model {
+		t.Helper()
+		next, cmd := m.chooseSetting(m.choosing.settingGroup + "#icon")
+		return deliver(t, next, cmd)
+	}
 	pick := func(t *testing.T, m Model, value string) Model {
 		t.Helper()
 		if m.picker.kind != pickerSettingValue || !m.picker.spec.grid {
@@ -137,7 +146,7 @@ func TestAPlacesPagePicksItsIcon(t *testing.T) {
 	}
 
 	m, _ := editingTag(t, "Pinned")
-	m = pickLabel(t, m, "Icon")
+	m = icon(t, m)
 	emoji := m.picker.items[1].value
 	m = pick(t, m, emoji)
 	if got := m.conf.base.Tags[m.configTag("Pinned")].Icon; got != emoji {
@@ -146,20 +155,70 @@ func TestAPlacesPagePicksItsIcon(t *testing.T) {
 	if got := rowFor(t, m, "Icon").detail; got != emoji {
 		t.Errorf("the Icon row reads %q, want %q", got, emoji)
 	}
-	m = pick(t, pickLabel(t, m, "Icon"), noIcon)
+	m = pick(t, icon(t, m), noIcon)
 	if got := m.conf.base.Tags[m.configTag("Pinned")].Icon; got != "" {
 		t.Errorf("after none, Pinned's icon = %q, want none", got)
 	}
 
 	m, _ = laidOut(t, config.Display{Names: []config.DisplayName{{Target: config.NameTargetSpace + "Work", Name: "Job"}}})
-	m = pick(t, pickLabel(t, m.settingsIn(placePage("Work"), ""), "Icon"), emoji)
+	m = pick(t, icon(t, m.settingsIn(placePage("Work"), "")), emoji)
 	want := []config.DisplayName{{Target: config.NameTargetSpace + "Work", Name: "Job", Icon: emoji}}
 	if got := m.conf.base.Display.Names; !slices.Equal(got, want) {
 		t.Fatalf("names = %+v, want Work's label kept beside its icon", got)
 	}
-	m = pick(t, pickLabel(t, m.settingsIn(placePage("Work"), ""), "Icon"), noIcon)
+	m = pick(t, icon(t, m.settingsIn(placePage("Work"), "")), noIcon)
 	want[0].Icon = ""
 	if got := m.conf.base.Display.Names; !slices.Equal(got, want) {
 		t.Errorf("after none, names = %+v, want Work's label alone", got)
+	}
+}
+
+// savedIcon is the name picturesSaved gives every picture.
+var savedIcon = "file:" + strings.Repeat("ab", 32)
+
+// picturesSaved keeps each picture it is given as savedIcon, noting its path.
+type picturesSaved struct {
+	api.Backend
+	paths *[]string
+}
+
+func (b picturesSaved) SavePicture(_ context.Context, path string) (string, error) {
+	*b.paths = append(*b.paths, path)
+	return savedIcon, nil
+}
+
+// A place's Icon picture keeps the file chosen (or typed, with no chooser) through
+// kithd and makes what kithd names it the place's icon: a tag's in its [[tag]], a
+// space's beside its label.
+func TestAPlacesPageSetsAPictureIcon(t *testing.T) {
+	t.Parallel()
+	var paths []string
+	m, _ := editingTag(t, "Pinned")
+	m.backend = picturesSaved{Backend: m.backend, paths: &paths}
+	group := m.choosing.settingGroup
+	if _, ok := m.setting(group + "#picture"); !ok {
+		t.Fatal("the tag's page has no Icon picture row")
+	}
+	next, cmd := updateWith(t, m, iconPictureChosenMsg{group: group, path: "/pictures/work.png"})
+	m = deliver(t, next, cmd)
+	if got := m.conf.base.Tags[m.configTag("Pinned")].Icon; got != savedIcon || !slices.Equal(paths, []string{"/pictures/work.png"}) {
+		t.Fatalf("Pinned's icon = %q after keeping %v, want kithd's name for the picture chosen", got, paths)
+	}
+	if got := rowFor(t, m, "Icon").detail; got != "picture" {
+		t.Errorf("the Icon row reads %q, want picture", got)
+	}
+
+	m, _ = laidOut(t, config.Display{Names: []config.DisplayName{{Target: config.NameTargetSpace + "Work", Name: "Job"}}})
+	m.backend = picturesSaved{Backend: m.backend, paths: &paths}
+	m = m.settingsIn(placePage("Work"), "")
+	m, _ = updateWith(t, m, iconPictureChosenMsg{group: placePage("Work"), err: filedialog.ErrUnavailable})
+	if m.prompt.kind != promptIconPicture {
+		t.Fatalf("with no chooser the prompt is %v, want the typed path", m.prompt.kind)
+	}
+	next, cmd = m.submitIconPicture("/pictures/home.png")
+	m = deliver(t, next, cmd)
+	want := []config.DisplayName{{Target: config.NameTargetSpace + "Work", Name: "Job", Icon: savedIcon}}
+	if got := m.conf.base.Display.Names; !slices.Equal(got, want) || paths[len(paths)-1] != "/pictures/home.png" {
+		t.Errorf("names = %+v after keeping %v, want Work's label beside the typed picture", got, paths)
 	}
 }

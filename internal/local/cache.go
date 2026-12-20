@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/EugeneShtoka/kith/internal/db"
@@ -231,9 +232,12 @@ func (s *Service) SearchSenders(ctx context.Context, rooms domain.RoomSet, limit
 	})
 }
 
-// LoadPicture is a room's picture as the cache keeps it, or a person's in it; nil when
-// there is none.
+// LoadPicture is a room's picture as the cache keeps it, or a person's in it; with no
+// room, the saved picture person names (a rail icon's). nil when there is none.
 func (s *Service) LoadPicture(ctx context.Context, roomID domain.RoomID, person string) ([]byte, error) {
+	if name, saved := strings.CutPrefix(person, customPicturePrefix); saved && roomID == "" {
+		return s.savedPicture(name)
+	}
 	return fromCache(s, "load picture", func(c *db.Cache) ([]byte, error) {
 		if person == "" {
 			return c.Picture(ctx, roomID)

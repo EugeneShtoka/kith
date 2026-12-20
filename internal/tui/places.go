@@ -103,7 +103,7 @@ func (m Model) placePageRows(key string) []setting {
 	if isSpaceGroup(key) || (isTag && m.isHomeTag(key)) {
 		rows = append(rows, nameRow(key, label, group))
 	}
-	rows = append(rows, iconRow(key, group), m.fieldRow(key, group), colorRow(key, group))
+	rows = append(rows, iconRow(key, group), pictureIconRow(group), m.fieldRow(key, group), colorRow(key, group))
 	if !isTag || !m.isArchiveTag(name) {
 		rows = append(rows, archivedRow(key, group))
 	}
@@ -143,7 +143,10 @@ func iconRow(place, group string) setting {
 	return setting{
 		key: group + "#icon", group: group, kind: settingOpen, label: "Icon",
 		show: func(c config.Settings) string {
-			if s := icon(c); s != "" {
+			switch s := icon(c); {
+			case domain.IsPictureIcon(s):
+				return "picture"
+			case s != "":
 				return s
 			}
 			return "none"

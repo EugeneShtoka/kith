@@ -7355,7 +7355,8 @@ func (x *LoadImageResponse) GetData() []byte {
 type LoadPictureRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	// A person in the room whose picture to load instead of the room's.
+	// A person in the room whose picture to load instead of the room's. With no room, a
+	// picture kithd keeps, by the name a rail icon has ("file:" and its hash).
 	Person        string `protobuf:"bytes,2,opt,name=person,proto3" json:"person,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
