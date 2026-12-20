@@ -349,8 +349,11 @@ var events = []event{
 // equal the bridge's answer to the same call.
 func TestTheStoreAnswersAsTheBridgeOnceSettled(t *testing.T) {
 	t.Parallel()
-	for _, first := range events {
-		for _, second := range events {
+	for i, first := range events {
+		for j, second := range events {
+			if !everyPair && j != (i+1)%len(events) {
+				continue
+			}
 			t.Run(first.name+", then "+second.name, func(t *testing.T) {
 				t.Parallel()
 				w := newWorld(t)
@@ -429,6 +432,10 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 			}
 		}
 	}
+	// The last change is in !b, which both profiles below hold, so each stream read
+	// back from 0 ends at it.
+	w.f.say("!b", "last in b")
+	eventually(t, settle, "the store took !b's last", func() error { return heldSame(t.Context(), w) })
 	for _, tc := range []struct {
 		header string
 		rooms  []string
@@ -470,8 +477,8 @@ func heldRooms(t *testing.T, c backendv1connect.BackendServiceClient, profile st
 	if !st2.Receive() || st2.Msg().GetReadAgain() {
 		t.Fatalf("the held stream in %q would not resume from 0: %v", profile, st2.Err())
 	}
-	// Up to the change the first stream started at, or, when the profile does not hold
-	// the room of that change, until ctx ends: !c's deep history takes a while to replay.
+	// Up to the change the first stream started at, which the caller makes one of a room
+	// profile holds.
 	for st2.Receive() {
 		if room := st2.Msg().GetMessage().GetRoomId(); room != "" && !slices.Contains(rooms, room) {
 			rooms = append(rooms, room)
