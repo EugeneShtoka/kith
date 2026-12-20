@@ -31,9 +31,13 @@ func (m Model) renderRail(h int) string {
 
 func (m Model) railRow(g group, selected, active bool, inner int) string {
 	badge, highlight := m.groupBadge(g)
-	label := rowLabel{name: g.label, lead: g.icon}
+	icon := g.icon
+	if domain.IsPictureIcon(icon) {
+		icon = "" // shortcut: a terminal draws no picture icon; draw it in blocks (blockImage) if one is wanted
+	}
+	label := rowLabel{name: g.label, lead: icon}
 	if _, down := m.accountDown(g); down {
-		label.lead = strings.TrimSpace(downMark + " " + g.icon)
+		label.lead = strings.TrimSpace(downMark + " " + icon)
 	}
 	if m.rail.cfg.NetworkColors {
 		label.color = m.networkColor(g.network)

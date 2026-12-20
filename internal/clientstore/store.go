@@ -6,7 +6,8 @@
 // open, is deleted and filled again.
 //
 // What it keeps is opaque to it: messages and answers are the bytes the proxy gives
-// it, keyed by room, method, profile and request. Rooms are kept by integer key, each
+// it, keyed by room, method, profile and request; of a message it reads only what the
+// proxy gives beside it for search (Searched). Rooms are kept by integer key, each
 // network ID once.
 package clientstore
 
@@ -24,11 +25,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ncruces/go-sqlite3/ext/fts5"
+
 	"github.com/EugeneShtoka/kith/internal/sealeddb"
 )
 
 // layout is the schema's version (PRAGMA user_version); a file of another is rebuilt.
-const layout = 2
+const layout = 3
 
 const schema = `
 CREATE TABLE meta (
@@ -45,16 +48,23 @@ CREATE TABLE rooms (
 	done   INTEGER NOT NULL DEFAULT 0
 );
 -- ord is the bridge's order among messages of one time (Message.seq); seq is the
--- store's own numbering of its changes.
+-- store's own numbering of its changes. body to redacted are what search reads of the
+-- message (Searched), the rowid what its full-text index keys.
 CREATE TABLE messages (
-	room    INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-	event   TEXT NOT NULL,
-	at      INTEGER NOT NULL,
-	ord     INTEGER NOT NULL,
-	seq     INTEGER NOT NULL,
-	message BLOB NOT NULL,
+	room        INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+	event       TEXT NOT NULL,
+	at          INTEGER NOT NULL,
+	ord         INTEGER NOT NULL,
+	seq         INTEGER NOT NULL,
+	message     BLOB NOT NULL,
+	body        TEXT NOT NULL,
+	sender      TEXT NOT NULL,
+	sender_name TEXT NOT NULL,
+	mentioned   INTEGER NOT NULL,
+	file        INTEGER NOT NULL,
+	redacted    INTEGER NOT NULL,
 	PRIMARY KEY (room, event)
-) WITHOUT ROWID;
+);
 CREATE INDEX messages_at ON messages(room, at, ord);
 CREATE INDEX messages_age ON messages(at);
 CREATE INDEX messages_seq ON messages(seq);
@@ -73,6 +83,24 @@ CREATE TRIGGER messages_change AFTER UPDATE OF message ON messages BEGIN
 END;
 CREATE TRIGGER messages_drop AFTER DELETE ON messages BEGIN
 	UPDATE text SET bytes = bytes - length(old.message) WHERE id = 1;
+END;
+-- The full-text index of the bodies held, with kithd's cache's tokenizer (internal/db), so
+-- a term matches offline what it matches there.
+CREATE VIRTUAL TABLE messages_fts USING fts5(
+	body,
+	content='messages',
+	content_rowid='rowid',
+	tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER messages_fts_add AFTER INSERT ON messages BEGIN
+	INSERT INTO messages_fts(rowid, body) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER messages_fts_drop AFTER DELETE ON messages BEGIN
+	INSERT INTO messages_fts(messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+END;
+CREATE TRIGGER messages_fts_change AFTER UPDATE OF body ON messages WHEN old.body IS NOT new.body BEGIN
+	INSERT INTO messages_fts(messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+	INSERT INTO messages_fts(rowid, body) VALUES (new.rowid, new.body);
 END;
 CREATE TABLE answers (
 	method   TEXT NOT NULL,
@@ -99,9 +127,8 @@ CREATE TABLE positions (
 ) WITHOUT ROWID;
 `
 
-// setup is the store's connections: the cache's own (internal/db), without its
-// full-text extension.
-var setup = sealeddb.Setup{Pragmas: []string{"synchronous(NORMAL)"}, TxLock: "immediate"}
+// setup is the store's connections: the cache's own (internal/db).
+var setup = sealeddb.Setup{Pragmas: []string{"synchronous(NORMAL)"}, TxLock: "immediate", Init: fts5.Register}
 
 // Store is one bridge's answers on this machine. Its methods are safe for concurrent
 // use; one process writes it (kith-proxy holds its lock).
@@ -282,6 +309,15 @@ type Message struct {
 	At      time.Time
 	Order   int64
 	Message []byte
+	Searched
+}
+
+// Searched is what search reads of a message, which the store cannot read from its
+// bytes: the fields kithd's search reads of its cache's row.
+type Searched struct {
+	Body, Sender, SenderName string
+	// Mentioned: it names the account; File: it carries an attachment.
+	Mentioned, File, Redacted bool
 }
 
 // Seq is the last number this store gave a change.
@@ -336,9 +372,9 @@ func (s *Store) PutPage(ctx context.Context, room string, msgs []Message, asked 
 			return err
 		}
 		kept := make([]Message, 0, len(msgs))
-		for _, m := range msgs {
-			if m.At.UnixMilli() >= floor {
-				kept = append(kept, m)
+		for i := range msgs {
+			if msgs[i].At.UnixMilli() >= floor {
+				kept = append(kept, msgs[i])
 			}
 		}
 		if perr := put(ctx, tx, room, kept, asked.seq); perr != nil {
@@ -374,12 +410,17 @@ func put(ctx context.Context, tx *sql.Tx, room string, msgs []Message, keep int6
 	if err != nil {
 		return err
 	}
-	for _, m := range msgs {
+	for i := range msgs {
+		m := &msgs[i]
 		next++
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages (room, event, at, ord, seq, message) VALUES (?, ?, ?, ?, ?, ?)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO messages (room, event, at, ord, seq, message,
+				body, sender, sender_name, mentioned, file, redacted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (room, event) DO UPDATE SET at = excluded.at, ord = excluded.ord, seq = excluded.seq,
-				message = excluded.message
-			WHERE messages.seq <= ?`, id, m.Event, m.At.UnixMilli(), m.Order, next, m.Message, keep); err != nil {
+				message = excluded.message, body = excluded.body, sender = excluded.sender,
+				sender_name = excluded.sender_name, mentioned = excluded.mentioned, file = excluded.file,
+				redacted = excluded.redacted
+			WHERE messages.seq <= ?`, id, m.Event, m.At.UnixMilli(), m.Order, next, m.Message,
+			m.Body, m.Sender, m.SenderName, m.Mentioned, m.File, m.Redacted, keep); err != nil {
 			return fmt.Errorf("clientstore: keep message %s: %w", m.Event, err)
 		}
 	}

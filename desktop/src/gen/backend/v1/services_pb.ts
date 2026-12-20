@@ -3113,7 +3113,8 @@ export type LoadPictureRequest = Message<"backend.v1.LoadPictureRequest"> & {
   roomId: string;
 
   /**
-   * A person in the room whose picture to load instead of the room's.
+   * A person in the room whose picture to load instead of the room's. With no room, a
+   * picture kithd keeps, by the name a rail icon has ("file:" and its hash).
    *
    * @generated from field: string person = 2;
    */

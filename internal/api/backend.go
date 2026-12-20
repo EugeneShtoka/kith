@@ -222,10 +222,11 @@ type Media interface {
 	LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error)
 	// LoadPicture is a room's picture as the cache keeps it, the version
 	// domain.Room.Picture names; with a person in the room, theirs, the version
-	// SenderPictures names. nil when there is none.
+	// SenderPictures names. With no room and a person that is a saved picture's name
+	// ("file:" and its hash, as a rail icon has it), that picture. nil when there is none.
 	LoadPicture(ctx context.Context, roomID domain.RoomID, person string) ([]byte, error)
 	// SavePicture keeps the image at path, on kithd's machine, as a picture a
-	// [[display.identity]] can name: "file:" and its hash, the name returned.
+	// [[display.identity]] or a rail icon can name: "file:" and its hash, the name returned.
 	SavePicture(ctx context.Context, path string) (string, error)
 }
 

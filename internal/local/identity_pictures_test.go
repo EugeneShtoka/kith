@@ -145,3 +145,44 @@ func TestASavedPictureIsAnIdentitysOwn(t *testing.T) {
 	b.UseFaces(faces) // the next start
 	shows("after the cache was emptied")
 }
+
+// TestASavedPictureLoadsByNameAsARailIcon loads a saved picture with no room, by the
+// name a rail icon has; a name kept nowhere, one that climbs out of the pictures dir, and
+// one with a room (a person there) give none.
+func TestASavedPictureLoadsByNameAsARailIcon(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	b := backendWithCache(t, "matrix:@me:example.org")
+	data := t.TempDir()
+	b.UseDataDir(data)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), "an icon"...)
+	src := filepath.Join(t.TempDir(), "work.png")
+	if err := os.WriteFile(src, png, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	picture, err := b.SavePicture(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := b.LoadPicture(ctx, "", picture); err != nil || !bytes.Equal(got, png) {
+		t.Errorf("LoadPicture(%q) = %q (%v), want the saved picture", picture, got, err)
+	}
+	outside := filepath.Join(data, "outside.png")
+	if err := os.WriteFile(outside, png, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	room := domain.RoomID(mx + "!r:x")
+	for _, c := range []struct {
+		room   domain.RoomID
+		person string
+	}{
+		{"", "file:" + strings.Repeat("0", 64)},
+		{"", "file:../outside.png"},
+		{"", "file:"},
+		{room, picture},
+	} {
+		if got, err := b.LoadPicture(ctx, c.room, c.person); err != nil || got != nil {
+			t.Errorf("LoadPicture(%q, %q) = %q (%v), want none", c.room, c.person, got, err)
+		}
+	}
+}

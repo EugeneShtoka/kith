@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/EugeneShtoka/kith/internal/config"
@@ -24,5 +25,23 @@ func TestRailRowsTakeTheConfigsIcons(t *testing.T) {
 	}
 	if got["tag:Work"] != "💼" || got["Family"] != "🏠" {
 		t.Errorf("icons by row %v, want Work's and Family's", got)
+	}
+}
+
+// An icon written as a saved picture's name ("file:") must be one, in a tag and in a
+// space's display name; text and a real name are taken.
+func TestAPictureIconMustNameASavedPicture(t *testing.T) {
+	t.Parallel()
+
+	saved := "file:" + strings.Repeat("ab", 32)
+	for icon, ok := range map[string]bool{"💼": true, "FM": true, saved: true, "file:work.png": false, "file:": false} {
+		_, _, err := Tags(config.Config{Tags: []config.Tag{{Name: "Work", Rule: []string{"*"}, Icon: icon}}})
+		if (err == nil) != ok {
+			t.Errorf("tag icon %q: err %v, want taken %v", icon, err, ok)
+		}
+		err = NameTargets(config.Display{Names: []config.DisplayName{{Target: config.NameTargetSpace + "Work", Icon: icon}}})
+		if (err == nil) != ok {
+			t.Errorf("space icon %q: err %v, want taken %v", icon, err, ok)
+		}
 	}
 }

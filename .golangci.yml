@@ -567,6 +567,8 @@ linters:
           allow:
             - "$gostd"
             - "github.com/EugeneShtoka/kith/internal/sealeddb"
+            # The full-text extension kithd's cache registers, for search offline.
+            - "github.com/ncruces/go-sqlite3/ext/fts5"
 
         # Encrypted SQLite for the network stores that act as the account: a leaf over
         # ncruces' SQLite (WebAssembly, pure Go) and its Adiantum VFS.

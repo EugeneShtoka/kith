@@ -1,0 +1,113 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+	"github.com/EugeneShtoka/kith/internal/clientstore"
+	"github.com/EugeneShtoka/kith/internal/domain"
+)
+
+// snippetTokens is how long a hit's excerpt is, as kithd's (internal/db).
+const snippetTokens = 12
+
+// errNoStars is a search for starred messages while the bridge is out of reach: the
+// store does not keep which messages carry a star.
+var errNoStars = errors.New("kith-proxy: the bridge is out of reach, and starred messages are searched there")
+
+// SearchMessages searches the messages the store holds, in the rooms the profile asked
+// holds, as kithd searches its cache. Its senders hidden in the profile are not left
+// out: the store does not know them.
+func (h *held) SearchMessages(ctx context.Context, r *connect.Request[v1.SearchMessagesRequest]) (*connect.Response[v1.SearchMessagesResponse], error) {
+	q := r.Msg
+	if q.GetStarred() {
+		return nil, connect.NewError(connect.CodeUnavailable, errNoStars)
+	}
+	scope, err := h.scope(ctx, r.Header().Get(profileHeader))
+	if err != nil {
+		return nil, err
+	}
+	filter := domain.SearchFilter{
+		Terms: q.GetQuery(), Sender: q.GetSender(), Senders: q.GetSenders(), Mentioned: q.GetMentioned(),
+		HasFile: q.GetHasFile(), Tracked: q.GetTracked(), Words: q.GetWords(),
+		Since: atMillis(q.GetSince()), Until: atMillis(q.GetUntil()),
+	}
+	match := domain.MatchQuery(filter.Terms)
+	if match == "" && filter.Empty() {
+		return connect.NewResponse(&v1.SearchMessagesResponse{}), nil
+	}
+	found, err := h.store.Search(ctx, clientstore.Search{
+		Match: match, Rooms: q.GetRoomIds(), AllRooms: q.GetAllRooms(), Profile: scope,
+		Sender: filter.Sender, Senders: filter.Senders, Mentioned: filter.Mentioned, File: filter.HasFile,
+		Tracked: filter.Tracked, Words: filter.Words, Since: filter.Since, Until: filter.Until,
+		Limit: int(q.GetLimit()), Start: domain.HighlightStart, End: domain.HighlightEnd, Tokens: snippetTokens,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	words := domain.Tracked{Words: filter.Words}
+	tracked := filter.Tracked && words.Any()
+	hits := make([]*v1.SearchHit, 0, len(found))
+	for _, f := range found {
+		m := new(v1.Message)
+		if err := proto.Unmarshal(f.Message, m); err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		}
+		hit := &v1.SearchHit{
+			RoomId: m.GetRoomId(), EventId: m.GetId(), Sender: m.GetSender(), SenderName: m.GetSenderName(),
+			SenderKnownAs: m.GetSenderKnownAs(), SenderShownAs: m.GetSenderShownAs(), Timestamp: m.GetTimestamp(),
+			Snippet: f.Snippet, FileName: m.GetMedia().GetName(), Mentions: m.GetMentions(),
+		}
+		if tracked {
+			// As kithd's: the body's first tracked word, and no hit the word rule rejects.
+			found := words.Find(m.GetBody())
+			if len(found) == 0 {
+				continue
+			}
+			hit.Word = found[0].Word
+		}
+		hits = append(hits, hit)
+	}
+	return connect.NewResponse(&v1.SearchMessagesResponse{Hits: hits}), nil
+}
+
+// SearchSenders is who wrote in the rooms asked that the profile holds, as kithd ranks
+// them, each by the name on their newest message held.
+func (h *held) SearchSenders(ctx context.Context, r *connect.Request[v1.SearchSendersRequest]) (*connect.Response[v1.SearchSendersResponse], error) {
+	scope, err := h.scope(ctx, r.Header().Get(profileHeader))
+	if err != nil {
+		return nil, err
+	}
+	senders, err := h.store.Senders(ctx, r.Msg.GetRoomIds(), r.Msg.GetAllRooms(), scope, int(r.Msg.GetLimit()))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	members := make([]*v1.Member, 0, len(senders))
+	for _, s := range senders {
+		members = append(members, &v1.Member{UserId: s.ID, DisplayName: s.Name})
+	}
+	return connect.NewResponse(&v1.SearchSendersResponse{Members: members}), nil
+}
+
+// scope is the profile a search is narrowed to: the one header names, or "" when it
+// names none, which kithd narrows nothing for.
+func (h *held) scope(ctx context.Context, header string) (string, error) {
+	profile, named, err := h.profile(ctx, header)
+	if err != nil || !named {
+		return "", err
+	}
+	return profile, nil
+}
+
+// atMillis is Unix milliseconds as a time, the zero time for 0.
+func atMillis(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
+}
