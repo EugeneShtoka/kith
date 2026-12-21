@@ -11,6 +11,9 @@
 /kith-relay
 /kith-mailbox
 /emoji-probe
+# What `go build` drops when run inside a command's directory
+/cmd/*/kith*
+!/cmd/*/*.go
 dist/
 # Generated packaging inputs (scripts/prepare-packaging.sh, the GoReleaser before hook)
 /build/
