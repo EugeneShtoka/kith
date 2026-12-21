@@ -54,17 +54,13 @@ type Setup struct {
 	ReadOnly bool
 }
 
-// open opens name with s's Init on each connection.
+// open opens name with s's Init on each connection, the connections guarded (guard.go).
 func (s Setup) open(name string) (*sql.DB, error) {
-	var init []func(*sqlite3.Conn) error
-	if s.Init != nil {
-		init = append(init, s.Init)
-	}
-	db, err := driver.Open(name, init...)
+	c, err := (&driver.SQLite{}).OpenConnector(name)
 	if err != nil {
 		return nil, fmt.Errorf("sealeddb: %w", err)
 	}
-	return db, nil
+	return sql.OpenDB(guardedConnector{Connector: c, init: s.Init}), nil
 }
 
 // Open opens (creating) the encrypted database at path with key, and checks the key

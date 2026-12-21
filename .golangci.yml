@@ -1213,6 +1213,9 @@ linters:
         - api.LoginTalk).
         - .NumberedAccount(
         - .AskName(
+        # sealeddb's guarded driver hands database/sql the driver's errors as they are:
+        # database/sql tells io.EOF and driver.ErrSkip by ==, so a wrapped one breaks it.
+        - (database/sql/driver.
       # setup's errors already name the config section at fault.
       ignore-package-globs:
         - github.com/EugeneShtoka/kith/internal/setup
