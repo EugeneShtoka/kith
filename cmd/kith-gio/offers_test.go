@@ -229,3 +229,23 @@ func TestNoEngineSaysWhatToInstallAndOffersTheModel(t *testing.T) {
 		t.Errorf("note %q, offer %s", u.note, shown(u))
 	}
 }
+
+// Find dictionaries (the settings page's) reads what you write now, not only when kithd
+// owes it: it offers what is not turned down, and says so when there is nothing to offer.
+func TestFindDictionariesAsksNowAndSaysWhenThereIsNothing(t *testing.T) {
+	k := &offeringKithd{langs: domain.SpellSuggestion{Candidates: []domain.LanguageCandidate{{Tag: "uk_UA", Script: "Cyrillic"}}}}
+	u := offeringUI(t, k, "")
+	u.offerLanguages(t.Context(), true)
+	k.mu.Lock()
+	notOwed := k.notOwed
+	k.mu.Unlock()
+	if got := shown(u); !notOwed || got != fmt.Sprint(offerDictionaries)+" uk_UA:true" {
+		t.Fatalf("asked without owed %v, offer %s", notOwed, got)
+	}
+	u.offers.prompt = nil
+	k.langs = domain.SpellSuggestion{}
+	u.offerLanguages(t.Context(), true)
+	if shown(u) != "none" || u.note != "No dictionaries or word counts to offer for what you write" {
+		t.Fatalf("nothing to offer: %s, said %q", shown(u), u.note)
+	}
+}

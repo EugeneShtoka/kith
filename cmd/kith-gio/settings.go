@@ -1,0 +1,611 @@
+//go:build gio
+
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/setup"
+)
+
+// The settings page, as the desktop's (SettingsPage.tsx, settings.ts): this device's
+// settings shared with the TUI (device.toml), each change written at once. A change is
+// written over the file as the page read it (config.UpdateDeviceAt at its revision);
+// told another writer (the TUI's settings editor, a hand edit, another window) changed
+// it since, the page reads it again and writes its change onto that, unless the same
+// setting was changed meanwhile: then it keeps the other writer's value and says so,
+// rather than undo a change it never showed. What the window draws by follows each
+// change at once.
+
+// changeTries is how often one change is written, each try lost to another writer,
+// before the page gives up: the desktop's.
+const changeTries = 4
+
+// choice is one word a setting takes, and what it means ("" when the word says it).
+type choice struct{ word, what string }
+
+// setting is one of device.toml's the page changes: what it is called, how the window
+// reads it (resolved as the TUI resolves it), how it is written into the file, and for
+// a word, the words it takes.
+type setting struct {
+	label   string
+	get     func(config.Device) any
+	set     func(*config.Device, any)
+	choices []choice
+}
+
+// flagSetting is a setting of a *bool the file may leave unset (on resolves it).
+func flagSetting(label string, field func(*config.Device) **bool, on func(config.Device) bool) setting {
+	return setting{label: label, get: func(d config.Device) any { return on(d) }, set: func(d *config.Device, v any) {
+		b, _ := v.(bool)
+		*field(d) = &b
+	}}
+}
+
+// plainFlag is a setting of a bool.
+func plainFlag(label string, field func(*config.Device) *bool) setting {
+	return setting{label: label, get: func(d config.Device) any { return *field(&d) }, set: func(d *config.Device, v any) {
+		*field(d), _ = v.(bool)
+	}}
+}
+
+// wordSetting is a setting of one of choices, the first when the file leaves it unset.
+func wordSetting(label string, field func(*config.Device) *string, choices []choice) setting {
+	return setting{
+		label: label, choices: choices,
+		get: func(d config.Device) any {
+			return cmp.Or(strings.ToLower(strings.TrimSpace(*field(&d))), choices[0].word)
+		},
+		set: func(d *config.Device, v any) { *field(d), _ = v.(string) },
+	}
+}
+
+// plainWords are choices with nothing to say of them.
+func plainWords(all []string) []choice {
+	out := make([]choice, len(all))
+	for i, w := range all {
+		out[i] = choice{word: w}
+	}
+	return out
+}
+
+// The settings the page changes, as device.toml names them.
+var deviceSettings = map[string]setting{
+	"send_receipts": flagSetting("Send read receipts", func(d *config.Device) **bool { return &d.Display.SendReceipts }, func(d config.Device) bool { return d.Display.SendsReceipts() }),
+	"read_rules": {
+		label: "Read receipt rules",
+		get:   func(d config.Device) any { return d.Display.ReadRules },
+		set:   func(d *config.Device, v any) { d.Display.ReadRules, _ = v.([]config.ReadRule) },
+	},
+	"unread_line": flagSetting("Unread line", func(d *config.Device) **bool { return &d.Display.UnreadLine }, func(d config.Device) bool { return d.Display.ShowUnreadLine() }),
+	"markdown":    flagSetting("Send Markdown rendered", func(d *config.Device) **bool { return &d.Composer.Markdown }, func(d config.Device) bool { return d.Composer.MarkdownEnabled() }),
+	"confirm_sms": flagSetting("Ask before sending as SMS", func(d *config.Device) **bool { return &d.Composer.ConfirmSMS }, func(d config.Device) bool { return d.Composer.ConfirmsSMS() }),
+	"send_typing": flagSetting("Send typing", func(d *config.Device) **bool { return &d.Display.SendTyping }, func(d config.Device) bool { return d.Display.SendsTyping() }),
+	"skin_tone":   wordSetting("Emoji skin tone", func(d *config.Device) *string { return &d.Display.SkinTone }, plainWords(config.SkinToneNames())),
+	"emoji_set":   wordSetting("Emoji set", func(d *config.Device) *string { return &d.Display.Emoji.Set }, plainWords(config.EmojiTiers())),
+	"emoji_extra": {
+		label: "Extra emoji shortcodes",
+		get:   func(d config.Device) any { return d.Display.Emoji.Extra },
+		set:   func(d *config.Device, v any) { d.Display.Emoji.Extra, _ = v.(map[string]string) },
+	},
+	"reactions_scope": wordSetting("Reaction palette ranking", func(d *config.Device) *string { return &d.Display.Reactions.Scope }, []choice{
+		{"room", "this conversation, then its space, then everywhere"},
+		{"space", "the space, then everywhere"},
+		{"global", "one ranking everywhere"},
+		{"static", "no ranking: the list below"},
+	}),
+	"reactions_static": {
+		label: "Reaction palette",
+		get:   func(d config.Device) any { return d.Display.Reactions.Static },
+		set:   func(d *config.Device, v any) { d.Display.Reactions.Static, _ = v.([]string) },
+	},
+	"spell_underline": wordSetting("Misspellings marked", func(d *config.Device) *string { return &d.Spell.Underline }, []choice{
+		{config.SpellCurly, ""}, {config.SpellLine, ""}, {config.SpellNoUnderline, "still checked, for alt+S"},
+	}),
+	"rare_underline": wordSetting("Rare words marked", func(d *config.Device) *string { return &d.Spell.RareUnderline }, plainWords(config.RareUnderlines())),
+	"autocorrect": {
+		label: "Autocorrect",
+		get:   func(d config.Device) any { return cmp.Or(string(d.Spell.Autocorrect), config.AutocorrectOff) },
+		set: func(d *config.Device, v any) {
+			s, _ := v.(string)
+			d.Spell.Autocorrect = config.Autocorrect(s)
+		},
+		choices: []choice{
+			{config.AutocorrectOff, ""}, {config.AutocorrectMisspellings, "a word with one certain fix"},
+			{config.AutocorrectRare, "a rare word kithd is sure of"}, {config.AutocorrectAll, "both"},
+		},
+	},
+	"check_before_send": plainFlag("Check spelling before sending", func(d *config.Device) *bool { return &d.Spell.CheckBeforeSend }),
+	"rare_before_send":  plainFlag("Rare words hold up a send", func(d *config.Device) *bool { return &d.Spell.RareBeforeSend }),
+	"complete":          flagSetting("Word completion", func(d *config.Device) **bool { return &d.Complete.Enabled }, func(d config.Device) bool { return d.Complete.CompleteEnabled() }),
+	"complete_ghost":    flagSetting("Suggestions drawn after the caret", func(d *config.Device) **bool { return &d.Complete.Ghost }, func(d config.Device) bool { return d.Complete.GhostEnabled() }),
+	"complete_scope": wordSetting("Words weighed from", func(d *config.Device) *string { return &d.Complete.Scope }, []choice{
+		{config.CompleteScopeRoom, "this conversation first"}, {config.CompleteScopeSpace, "its space first"},
+		{config.CompleteScopeGlobal, "everywhere alike"},
+	}),
+}
+
+// sameValue is whether two values of a setting say the same: an empty list or map is none.
+func sameValue(a, b any) bool {
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	if k := va.Kind(); k == vb.Kind() && (k == reflect.Slice || k == reflect.Map) && va.Len() == 0 && vb.Len() == 0 {
+		return true
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+// changeDevice writes s = now over the device file at path, changed from what the page
+// showed (shown, read at revision). Told the file changed since, it reads it again: if s
+// still holds what the page showed, the change is written onto the file as it is now, at
+// most changeTries times; if another writer changed s, theirs is kept (kept true). It
+// returns what the file then holds, and its revision. A failure other than the file
+// changing, or the last try's, is returned.
+func changeDevice(path string, shown config.Device, revision string, s setting, now any) (read config.Device, at string, kept bool, err error) {
+	was := s.get(shown)
+	read, at = shown, revision
+	for tries := 1; ; tries++ {
+		if sameValue(s.get(read), now) {
+			return read, at, false, nil
+		}
+		if !sameValue(s.get(read), was) {
+			return read, at, true, nil
+		}
+		written, wat, err := config.UpdateDeviceAt(path, at, func(file config.Device) (config.Device, error) {
+			s.set(&file, now)
+			return file, setup.ValidateDevice(file)
+		})
+		if err == nil {
+			return written, wat, false, nil
+		}
+		if !errors.Is(err, config.ErrDeviceChanged) || tries >= changeTries {
+			return config.Device{}, "", false, fmt.Errorf("%s not saved: %w", s.label, err)
+		}
+		if read, at, err = config.ReadDevice(path); err != nil {
+			return config.Device{}, "", false, fmt.Errorf("reading the device file again: %w", err)
+		}
+	}
+}
+
+// settingsPage is the page while it is open: the file as last read and its revision
+// (loaded false until then), and while a change is written, busy.
+type settingsPage struct {
+	read   config.Device
+	rev    string
+	loaded bool
+	busy   bool
+	note   string
+	list   widget.List
+	done   widget.Clickable
+	find   widget.Clickable
+	btns   map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
+
+	ruleSend    [][3]widget.Clickable
+	ruleDrop    []widget.Clickable
+	ruleMatch   widget.Editor
+	ruleSender  widget.Editor
+	ruleNew     int // the new rule's send: 0 inherit, 1 announce, 2 private
+	ruleNewBtns [3]widget.Clickable
+	addRule     widget.Clickable
+	codeDrop    []widget.Clickable
+	code, glyph widget.Editor
+	addCode     widget.Clickable
+	paletteDrop []widget.Clickable
+	paletteNew  widget.Editor
+	addPalette  widget.Clickable
+}
+
+// sends are a read rule's send as the page offers it.
+var sends = [3]string{"inherit", "announce", "private"}
+
+// sendOf is rule's send as the page offers it.
+func sendOf(r config.ReadRule) int {
+	switch {
+	case r.Send == nil:
+		return 0
+	case *r.Send:
+		return 1
+	}
+	return 2
+}
+
+// sendFrom is the page's send as a rule spells it.
+func sendFrom(i int) *bool {
+	if i == 0 {
+		return nil
+	}
+	return new(i == 1)
+}
+
+// settingsButton is the toolbar's Settings: the page, or back from it.
+func (u *ui) settingsButton(gtx C) D {
+	if u.nav.settings.Clicked(gtx) {
+		if u.settings == nil {
+			u.openSettings()
+		} else {
+			u.settings = nil
+		}
+	}
+	return u.button(gtx, &u.nav.settings, "Settings", true, u.settings != nil)
+}
+
+// openSettings opens the page, the device file read afresh.
+func (u *ui) openSettings() {
+	p := &settingsPage{list: widget.List{List: layout.List{Axis: layout.Vertical}}, btns: map[string][]widget.Clickable{}, ruleNew: 2}
+	for _, ed := range []*widget.Editor{&p.ruleMatch, &p.ruleSender, &p.code, &p.glyph, &p.paletteNew} {
+		singleLine(ed, "")
+	}
+	read, rev, err := config.ReadDevice(u.devicePath)
+	if err != nil {
+		p.note = "Could not read the device file: " + err.Error()
+	} else {
+		p.read, p.rev, p.loaded = read, rev, true
+	}
+	u.settings = p
+}
+
+// changeSetting writes key = now, as changeDevice does; what the window draws by follows.
+func (u *ui) changeSetting(key string, now any) {
+	p := u.settings
+	if p == nil || p.busy || !p.loaded {
+		return
+	}
+	s := deviceSettings[key]
+	p.busy, p.note = true, ""
+	shown, rev, path := p.read, p.rev, u.devicePath
+	go func() {
+		read, at, kept, err := changeDevice(path, shown, rev, s, now)
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		defer u.w.Invalidate()
+		p.busy = false
+		if err != nil {
+			p.note = err.Error()
+			return
+		}
+		p.read, p.rev = read, at
+		if kept {
+			p.note = s.label + " was changed elsewhere meanwhile: it is shown as it is now, and yours was not written."
+		}
+		drawn := read.Clone()
+		drawn.Keys.FillDefaults()
+		u.useSettings(u.pal, drawn)
+	}()
+}
+
+// buttons is key's clickables, n of them.
+func (p *settingsPage) buttons(key string, n int) []widget.Clickable {
+	if len(p.btns[key]) != n {
+		p.btns[key] = make([]widget.Clickable, n)
+	}
+	return p.btns[key]
+}
+
+// settingsClicks acts on the page's clicks before it is drawn: each changes one setting.
+func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
+	if p.done.Clicked(gtx) {
+		u.settings = nil
+		return
+	}
+	if p.find.Clicked(gtx) {
+		u.say("Reading what you write for its languages")
+		go u.offerLanguages(ctx, true)
+	}
+	for key, s := range deviceSettings {
+		btns := p.btns[key]
+		for i := range btns {
+			if !btns[i].Clicked(gtx) {
+				continue
+			}
+			switch {
+			case s.choices != nil:
+				u.changeSetting(key, s.choices[i].word)
+			default:
+				on, _ := s.get(p.read).(bool)
+				u.changeSetting(key, !on)
+			}
+		}
+	}
+	u.listClicks(gtx, p)
+}
+
+// listClicks acts on the read rules', the shortcodes' and the palette's rows and fields.
+func (u *ui) listClicks(gtx C, p *settingsPage) {
+	u.ruleClicks(gtx, p)
+	u.codeClicks(gtx, p)
+	u.paletteClicks(gtx, p)
+}
+
+// ruleClicks acts on the read rules: a send picked, Remove, a new rule added.
+func (u *ui) ruleClicks(gtx C, p *settingsPage) {
+	rules := p.read.Display.ReadRules
+	for i := range min(len(rules), len(p.ruleSend)) {
+		for j := range p.ruleSend[i] {
+			if p.ruleSend[i][j].Clicked(gtx) {
+				next := slices.Clone(rules)
+				next[i].Send = sendFrom(j)
+				u.changeSetting("read_rules", next)
+			}
+		}
+		if p.ruleDrop[i].Clicked(gtx) {
+			u.changeSetting("read_rules", slices.Delete(slices.Clone(rules), i, i+1))
+		}
+	}
+	for j := range p.ruleNewBtns {
+		if p.ruleNewBtns[j].Clicked(gtx) {
+			p.ruleNew = j
+		}
+	}
+	added, _ := submitted(gtx, &p.ruleMatch)
+	if s, _ := submitted(gtx, &p.ruleSender); s || p.addRule.Clicked(gtx) || added {
+		match, sender := strings.TrimSpace(p.ruleMatch.Text()), strings.TrimSpace(p.ruleSender.Text())
+		if match != "" || sender != "" {
+			u.changeSetting("read_rules", append(slices.Clone(rules), config.ReadRule{Match: match, Sender: sender, Send: sendFrom(p.ruleNew)}))
+			p.ruleMatch.SetText("")
+			p.ruleSender.SetText("")
+		}
+	}
+}
+
+// codeClicks acts on the shortcodes: Remove, a new one added.
+func (u *ui) codeClicks(gtx C, p *settingsPage) {
+	codes := slices.Sorted(maps.Keys(p.read.Display.Emoji.Extra))
+	for i := range min(len(codes), len(p.codeDrop)) {
+		if p.codeDrop[i].Clicked(gtx) {
+			next := maps.Clone(p.read.Display.Emoji.Extra)
+			delete(next, codes[i])
+			u.changeSetting("emoji_extra", next)
+		}
+	}
+	added, _ := submitted(gtx, &p.code)
+	if s, _ := submitted(gtx, &p.glyph); s || p.addCode.Clicked(gtx) || added {
+		name, glyph := strings.Trim(strings.TrimSpace(p.code.Text()), ":"), strings.TrimSpace(p.glyph.Text())
+		if name != "" && glyph != "" {
+			next := maps.Clone(p.read.Display.Emoji.Extra)
+			if next == nil {
+				next = map[string]string{}
+			}
+			next[name] = glyph
+			u.changeSetting("emoji_extra", next)
+			p.code.SetText("")
+			p.glyph.SetText("")
+		}
+	}
+}
+
+// paletteClicks acts on the palette: an emoji removed, a new one added.
+func (u *ui) paletteClicks(gtx C, p *settingsPage) {
+	static := p.read.Display.Reactions.Static
+	for i := range min(len(static), len(p.paletteDrop)) {
+		if p.paletteDrop[i].Clicked(gtx) {
+			u.changeSetting("reactions_static", slices.Delete(slices.Clone(static), i, i+1))
+		}
+	}
+	if s, _ := submitted(gtx, &p.paletteNew); s || p.addPalette.Clicked(gtx) {
+		if e := strings.TrimSpace(p.paletteNew.Text()); e != "" {
+			u.changeSetting("reactions_static", append(slices.Clone(static), e))
+			p.paletteNew.SetText("")
+		}
+	}
+}
+
+// settingsKey is a [keys] action while the page is open and none of its fields has the
+// focus: back closes it.
+func (u *ui) settingsKey(path string) bool {
+	if path == "nav.back" || path == "picker.close" {
+		u.settings = nil
+		return true
+	}
+	return false
+}
+
+// layoutSettings draws the page in the panes' place.
+func (u *ui) layoutSettings(ctx context.Context, gtx C) D {
+	p := u.settings
+	u.settingsClicks(ctx, gtx, p)
+	if u.settings != p {
+		return D{Size: gtx.Constraints.Max}
+	}
+	rows := []layout.Widget{
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, material.H5(u.th, "Settings").Layout),
+				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.done, "Done", true, false) }),
+			)
+		},
+		u.detail("This device's settings, shared with the terminal client (device.toml). Each change is saved at once."),
+	}
+	if p.note != "" {
+		rows = append(rows, u.detail(p.note))
+	}
+	if p.loaded {
+		rows = append(rows, u.settingRows(p)...)
+	}
+	return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx C) D {
+		return material.List(u.th, &p.list).Layout(gtx, len(rows), func(gtx C, i int) D {
+			return layout.Inset{Bottom: unit.Dp(6)}.Layout(gtx, rows[i])
+		})
+	})
+}
+
+// settingRows are the page's sections, as the desktop's: reading, writing, emoji,
+// spelling and completion.
+func (u *ui) settingRows(p *settingsPage) []layout.Widget {
+	head := func(text string) layout.Widget {
+		return func(gtx C) D { return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, text).Layout) }
+	}
+	rows := []layout.Widget{head("Reading"), u.settingRow(p, "send_receipts")}
+	rows = append(rows, u.ruleRows(p)...)
+	rows = append(rows, u.settingRow(p, "unread_line"),
+		head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
+		head("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
+	rows = append(rows, u.codeRows(p)...)
+	rows = append(rows, u.settingRow(p, "reactions_scope"))
+	rows = append(rows, u.paletteRows(p)...)
+	return append(rows,
+		head("Spelling"),
+		u.detail("Checked by kithd, with the dictionaries and your own words the terminal client uses."),
+		u.settingRow(p, "spell_underline"), u.settingRow(p, "rare_underline"), u.settingRow(p, "autocorrect"),
+		u.settingRow(p, "check_before_send"), u.settingRow(p, "rare_before_send"),
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.find, "Find dictionaries for what I write", !p.busy, false) }),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+				layout.Flexed(1, u.detail("reads every message kept here for its languages, and offers what they need")),
+			)
+		},
+		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
+	)
+}
+
+// detail is a line in the muted color.
+func (u *ui) detail(text string) layout.Widget {
+	return func(gtx C) D {
+		l := material.Body2(u.th, text)
+		l.Color = u.pal.muted
+		return l.Layout(gtx)
+	}
+}
+
+// settingRow is a flag's row (a click turns it) or a word's (its choices, the one it
+// holds on).
+func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
+	s := deviceSettings[key]
+	value := s.get(p.read)
+	if s.choices == nil {
+		btns := p.buttons(key, 1)
+		on, _ := value.(bool)
+		mark := "☐ "
+		if on {
+			mark = "☑ "
+		}
+		return func(gtx C) D { return u.cardRow(gtx, &btns[0], false, material.Body1(u.th, mark+s.label).Layout) }
+	}
+	btns := p.buttons(key, len(s.choices))
+	return func(gtx C) D {
+		children := []layout.FlexChild{layout.Rigid(material.Body1(u.th, s.label+"  ").Layout)}
+		what := ""
+		for i, c := range s.choices {
+			if c.word == value {
+				what = c.what
+			}
+			children = append(children, layout.Rigid(func(gtx C) D {
+				return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[i], c.word, !p.busy, c.word == value) })
+			}))
+		}
+		if what != "" {
+			children = append(children, layout.Rigid(u.detail("  "+what)))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+	}
+}
+
+// sendButtons is a rule's send, as three buttons, at on.
+func (u *ui) sendButtons(gtx C, btns *[3]widget.Clickable, on int, enabled bool) D {
+	children := make([]layout.FlexChild, len(sends))
+	for j, name := range sends {
+		children[j] = layout.Rigid(func(gtx C) D {
+			return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[j], name, enabled, j == on) })
+		})
+	}
+	return layout.Flex{}.Layout(gtx, children...)
+}
+
+// ruleRows are [[display.read_rule]]: each rule's room and sender, its send and Remove;
+// then a new rule's fields.
+func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
+	rules := p.read.Display.ReadRules
+	if len(p.ruleSend) != len(rules) {
+		p.ruleSend, p.ruleDrop = make([][3]widget.Clickable, len(rules)), make([]widget.Clickable, len(rules))
+	}
+	rows := []layout.Widget{u.detail(deviceSettings["read_rules"].label + " (the narrowest that names a room or a sender decides there)")}
+	for i, r := range rules {
+		where, from := cmp.Or(r.Match, "any room"), "from anyone"
+		if r.Sender != "" {
+			from = "from " + r.Sender
+		}
+		rows = append(rows, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, material.Body1(u.th, where+"  "+from).Layout),
+				layout.Rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleSend[i], sendOf(r), !p.busy) }),
+				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.ruleDrop[i], "Remove", !p.busy, false) }),
+			)
+		})
+	}
+	return append(rows, func(gtx C) D {
+		gap := layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleMatch, "room ID, space:, tag: or place:").Layout) }), gap,
+			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleSender, "sender ID (empty: anyone)").Layout) }), gap,
+			layout.Rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleNewBtns, p.ruleNew, true) }),
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addRule, "Add rule", !p.busy, false) }),
+		)
+	})
+}
+
+// codeRows are [display.emoji] extra: your own :shortcodes:, each with Remove; then a
+// new one's fields.
+func (u *ui) codeRows(p *settingsPage) []layout.Widget {
+	extra := p.read.Display.Emoji.Extra
+	codes := slices.Sorted(maps.Keys(extra))
+	if len(p.codeDrop) != len(codes) {
+		p.codeDrop = make([]widget.Clickable, len(codes))
+	}
+	rows := []layout.Widget{u.detail(deviceSettings["emoji_extra"].label)}
+	for i, name := range codes {
+		rows = append(rows, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, material.Body1(u.th, ":"+name+":  "+extra[name]).Layout),
+				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.codeDrop[i], "Remove", !p.busy, false) }),
+			)
+		})
+	}
+	return append(rows, func(gtx C) D {
+		gap := layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.code, "shortcode").Layout) }), gap,
+			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.glyph, "emoji").Layout) }), gap,
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addCode, "Add shortcode", !p.busy, false) }),
+		)
+	})
+}
+
+// paletteRows are [display.reactions] static: the emoji the quick palette starts from,
+// each with ×; then a new one's field.
+func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
+	static := p.read.Display.Reactions.Static
+	if len(p.paletteDrop) != len(static) {
+		p.paletteDrop = make([]widget.Clickable, len(static))
+	}
+	return []layout.Widget{
+		u.detail(deviceSettings["reactions_static"].label + " (none: the built-in ones)"),
+		func(gtx C) D {
+			children := make([]layout.FlexChild, 0, len(static))
+			for i, e := range static {
+				children = append(children, layout.Rigid(func(gtx C) D {
+					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &p.paletteDrop[i], e+" ×", !p.busy, false) })
+				}))
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		},
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.paletteNew, "emoji").Layout) }),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addPalette, "Add", !p.busy, false) }),
+			)
+		},
+	}
+}
