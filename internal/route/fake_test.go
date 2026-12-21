@@ -416,6 +416,21 @@ func (m *fakeMatrix) ExportRoomKeys(context.Context, domain.RoomOwner, string) (
 	return nil, nil
 }
 
+func (m *fakeMatrix) MatrixSessions(context.Context, domain.RoomOwner) ([]domain.MatrixSession, error) {
+	m.only("MatrixSessions")
+	return nil, nil
+}
+
+func (m *fakeMatrix) RenameMatrixSession(context.Context, domain.RoomOwner, string, string) error {
+	m.only("RenameMatrixSession")
+	return nil
+}
+
+func (m *fakeMatrix) SignOutMatrixSessions(context.Context, domain.RoomOwner, []string, string) error {
+	m.only("SignOutMatrixSessions")
+	return nil
+}
+
 func (m *fakeMatrix) ImportRoomKeys(context.Context, domain.RoomOwner, string, []byte) (int, int, error) {
 	m.only("ImportRoomKeys")
 	return 0, 0, nil

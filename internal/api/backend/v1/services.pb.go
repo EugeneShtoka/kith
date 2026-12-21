@@ -15929,6 +15929,368 @@ func (x *BootstrapKeyBackupResponse) GetIncomplete() string {
 	return ""
 }
 
+// MatrixSession is one session (device) logged in to a Matrix account, as its
+// homeserver lists it. current is the session kithd itself runs on.
+type MatrixSession struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name       string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	LastSeenIp string                 `protobuf:"bytes,3,opt,name=last_seen_ip,json=lastSeenIp,proto3" json:"last_seen_ip,omitempty"`
+	// last_seen is unset when the homeserver never saw it.
+	LastSeen      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
+	Current       bool                   `protobuf:"varint,5,opt,name=current,proto3" json:"current,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MatrixSession) Reset() {
+	*x = MatrixSession{}
+	mi := &file_backend_v1_services_proto_msgTypes[296]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MatrixSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MatrixSession) ProtoMessage() {}
+
+func (x *MatrixSession) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[296]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MatrixSession.ProtoReflect.Descriptor instead.
+func (*MatrixSession) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{296}
+}
+
+func (x *MatrixSession) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MatrixSession) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MatrixSession) GetLastSeenIp() string {
+	if x != nil {
+		return x.LastSeenIp
+	}
+	return ""
+}
+
+func (x *MatrixSession) GetLastSeen() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSeen
+	}
+	return nil
+}
+
+func (x *MatrixSession) GetCurrent() bool {
+	if x != nil {
+		return x.Current
+	}
+	return false
+}
+
+type MatrixSessionsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The Matrix account, as domain.AccountRooms writes it.
+	On            string `protobuf:"bytes,1,opt,name=on,proto3" json:"on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MatrixSessionsRequest) Reset() {
+	*x = MatrixSessionsRequest{}
+	mi := &file_backend_v1_services_proto_msgTypes[297]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MatrixSessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MatrixSessionsRequest) ProtoMessage() {}
+
+func (x *MatrixSessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[297]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MatrixSessionsRequest.ProtoReflect.Descriptor instead.
+func (*MatrixSessionsRequest) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{297}
+}
+
+func (x *MatrixSessionsRequest) GetOn() string {
+	if x != nil {
+		return x.On
+	}
+	return ""
+}
+
+type MatrixSessionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sessions      []*MatrixSession       `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MatrixSessionsResponse) Reset() {
+	*x = MatrixSessionsResponse{}
+	mi := &file_backend_v1_services_proto_msgTypes[298]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MatrixSessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MatrixSessionsResponse) ProtoMessage() {}
+
+func (x *MatrixSessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[298]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MatrixSessionsResponse.ProtoReflect.Descriptor instead.
+func (*MatrixSessionsResponse) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{298}
+}
+
+func (x *MatrixSessionsResponse) GetSessions() []*MatrixSession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+type RenameMatrixSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	On            string                 `protobuf:"bytes,1,opt,name=on,proto3" json:"on,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenameMatrixSessionRequest) Reset() {
+	*x = RenameMatrixSessionRequest{}
+	mi := &file_backend_v1_services_proto_msgTypes[299]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenameMatrixSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenameMatrixSessionRequest) ProtoMessage() {}
+
+func (x *RenameMatrixSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[299]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenameMatrixSessionRequest.ProtoReflect.Descriptor instead.
+func (*RenameMatrixSessionRequest) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{299}
+}
+
+func (x *RenameMatrixSessionRequest) GetOn() string {
+	if x != nil {
+		return x.On
+	}
+	return ""
+}
+
+func (x *RenameMatrixSessionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RenameMatrixSessionRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type RenameMatrixSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenameMatrixSessionResponse) Reset() {
+	*x = RenameMatrixSessionResponse{}
+	mi := &file_backend_v1_services_proto_msgTypes[300]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenameMatrixSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenameMatrixSessionResponse) ProtoMessage() {}
+
+func (x *RenameMatrixSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[300]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenameMatrixSessionResponse.ProtoReflect.Descriptor instead.
+func (*RenameMatrixSessionResponse) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{300}
+}
+
+// SignOutMatrixSessionsRequest ends other sessions of the account; password is the
+// account password the homeserver asks for (UIA).
+type SignOutMatrixSessionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	On            string                 `protobuf:"bytes,1,opt,name=on,proto3" json:"on,omitempty"`
+	Ids           []string               `protobuf:"bytes,2,rep,name=ids,proto3" json:"ids,omitempty"`
+	Password      string                 `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignOutMatrixSessionsRequest) Reset() {
+	*x = SignOutMatrixSessionsRequest{}
+	mi := &file_backend_v1_services_proto_msgTypes[301]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignOutMatrixSessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignOutMatrixSessionsRequest) ProtoMessage() {}
+
+func (x *SignOutMatrixSessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[301]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignOutMatrixSessionsRequest.ProtoReflect.Descriptor instead.
+func (*SignOutMatrixSessionsRequest) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{301}
+}
+
+func (x *SignOutMatrixSessionsRequest) GetOn() string {
+	if x != nil {
+		return x.On
+	}
+	return ""
+}
+
+func (x *SignOutMatrixSessionsRequest) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+func (x *SignOutMatrixSessionsRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type SignOutMatrixSessionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignOutMatrixSessionsResponse) Reset() {
+	*x = SignOutMatrixSessionsResponse{}
+	mi := &file_backend_v1_services_proto_msgTypes[302]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignOutMatrixSessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignOutMatrixSessionsResponse) ProtoMessage() {}
+
+func (x *SignOutMatrixSessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_v1_services_proto_msgTypes[302]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignOutMatrixSessionsResponse.ProtoReflect.Descriptor instead.
+func (*SignOutMatrixSessionsResponse) Descriptor() ([]byte, []int) {
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{302}
+}
+
 type CheckSpellingRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The draft as typed.
@@ -15939,7 +16301,7 @@ type CheckSpellingRequest struct {
 
 func (x *CheckSpellingRequest) Reset() {
 	*x = CheckSpellingRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[296]
+	mi := &file_backend_v1_services_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15951,7 +16313,7 @@ func (x *CheckSpellingRequest) String() string {
 func (*CheckSpellingRequest) ProtoMessage() {}
 
 func (x *CheckSpellingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[296]
+	mi := &file_backend_v1_services_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15964,7 +16326,7 @@ func (x *CheckSpellingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckSpellingRequest.ProtoReflect.Descriptor instead.
 func (*CheckSpellingRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{296}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *CheckSpellingRequest) GetText() string {
@@ -15993,7 +16355,7 @@ type Misspelling struct {
 
 func (x *Misspelling) Reset() {
 	*x = Misspelling{}
-	mi := &file_backend_v1_services_proto_msgTypes[297]
+	mi := &file_backend_v1_services_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16005,7 +16367,7 @@ func (x *Misspelling) String() string {
 func (*Misspelling) ProtoMessage() {}
 
 func (x *Misspelling) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[297]
+	mi := &file_backend_v1_services_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16018,7 +16380,7 @@ func (x *Misspelling) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Misspelling.ProtoReflect.Descriptor instead.
 func (*Misspelling) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{297}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *Misspelling) GetWord() string {
@@ -16072,7 +16434,7 @@ type CheckSpellingResponse struct {
 
 func (x *CheckSpellingResponse) Reset() {
 	*x = CheckSpellingResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[298]
+	mi := &file_backend_v1_services_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16084,7 +16446,7 @@ func (x *CheckSpellingResponse) String() string {
 func (*CheckSpellingResponse) ProtoMessage() {}
 
 func (x *CheckSpellingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[298]
+	mi := &file_backend_v1_services_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16097,7 +16459,7 @@ func (x *CheckSpellingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckSpellingResponse.ProtoReflect.Descriptor instead.
 func (*CheckSpellingResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{298}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *CheckSpellingResponse) GetMisspellings() []*Misspelling {
@@ -16119,7 +16481,7 @@ type LearnWordRequest struct {
 
 func (x *LearnWordRequest) Reset() {
 	*x = LearnWordRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[299]
+	mi := &file_backend_v1_services_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16131,7 +16493,7 @@ func (x *LearnWordRequest) String() string {
 func (*LearnWordRequest) ProtoMessage() {}
 
 func (x *LearnWordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[299]
+	mi := &file_backend_v1_services_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16144,7 +16506,7 @@ func (x *LearnWordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LearnWordRequest.ProtoReflect.Descriptor instead.
 func (*LearnWordRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{299}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *LearnWordRequest) GetWord() string {
@@ -16169,7 +16531,7 @@ type LearnWordResponse struct {
 
 func (x *LearnWordResponse) Reset() {
 	*x = LearnWordResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[300]
+	mi := &file_backend_v1_services_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16181,7 +16543,7 @@ func (x *LearnWordResponse) String() string {
 func (*LearnWordResponse) ProtoMessage() {}
 
 func (x *LearnWordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[300]
+	mi := &file_backend_v1_services_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16194,7 +16556,7 @@ func (x *LearnWordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LearnWordResponse.ProtoReflect.Descriptor instead.
 func (*LearnWordResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{300}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{307}
 }
 
 type AllowRareWordRequest struct {
@@ -16207,7 +16569,7 @@ type AllowRareWordRequest struct {
 
 func (x *AllowRareWordRequest) Reset() {
 	*x = AllowRareWordRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[301]
+	mi := &file_backend_v1_services_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16219,7 +16581,7 @@ func (x *AllowRareWordRequest) String() string {
 func (*AllowRareWordRequest) ProtoMessage() {}
 
 func (x *AllowRareWordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[301]
+	mi := &file_backend_v1_services_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16232,7 +16594,7 @@ func (x *AllowRareWordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllowRareWordRequest.ProtoReflect.Descriptor instead.
 func (*AllowRareWordRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{301}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *AllowRareWordRequest) GetWord() string {
@@ -16250,7 +16612,7 @@ type AllowRareWordResponse struct {
 
 func (x *AllowRareWordResponse) Reset() {
 	*x = AllowRareWordResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[302]
+	mi := &file_backend_v1_services_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16262,7 +16624,7 @@ func (x *AllowRareWordResponse) String() string {
 func (*AllowRareWordResponse) ProtoMessage() {}
 
 func (x *AllowRareWordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[302]
+	mi := &file_backend_v1_services_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16275,7 +16637,7 @@ func (x *AllowRareWordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllowRareWordResponse.ProtoReflect.Descriptor instead.
 func (*AllowRareWordResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{302}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{309}
 }
 
 type InstallDictionaryRequest struct {
@@ -16288,7 +16650,7 @@ type InstallDictionaryRequest struct {
 
 func (x *InstallDictionaryRequest) Reset() {
 	*x = InstallDictionaryRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[303]
+	mi := &file_backend_v1_services_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16300,7 +16662,7 @@ func (x *InstallDictionaryRequest) String() string {
 func (*InstallDictionaryRequest) ProtoMessage() {}
 
 func (x *InstallDictionaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[303]
+	mi := &file_backend_v1_services_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16313,7 +16675,7 @@ func (x *InstallDictionaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallDictionaryRequest.ProtoReflect.Descriptor instead.
 func (*InstallDictionaryRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{303}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *InstallDictionaryRequest) GetTag() string {
@@ -16331,7 +16693,7 @@ type InstallDictionaryResponse struct {
 
 func (x *InstallDictionaryResponse) Reset() {
 	*x = InstallDictionaryResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[304]
+	mi := &file_backend_v1_services_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16343,7 +16705,7 @@ func (x *InstallDictionaryResponse) String() string {
 func (*InstallDictionaryResponse) ProtoMessage() {}
 
 func (x *InstallDictionaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[304]
+	mi := &file_backend_v1_services_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16356,7 +16718,7 @@ func (x *InstallDictionaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallDictionaryResponse.ProtoReflect.Descriptor instead.
 func (*InstallDictionaryResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{304}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{311}
 }
 
 type InstallFrequenciesRequest struct {
@@ -16368,7 +16730,7 @@ type InstallFrequenciesRequest struct {
 
 func (x *InstallFrequenciesRequest) Reset() {
 	*x = InstallFrequenciesRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[305]
+	mi := &file_backend_v1_services_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16380,7 +16742,7 @@ func (x *InstallFrequenciesRequest) String() string {
 func (*InstallFrequenciesRequest) ProtoMessage() {}
 
 func (x *InstallFrequenciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[305]
+	mi := &file_backend_v1_services_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16393,7 +16755,7 @@ func (x *InstallFrequenciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallFrequenciesRequest.ProtoReflect.Descriptor instead.
 func (*InstallFrequenciesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{305}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *InstallFrequenciesRequest) GetTag() string {
@@ -16411,7 +16773,7 @@ type InstallFrequenciesResponse struct {
 
 func (x *InstallFrequenciesResponse) Reset() {
 	*x = InstallFrequenciesResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[306]
+	mi := &file_backend_v1_services_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16423,7 +16785,7 @@ func (x *InstallFrequenciesResponse) String() string {
 func (*InstallFrequenciesResponse) ProtoMessage() {}
 
 func (x *InstallFrequenciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[306]
+	mi := &file_backend_v1_services_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16436,7 +16798,7 @@ func (x *InstallFrequenciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallFrequenciesResponse.ProtoReflect.Descriptor instead.
 func (*InstallFrequenciesResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{306}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{313}
 }
 
 type InstallModelRequest struct {
@@ -16449,7 +16811,7 @@ type InstallModelRequest struct {
 
 func (x *InstallModelRequest) Reset() {
 	*x = InstallModelRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[307]
+	mi := &file_backend_v1_services_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16461,7 +16823,7 @@ func (x *InstallModelRequest) String() string {
 func (*InstallModelRequest) ProtoMessage() {}
 
 func (x *InstallModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[307]
+	mi := &file_backend_v1_services_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16474,7 +16836,7 @@ func (x *InstallModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallModelRequest.ProtoReflect.Descriptor instead.
 func (*InstallModelRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{307}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *InstallModelRequest) GetTag() string {
@@ -16492,7 +16854,7 @@ type InstallModelResponse struct {
 
 func (x *InstallModelResponse) Reset() {
 	*x = InstallModelResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[308]
+	mi := &file_backend_v1_services_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16504,7 +16866,7 @@ func (x *InstallModelResponse) String() string {
 func (*InstallModelResponse) ProtoMessage() {}
 
 func (x *InstallModelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[308]
+	mi := &file_backend_v1_services_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16517,7 +16879,7 @@ func (x *InstallModelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallModelResponse.ProtoReflect.Descriptor instead.
 func (*InstallModelResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{308}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{315}
 }
 
 type DetectModelRequest struct {
@@ -16528,7 +16890,7 @@ type DetectModelRequest struct {
 
 func (x *DetectModelRequest) Reset() {
 	*x = DetectModelRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[309]
+	mi := &file_backend_v1_services_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16540,7 +16902,7 @@ func (x *DetectModelRequest) String() string {
 func (*DetectModelRequest) ProtoMessage() {}
 
 func (x *DetectModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[309]
+	mi := &file_backend_v1_services_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16553,7 +16915,7 @@ func (x *DetectModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectModelRequest.ProtoReflect.Descriptor instead.
 func (*DetectModelRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{309}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{316}
 }
 
 // ModelCandidate is the local completion model with the evidence behind it, so the
@@ -16575,7 +16937,7 @@ type ModelCandidate struct {
 
 func (x *ModelCandidate) Reset() {
 	*x = ModelCandidate{}
-	mi := &file_backend_v1_services_proto_msgTypes[310]
+	mi := &file_backend_v1_services_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16587,7 +16949,7 @@ func (x *ModelCandidate) String() string {
 func (*ModelCandidate) ProtoMessage() {}
 
 func (x *ModelCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[310]
+	mi := &file_backend_v1_services_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16600,7 +16962,7 @@ func (x *ModelCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCandidate.ProtoReflect.Descriptor instead.
 func (*ModelCandidate) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{310}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *ModelCandidate) GetTag() string {
@@ -16646,7 +17008,7 @@ type DetectModelResponse struct {
 
 func (x *DetectModelResponse) Reset() {
 	*x = DetectModelResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[311]
+	mi := &file_backend_v1_services_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16658,7 +17020,7 @@ func (x *DetectModelResponse) String() string {
 func (*DetectModelResponse) ProtoMessage() {}
 
 func (x *DetectModelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[311]
+	mi := &file_backend_v1_services_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16671,7 +17033,7 @@ func (x *DetectModelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectModelResponse.ProtoReflect.Descriptor instead.
 func (*DetectModelResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{311}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{318}
 }
 
 func (x *DetectModelResponse) GetCandidate() *ModelCandidate {
@@ -16706,7 +17068,7 @@ type DetectLanguagesRequest struct {
 
 func (x *DetectLanguagesRequest) Reset() {
 	*x = DetectLanguagesRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[312]
+	mi := &file_backend_v1_services_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16718,7 +17080,7 @@ func (x *DetectLanguagesRequest) String() string {
 func (*DetectLanguagesRequest) ProtoMessage() {}
 
 func (x *DetectLanguagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[312]
+	mi := &file_backend_v1_services_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16731,7 +17093,7 @@ func (x *DetectLanguagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectLanguagesRequest.ProtoReflect.Descriptor instead.
 func (*DetectLanguagesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{312}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *DetectLanguagesRequest) GetOwed() bool {
@@ -16761,7 +17123,7 @@ type LanguageCandidate struct {
 
 func (x *LanguageCandidate) Reset() {
 	*x = LanguageCandidate{}
-	mi := &file_backend_v1_services_proto_msgTypes[313]
+	mi := &file_backend_v1_services_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16773,7 +17135,7 @@ func (x *LanguageCandidate) String() string {
 func (*LanguageCandidate) ProtoMessage() {}
 
 func (x *LanguageCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[313]
+	mi := &file_backend_v1_services_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16786,7 +17148,7 @@ func (x *LanguageCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LanguageCandidate.ProtoReflect.Descriptor instead.
 func (*LanguageCandidate) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{313}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *LanguageCandidate) GetTag() string {
@@ -16839,7 +17201,7 @@ type DetectLanguagesResponse struct {
 
 func (x *DetectLanguagesResponse) Reset() {
 	*x = DetectLanguagesResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[314]
+	mi := &file_backend_v1_services_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16851,7 +17213,7 @@ func (x *DetectLanguagesResponse) String() string {
 func (*DetectLanguagesResponse) ProtoMessage() {}
 
 func (x *DetectLanguagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[314]
+	mi := &file_backend_v1_services_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16864,7 +17226,7 @@ func (x *DetectLanguagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectLanguagesResponse.ProtoReflect.Descriptor instead.
 func (*DetectLanguagesResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{314}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *DetectLanguagesResponse) GetCandidates() []*LanguageCandidate {
@@ -16911,7 +17273,7 @@ type FrequencyCandidate struct {
 
 func (x *FrequencyCandidate) Reset() {
 	*x = FrequencyCandidate{}
-	mi := &file_backend_v1_services_proto_msgTypes[315]
+	mi := &file_backend_v1_services_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16923,7 +17285,7 @@ func (x *FrequencyCandidate) String() string {
 func (*FrequencyCandidate) ProtoMessage() {}
 
 func (x *FrequencyCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[315]
+	mi := &file_backend_v1_services_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16936,7 +17298,7 @@ func (x *FrequencyCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FrequencyCandidate.ProtoReflect.Descriptor instead.
 func (*FrequencyCandidate) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{315}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *FrequencyCandidate) GetTag() string {
@@ -17004,7 +17366,7 @@ type SetDNDRequest struct {
 
 func (x *SetDNDRequest) Reset() {
 	*x = SetDNDRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[316]
+	mi := &file_backend_v1_services_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17016,7 +17378,7 @@ func (x *SetDNDRequest) String() string {
 func (*SetDNDRequest) ProtoMessage() {}
 
 func (x *SetDNDRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[316]
+	mi := &file_backend_v1_services_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17029,7 +17391,7 @@ func (x *SetDNDRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDNDRequest.ProtoReflect.Descriptor instead.
 func (*SetDNDRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{316}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *SetDNDRequest) GetRule() *TempRule {
@@ -17052,7 +17414,7 @@ type ClearDNDRequest struct {
 
 func (x *ClearDNDRequest) Reset() {
 	*x = ClearDNDRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[317]
+	mi := &file_backend_v1_services_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17064,7 +17426,7 @@ func (x *ClearDNDRequest) String() string {
 func (*ClearDNDRequest) ProtoMessage() {}
 
 func (x *ClearDNDRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[317]
+	mi := &file_backend_v1_services_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17077,7 +17439,7 @@ func (x *ClearDNDRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearDNDRequest.ProtoReflect.Descriptor instead.
 func (*ClearDNDRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{317}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *ClearDNDRequest) GetMatch() string {
@@ -17109,7 +17471,7 @@ type DNDRequest struct {
 
 func (x *DNDRequest) Reset() {
 	*x = DNDRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[318]
+	mi := &file_backend_v1_services_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17121,7 +17483,7 @@ func (x *DNDRequest) String() string {
 func (*DNDRequest) ProtoMessage() {}
 
 func (x *DNDRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[318]
+	mi := &file_backend_v1_services_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17134,7 +17496,7 @@ func (x *DNDRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DNDRequest.ProtoReflect.Descriptor instead.
 func (*DNDRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{318}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{325}
 }
 
 // Every method that touches do-not-disturb answers with the whole set of entries in
@@ -17149,7 +17511,7 @@ type SetDNDResponse struct {
 
 func (x *SetDNDResponse) Reset() {
 	*x = SetDNDResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[319]
+	mi := &file_backend_v1_services_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17161,7 +17523,7 @@ func (x *SetDNDResponse) String() string {
 func (*SetDNDResponse) ProtoMessage() {}
 
 func (x *SetDNDResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[319]
+	mi := &file_backend_v1_services_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17174,7 +17536,7 @@ func (x *SetDNDResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDNDResponse.ProtoReflect.Descriptor instead.
 func (*SetDNDResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{319}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *SetDNDResponse) GetRules() []*TempRule {
@@ -17193,7 +17555,7 @@ type ClearDNDResponse struct {
 
 func (x *ClearDNDResponse) Reset() {
 	*x = ClearDNDResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[320]
+	mi := &file_backend_v1_services_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17205,7 +17567,7 @@ func (x *ClearDNDResponse) String() string {
 func (*ClearDNDResponse) ProtoMessage() {}
 
 func (x *ClearDNDResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[320]
+	mi := &file_backend_v1_services_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17218,7 +17580,7 @@ func (x *ClearDNDResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearDNDResponse.ProtoReflect.Descriptor instead.
 func (*ClearDNDResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{320}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *ClearDNDResponse) GetRules() []*TempRule {
@@ -17237,7 +17599,7 @@ type DNDResponse struct {
 
 func (x *DNDResponse) Reset() {
 	*x = DNDResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[321]
+	mi := &file_backend_v1_services_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17249,7 +17611,7 @@ func (x *DNDResponse) String() string {
 func (*DNDResponse) ProtoMessage() {}
 
 func (x *DNDResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[321]
+	mi := &file_backend_v1_services_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17262,7 +17624,7 @@ func (x *DNDResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DNDResponse.ProtoReflect.Descriptor instead.
 func (*DNDResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{321}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *DNDResponse) GetRules() []*TempRule {
@@ -17280,7 +17642,7 @@ type ReloadConfigRequest struct {
 
 func (x *ReloadConfigRequest) Reset() {
 	*x = ReloadConfigRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[322]
+	mi := &file_backend_v1_services_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17292,7 +17654,7 @@ func (x *ReloadConfigRequest) String() string {
 func (*ReloadConfigRequest) ProtoMessage() {}
 
 func (x *ReloadConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[322]
+	mi := &file_backend_v1_services_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17305,7 +17667,7 @@ func (x *ReloadConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReloadConfigRequest.ProtoReflect.Descriptor instead.
 func (*ReloadConfigRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{322}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{329}
 }
 
 type ReloadConfigResponse struct {
@@ -17316,7 +17678,7 @@ type ReloadConfigResponse struct {
 
 func (x *ReloadConfigResponse) Reset() {
 	*x = ReloadConfigResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[323]
+	mi := &file_backend_v1_services_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17328,7 +17690,7 @@ func (x *ReloadConfigResponse) String() string {
 func (*ReloadConfigResponse) ProtoMessage() {}
 
 func (x *ReloadConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[323]
+	mi := &file_backend_v1_services_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17341,7 +17703,7 @@ func (x *ReloadConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReloadConfigResponse.ProtoReflect.Descriptor instead.
 func (*ReloadConfigResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{323}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{330}
 }
 
 type CheckConfigRequest struct {
@@ -17354,7 +17716,7 @@ type CheckConfigRequest struct {
 
 func (x *CheckConfigRequest) Reset() {
 	*x = CheckConfigRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[324]
+	mi := &file_backend_v1_services_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17366,7 +17728,7 @@ func (x *CheckConfigRequest) String() string {
 func (*CheckConfigRequest) ProtoMessage() {}
 
 func (x *CheckConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[324]
+	mi := &file_backend_v1_services_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17379,7 +17741,7 @@ func (x *CheckConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckConfigRequest.ProtoReflect.Descriptor instead.
 func (*CheckConfigRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{324}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *CheckConfigRequest) GetConfig() string {
@@ -17397,7 +17759,7 @@ type CheckConfigResponse struct {
 
 func (x *CheckConfigResponse) Reset() {
 	*x = CheckConfigResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[325]
+	mi := &file_backend_v1_services_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17409,7 +17771,7 @@ func (x *CheckConfigResponse) String() string {
 func (*CheckConfigResponse) ProtoMessage() {}
 
 func (x *CheckConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[325]
+	mi := &file_backend_v1_services_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17422,7 +17784,7 @@ func (x *CheckConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckConfigResponse.ProtoReflect.Descriptor instead.
 func (*CheckConfigResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{325}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{332}
 }
 
 // GroupingDiff is what copying one grouping (a Telegram folder) into its tag would
@@ -17441,7 +17803,7 @@ type GroupingDiff struct {
 
 func (x *GroupingDiff) Reset() {
 	*x = GroupingDiff{}
-	mi := &file_backend_v1_services_proto_msgTypes[326]
+	mi := &file_backend_v1_services_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17453,7 +17815,7 @@ func (x *GroupingDiff) String() string {
 func (*GroupingDiff) ProtoMessage() {}
 
 func (x *GroupingDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[326]
+	mi := &file_backend_v1_services_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17466,7 +17828,7 @@ func (x *GroupingDiff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupingDiff.ProtoReflect.Descriptor instead.
 func (*GroupingDiff) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{326}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *GroupingDiff) GetName() string {
@@ -17521,7 +17883,7 @@ type PreviewGroupingsRequest struct {
 
 func (x *PreviewGroupingsRequest) Reset() {
 	*x = PreviewGroupingsRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[327]
+	mi := &file_backend_v1_services_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17533,7 +17895,7 @@ func (x *PreviewGroupingsRequest) String() string {
 func (*PreviewGroupingsRequest) ProtoMessage() {}
 
 func (x *PreviewGroupingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[327]
+	mi := &file_backend_v1_services_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17546,7 +17908,7 @@ func (x *PreviewGroupingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewGroupingsRequest.ProtoReflect.Descriptor instead.
 func (*PreviewGroupingsRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{327}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *PreviewGroupingsRequest) GetNetwork() string {
@@ -17572,7 +17934,7 @@ type PreviewGroupingsResponse struct {
 
 func (x *PreviewGroupingsResponse) Reset() {
 	*x = PreviewGroupingsResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[328]
+	mi := &file_backend_v1_services_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17584,7 +17946,7 @@ func (x *PreviewGroupingsResponse) String() string {
 func (*PreviewGroupingsResponse) ProtoMessage() {}
 
 func (x *PreviewGroupingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[328]
+	mi := &file_backend_v1_services_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17597,7 +17959,7 @@ func (x *PreviewGroupingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewGroupingsResponse.ProtoReflect.Descriptor instead.
 func (*PreviewGroupingsResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{328}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *PreviewGroupingsResponse) GetGroupings() []*GroupingDiff {
@@ -17618,7 +17980,7 @@ type ApplyGroupingsRequest struct {
 
 func (x *ApplyGroupingsRequest) Reset() {
 	*x = ApplyGroupingsRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[329]
+	mi := &file_backend_v1_services_proto_msgTypes[336]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17630,7 +17992,7 @@ func (x *ApplyGroupingsRequest) String() string {
 func (*ApplyGroupingsRequest) ProtoMessage() {}
 
 func (x *ApplyGroupingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[329]
+	mi := &file_backend_v1_services_proto_msgTypes[336]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17643,7 +18005,7 @@ func (x *ApplyGroupingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyGroupingsRequest.ProtoReflect.Descriptor instead.
 func (*ApplyGroupingsRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{329}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{336}
 }
 
 func (x *ApplyGroupingsRequest) GetNetwork() string {
@@ -17675,7 +18037,7 @@ type ApplyGroupingsResponse struct {
 
 func (x *ApplyGroupingsResponse) Reset() {
 	*x = ApplyGroupingsResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[330]
+	mi := &file_backend_v1_services_proto_msgTypes[337]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17687,7 +18049,7 @@ func (x *ApplyGroupingsResponse) String() string {
 func (*ApplyGroupingsResponse) ProtoMessage() {}
 
 func (x *ApplyGroupingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[330]
+	mi := &file_backend_v1_services_proto_msgTypes[337]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17700,7 +18062,7 @@ func (x *ApplyGroupingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyGroupingsResponse.ProtoReflect.Descriptor instead.
 func (*ApplyGroupingsResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{330}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{337}
 }
 
 // A chat a phone exported (WhatsApp's Export chat), zipped or not, is imported from an
@@ -17717,7 +18079,7 @@ type PreviewChatImportRequest struct {
 
 func (x *PreviewChatImportRequest) Reset() {
 	*x = PreviewChatImportRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[331]
+	mi := &file_backend_v1_services_proto_msgTypes[338]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17729,7 +18091,7 @@ func (x *PreviewChatImportRequest) String() string {
 func (*PreviewChatImportRequest) ProtoMessage() {}
 
 func (x *PreviewChatImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[331]
+	mi := &file_backend_v1_services_proto_msgTypes[338]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17742,7 +18104,7 @@ func (x *PreviewChatImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewChatImportRequest.ProtoReflect.Descriptor instead.
 func (*PreviewChatImportRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{331}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{338}
 }
 
 func (x *PreviewChatImportRequest) GetUploadId() string {
@@ -17772,7 +18134,7 @@ type PreviewChatImportResponse struct {
 
 func (x *PreviewChatImportResponse) Reset() {
 	*x = PreviewChatImportResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[332]
+	mi := &file_backend_v1_services_proto_msgTypes[339]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17784,7 +18146,7 @@ func (x *PreviewChatImportResponse) String() string {
 func (*PreviewChatImportResponse) ProtoMessage() {}
 
 func (x *PreviewChatImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[332]
+	mi := &file_backend_v1_services_proto_msgTypes[339]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17797,7 +18159,7 @@ func (x *PreviewChatImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewChatImportResponse.ProtoReflect.Descriptor instead.
 func (*PreviewChatImportResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{332}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{339}
 }
 
 func (x *PreviewChatImportResponse) GetTitle() string {
@@ -17848,7 +18210,7 @@ type ExportRoom struct {
 
 func (x *ExportRoom) Reset() {
 	*x = ExportRoom{}
-	mi := &file_backend_v1_services_proto_msgTypes[333]
+	mi := &file_backend_v1_services_proto_msgTypes[340]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17860,7 +18222,7 @@ func (x *ExportRoom) String() string {
 func (*ExportRoom) ProtoMessage() {}
 
 func (x *ExportRoom) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[333]
+	mi := &file_backend_v1_services_proto_msgTypes[340]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17873,7 +18235,7 @@ func (x *ExportRoom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportRoom.ProtoReflect.Descriptor instead.
 func (*ExportRoom) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{333}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{340}
 }
 
 func (x *ExportRoom) GetRoomId() string {
@@ -17915,7 +18277,7 @@ type ChatImportSendersRequest struct {
 
 func (x *ChatImportSendersRequest) Reset() {
 	*x = ChatImportSendersRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[334]
+	mi := &file_backend_v1_services_proto_msgTypes[341]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17927,7 +18289,7 @@ func (x *ChatImportSendersRequest) String() string {
 func (*ChatImportSendersRequest) ProtoMessage() {}
 
 func (x *ChatImportSendersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[334]
+	mi := &file_backend_v1_services_proto_msgTypes[341]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17940,7 +18302,7 @@ func (x *ChatImportSendersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatImportSendersRequest.ProtoReflect.Descriptor instead.
 func (*ChatImportSendersRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{334}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{341}
 }
 
 func (x *ChatImportSendersRequest) GetUploadId() string {
@@ -17975,7 +18337,7 @@ type ChatImportSendersResponse struct {
 
 func (x *ChatImportSendersResponse) Reset() {
 	*x = ChatImportSendersResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[335]
+	mi := &file_backend_v1_services_proto_msgTypes[342]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17987,7 +18349,7 @@ func (x *ChatImportSendersResponse) String() string {
 func (*ChatImportSendersResponse) ProtoMessage() {}
 
 func (x *ChatImportSendersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[335]
+	mi := &file_backend_v1_services_proto_msgTypes[342]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18000,7 +18362,7 @@ func (x *ChatImportSendersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatImportSendersResponse.ProtoReflect.Descriptor instead.
 func (*ChatImportSendersResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{335}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{342}
 }
 
 func (x *ChatImportSendersResponse) GetSenders() []*ExportSender {
@@ -18037,7 +18399,7 @@ type ExportSender struct {
 
 func (x *ExportSender) Reset() {
 	*x = ExportSender{}
-	mi := &file_backend_v1_services_proto_msgTypes[336]
+	mi := &file_backend_v1_services_proto_msgTypes[343]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18049,7 +18411,7 @@ func (x *ExportSender) String() string {
 func (*ExportSender) ProtoMessage() {}
 
 func (x *ExportSender) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[336]
+	mi := &file_backend_v1_services_proto_msgTypes[343]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18062,7 +18424,7 @@ func (x *ExportSender) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSender.ProtoReflect.Descriptor instead.
 func (*ExportSender) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{336}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{343}
 }
 
 func (x *ExportSender) GetName() string {
@@ -18107,7 +18469,7 @@ type ApplyChatImportRequest struct {
 
 func (x *ApplyChatImportRequest) Reset() {
 	*x = ApplyChatImportRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[337]
+	mi := &file_backend_v1_services_proto_msgTypes[344]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18119,7 +18481,7 @@ func (x *ApplyChatImportRequest) String() string {
 func (*ApplyChatImportRequest) ProtoMessage() {}
 
 func (x *ApplyChatImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[337]
+	mi := &file_backend_v1_services_proto_msgTypes[344]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18132,7 +18494,7 @@ func (x *ApplyChatImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyChatImportRequest.ProtoReflect.Descriptor instead.
 func (*ApplyChatImportRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{337}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{344}
 }
 
 func (x *ApplyChatImportRequest) GetUploadId() string {
@@ -18172,7 +18534,7 @@ type ApplyChatImportResponse struct {
 
 func (x *ApplyChatImportResponse) Reset() {
 	*x = ApplyChatImportResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[338]
+	mi := &file_backend_v1_services_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18184,7 +18546,7 @@ func (x *ApplyChatImportResponse) String() string {
 func (*ApplyChatImportResponse) ProtoMessage() {}
 
 func (x *ApplyChatImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[338]
+	mi := &file_backend_v1_services_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18197,7 +18559,7 @@ func (x *ApplyChatImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyChatImportResponse.ProtoReflect.Descriptor instead.
 func (*ApplyChatImportResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{338}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{345}
 }
 
 func (x *ApplyChatImportResponse) GetAdded() int32 {
@@ -18215,7 +18577,7 @@ type GetConfigRequest struct {
 
 func (x *GetConfigRequest) Reset() {
 	*x = GetConfigRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[339]
+	mi := &file_backend_v1_services_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18227,7 +18589,7 @@ func (x *GetConfigRequest) String() string {
 func (*GetConfigRequest) ProtoMessage() {}
 
 func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[339]
+	mi := &file_backend_v1_services_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18240,7 +18602,7 @@ func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetConfigRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{339}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{346}
 }
 
 // GetConfigResponse is the configuration the daemon runs with, and the revision of the
@@ -18255,7 +18617,7 @@ type GetConfigResponse struct {
 
 func (x *GetConfigResponse) Reset() {
 	*x = GetConfigResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[340]
+	mi := &file_backend_v1_services_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18267,7 +18629,7 @@ func (x *GetConfigResponse) String() string {
 func (*GetConfigResponse) ProtoMessage() {}
 
 func (x *GetConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[340]
+	mi := &file_backend_v1_services_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18280,7 +18642,7 @@ func (x *GetConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetConfigResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{340}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{347}
 }
 
 func (x *GetConfigResponse) GetConfig() string {
@@ -18310,7 +18672,7 @@ type UpdateConfigRequest struct {
 
 func (x *UpdateConfigRequest) Reset() {
 	*x = UpdateConfigRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[341]
+	mi := &file_backend_v1_services_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18322,7 +18684,7 @@ func (x *UpdateConfigRequest) String() string {
 func (*UpdateConfigRequest) ProtoMessage() {}
 
 func (x *UpdateConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[341]
+	mi := &file_backend_v1_services_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18335,7 +18697,7 @@ func (x *UpdateConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConfigRequest.ProtoReflect.Descriptor instead.
 func (*UpdateConfigRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{341}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{348}
 }
 
 func (x *UpdateConfigRequest) GetBaseRevision() string {
@@ -18361,7 +18723,7 @@ type UpdateConfigResponse struct {
 
 func (x *UpdateConfigResponse) Reset() {
 	*x = UpdateConfigResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[342]
+	mi := &file_backend_v1_services_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18373,7 +18735,7 @@ func (x *UpdateConfigResponse) String() string {
 func (*UpdateConfigResponse) ProtoMessage() {}
 
 func (x *UpdateConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[342]
+	mi := &file_backend_v1_services_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18386,7 +18748,7 @@ func (x *UpdateConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConfigResponse.ProtoReflect.Descriptor instead.
 func (*UpdateConfigResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{342}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{349}
 }
 
 func (x *UpdateConfigResponse) GetRevision() string {
@@ -18404,7 +18766,7 @@ type ConfigChangedRequest struct {
 
 func (x *ConfigChangedRequest) Reset() {
 	*x = ConfigChangedRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[343]
+	mi := &file_backend_v1_services_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18416,7 +18778,7 @@ func (x *ConfigChangedRequest) String() string {
 func (*ConfigChangedRequest) ProtoMessage() {}
 
 func (x *ConfigChangedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[343]
+	mi := &file_backend_v1_services_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18429,7 +18791,7 @@ func (x *ConfigChangedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigChangedRequest.ProtoReflect.Descriptor instead.
 func (*ConfigChangedRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{343}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{350}
 }
 
 // ConfigChangedResponse is the configuration after a change, however made.
@@ -18443,7 +18805,7 @@ type ConfigChangedResponse struct {
 
 func (x *ConfigChangedResponse) Reset() {
 	*x = ConfigChangedResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[344]
+	mi := &file_backend_v1_services_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18455,7 +18817,7 @@ func (x *ConfigChangedResponse) String() string {
 func (*ConfigChangedResponse) ProtoMessage() {}
 
 func (x *ConfigChangedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[344]
+	mi := &file_backend_v1_services_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18468,7 +18830,7 @@ func (x *ConfigChangedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigChangedResponse.ProtoReflect.Descriptor instead.
 func (*ConfigChangedResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{344}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *ConfigChangedResponse) GetConfig() string {
@@ -18493,7 +18855,7 @@ type ConfigSettingsRequest struct {
 
 func (x *ConfigSettingsRequest) Reset() {
 	*x = ConfigSettingsRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[345]
+	mi := &file_backend_v1_services_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18505,7 +18867,7 @@ func (x *ConfigSettingsRequest) String() string {
 func (*ConfigSettingsRequest) ProtoMessage() {}
 
 func (x *ConfigSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[345]
+	mi := &file_backend_v1_services_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18518,7 +18880,7 @@ func (x *ConfigSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigSettingsRequest.ProtoReflect.Descriptor instead.
 func (*ConfigSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{345}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{352}
 }
 
 type ConfigSettingsResponse struct {
@@ -18533,7 +18895,7 @@ type ConfigSettingsResponse struct {
 
 func (x *ConfigSettingsResponse) Reset() {
 	*x = ConfigSettingsResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[346]
+	mi := &file_backend_v1_services_proto_msgTypes[353]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18545,7 +18907,7 @@ func (x *ConfigSettingsResponse) String() string {
 func (*ConfigSettingsResponse) ProtoMessage() {}
 
 func (x *ConfigSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[346]
+	mi := &file_backend_v1_services_proto_msgTypes[353]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18558,7 +18920,7 @@ func (x *ConfigSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigSettingsResponse.ProtoReflect.Descriptor instead.
 func (*ConfigSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{346}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{353}
 }
 
 func (x *ConfigSettingsResponse) GetRevision() string {
@@ -18605,7 +18967,7 @@ type ConfigSetting struct {
 
 func (x *ConfigSetting) Reset() {
 	*x = ConfigSetting{}
-	mi := &file_backend_v1_services_proto_msgTypes[347]
+	mi := &file_backend_v1_services_proto_msgTypes[354]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18617,7 +18979,7 @@ func (x *ConfigSetting) String() string {
 func (*ConfigSetting) ProtoMessage() {}
 
 func (x *ConfigSetting) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[347]
+	mi := &file_backend_v1_services_proto_msgTypes[354]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18630,7 +18992,7 @@ func (x *ConfigSetting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigSetting.ProtoReflect.Descriptor instead.
 func (*ConfigSetting) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{347}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{354}
 }
 
 func (x *ConfigSetting) GetPath() string {
@@ -18721,7 +19083,7 @@ type ConfigChoice struct {
 
 func (x *ConfigChoice) Reset() {
 	*x = ConfigChoice{}
-	mi := &file_backend_v1_services_proto_msgTypes[348]
+	mi := &file_backend_v1_services_proto_msgTypes[355]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18733,7 +19095,7 @@ func (x *ConfigChoice) String() string {
 func (*ConfigChoice) ProtoMessage() {}
 
 func (x *ConfigChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[348]
+	mi := &file_backend_v1_services_proto_msgTypes[355]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18746,7 +19108,7 @@ func (x *ConfigChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigChoice.ProtoReflect.Descriptor instead.
 func (*ConfigChoice) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{348}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{355}
 }
 
 func (x *ConfigChoice) GetValue() string {
@@ -18779,7 +19141,7 @@ type ConfigValue struct {
 
 func (x *ConfigValue) Reset() {
 	*x = ConfigValue{}
-	mi := &file_backend_v1_services_proto_msgTypes[349]
+	mi := &file_backend_v1_services_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18791,7 +19153,7 @@ func (x *ConfigValue) String() string {
 func (*ConfigValue) ProtoMessage() {}
 
 func (x *ConfigValue) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[349]
+	mi := &file_backend_v1_services_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18804,7 +19166,7 @@ func (x *ConfigValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigValue.ProtoReflect.Descriptor instead.
 func (*ConfigValue) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{349}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{356}
 }
 
 func (x *ConfigValue) GetValue() isConfigValue_Value {
@@ -18888,7 +19250,7 @@ type ConfigList struct {
 
 func (x *ConfigList) Reset() {
 	*x = ConfigList{}
-	mi := &file_backend_v1_services_proto_msgTypes[350]
+	mi := &file_backend_v1_services_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18900,7 +19262,7 @@ func (x *ConfigList) String() string {
 func (*ConfigList) ProtoMessage() {}
 
 func (x *ConfigList) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[350]
+	mi := &file_backend_v1_services_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18913,7 +19275,7 @@ func (x *ConfigList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigList.ProtoReflect.Descriptor instead.
 func (*ConfigList) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{350}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{357}
 }
 
 func (x *ConfigList) GetEntries() []string {
@@ -18937,7 +19299,7 @@ type SetConfigSettingRequest struct {
 
 func (x *SetConfigSettingRequest) Reset() {
 	*x = SetConfigSettingRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[351]
+	mi := &file_backend_v1_services_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18949,7 +19311,7 @@ func (x *SetConfigSettingRequest) String() string {
 func (*SetConfigSettingRequest) ProtoMessage() {}
 
 func (x *SetConfigSettingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[351]
+	mi := &file_backend_v1_services_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18962,7 +19324,7 @@ func (x *SetConfigSettingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetConfigSettingRequest.ProtoReflect.Descriptor instead.
 func (*SetConfigSettingRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{351}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{358}
 }
 
 func (x *SetConfigSettingRequest) GetBaseRevision() string {
@@ -18997,7 +19359,7 @@ type SetConfigSettingResponse struct {
 
 func (x *SetConfigSettingResponse) Reset() {
 	*x = SetConfigSettingResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[352]
+	mi := &file_backend_v1_services_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19009,7 +19371,7 @@ func (x *SetConfigSettingResponse) String() string {
 func (*SetConfigSettingResponse) ProtoMessage() {}
 
 func (x *SetConfigSettingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[352]
+	mi := &file_backend_v1_services_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19022,7 +19384,7 @@ func (x *SetConfigSettingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetConfigSettingResponse.ProtoReflect.Descriptor instead.
 func (*SetConfigSettingResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{352}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{359}
 }
 
 func (x *SetConfigSettingResponse) GetRevision() string {
@@ -19075,7 +19437,7 @@ type ScheduledMessage struct {
 
 func (x *ScheduledMessage) Reset() {
 	*x = ScheduledMessage{}
-	mi := &file_backend_v1_services_proto_msgTypes[353]
+	mi := &file_backend_v1_services_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19087,7 +19449,7 @@ func (x *ScheduledMessage) String() string {
 func (*ScheduledMessage) ProtoMessage() {}
 
 func (x *ScheduledMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[353]
+	mi := &file_backend_v1_services_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19100,7 +19462,7 @@ func (x *ScheduledMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledMessage.ProtoReflect.Descriptor instead.
 func (*ScheduledMessage) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{353}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *ScheduledMessage) GetId() string {
@@ -19208,7 +19570,7 @@ type ScheduleRequest struct {
 
 func (x *ScheduleRequest) Reset() {
 	*x = ScheduleRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[354]
+	mi := &file_backend_v1_services_proto_msgTypes[361]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19220,7 +19582,7 @@ func (x *ScheduleRequest) String() string {
 func (*ScheduleRequest) ProtoMessage() {}
 
 func (x *ScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[354]
+	mi := &file_backend_v1_services_proto_msgTypes[361]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19233,7 +19595,7 @@ func (x *ScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleRequest.ProtoReflect.Descriptor instead.
 func (*ScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{354}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{361}
 }
 
 func (x *ScheduleRequest) GetMessage() *ScheduledMessage {
@@ -19260,7 +19622,7 @@ type ScheduleResponse struct {
 
 func (x *ScheduleResponse) Reset() {
 	*x = ScheduleResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[355]
+	mi := &file_backend_v1_services_proto_msgTypes[362]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19272,7 +19634,7 @@ func (x *ScheduleResponse) String() string {
 func (*ScheduleResponse) ProtoMessage() {}
 
 func (x *ScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[355]
+	mi := &file_backend_v1_services_proto_msgTypes[362]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19285,7 +19647,7 @@ func (x *ScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleResponse.ProtoReflect.Descriptor instead.
 func (*ScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{355}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{362}
 }
 
 func (x *ScheduleResponse) GetId() string {
@@ -19303,7 +19665,7 @@ type ScheduledMessagesRequest struct {
 
 func (x *ScheduledMessagesRequest) Reset() {
 	*x = ScheduledMessagesRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[356]
+	mi := &file_backend_v1_services_proto_msgTypes[363]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19315,7 +19677,7 @@ func (x *ScheduledMessagesRequest) String() string {
 func (*ScheduledMessagesRequest) ProtoMessage() {}
 
 func (x *ScheduledMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[356]
+	mi := &file_backend_v1_services_proto_msgTypes[363]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19328,7 +19690,7 @@ func (x *ScheduledMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ScheduledMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{356}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{363}
 }
 
 type ScheduledMessagesResponse struct {
@@ -19340,7 +19702,7 @@ type ScheduledMessagesResponse struct {
 
 func (x *ScheduledMessagesResponse) Reset() {
 	*x = ScheduledMessagesResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[357]
+	mi := &file_backend_v1_services_proto_msgTypes[364]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19352,7 +19714,7 @@ func (x *ScheduledMessagesResponse) String() string {
 func (*ScheduledMessagesResponse) ProtoMessage() {}
 
 func (x *ScheduledMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[357]
+	mi := &file_backend_v1_services_proto_msgTypes[364]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19365,7 +19727,7 @@ func (x *ScheduledMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduledMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ScheduledMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{357}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{364}
 }
 
 func (x *ScheduledMessagesResponse) GetMessages() []*ScheduledMessage {
@@ -19384,7 +19746,7 @@ type CancelScheduledRequest struct {
 
 func (x *CancelScheduledRequest) Reset() {
 	*x = CancelScheduledRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[358]
+	mi := &file_backend_v1_services_proto_msgTypes[365]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19396,7 +19758,7 @@ func (x *CancelScheduledRequest) String() string {
 func (*CancelScheduledRequest) ProtoMessage() {}
 
 func (x *CancelScheduledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[358]
+	mi := &file_backend_v1_services_proto_msgTypes[365]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19409,7 +19771,7 @@ func (x *CancelScheduledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelScheduledRequest.ProtoReflect.Descriptor instead.
 func (*CancelScheduledRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{358}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{365}
 }
 
 func (x *CancelScheduledRequest) GetId() string {
@@ -19430,7 +19792,7 @@ type CancelScheduledResponse struct {
 
 func (x *CancelScheduledResponse) Reset() {
 	*x = CancelScheduledResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[359]
+	mi := &file_backend_v1_services_proto_msgTypes[366]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19442,7 +19804,7 @@ func (x *CancelScheduledResponse) String() string {
 func (*CancelScheduledResponse) ProtoMessage() {}
 
 func (x *CancelScheduledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[359]
+	mi := &file_backend_v1_services_proto_msgTypes[366]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19455,7 +19817,7 @@ func (x *CancelScheduledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelScheduledResponse.ProtoReflect.Descriptor instead.
 func (*CancelScheduledResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{359}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{366}
 }
 
 func (x *CancelScheduledResponse) GetCanceled() bool {
@@ -19474,7 +19836,7 @@ type RetryScheduledRequest struct {
 
 func (x *RetryScheduledRequest) Reset() {
 	*x = RetryScheduledRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[360]
+	mi := &file_backend_v1_services_proto_msgTypes[367]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19486,7 +19848,7 @@ func (x *RetryScheduledRequest) String() string {
 func (*RetryScheduledRequest) ProtoMessage() {}
 
 func (x *RetryScheduledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[360]
+	mi := &file_backend_v1_services_proto_msgTypes[367]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19499,7 +19861,7 @@ func (x *RetryScheduledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryScheduledRequest.ProtoReflect.Descriptor instead.
 func (*RetryScheduledRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{360}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{367}
 }
 
 func (x *RetryScheduledRequest) GetId() string {
@@ -19517,7 +19879,7 @@ type RetryScheduledResponse struct {
 
 func (x *RetryScheduledResponse) Reset() {
 	*x = RetryScheduledResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[361]
+	mi := &file_backend_v1_services_proto_msgTypes[368]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19529,7 +19891,7 @@ func (x *RetryScheduledResponse) String() string {
 func (*RetryScheduledResponse) ProtoMessage() {}
 
 func (x *RetryScheduledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[361]
+	mi := &file_backend_v1_services_proto_msgTypes[368]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19542,7 +19904,7 @@ func (x *RetryScheduledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryScheduledResponse.ProtoReflect.Descriptor instead.
 func (*RetryScheduledResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{361}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{368}
 }
 
 // Device is one device paired with this kithd: it may reach every call over
@@ -19562,7 +19924,7 @@ type Device struct {
 
 func (x *Device) Reset() {
 	*x = Device{}
-	mi := &file_backend_v1_services_proto_msgTypes[362]
+	mi := &file_backend_v1_services_proto_msgTypes[369]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19574,7 +19936,7 @@ func (x *Device) String() string {
 func (*Device) ProtoMessage() {}
 
 func (x *Device) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[362]
+	mi := &file_backend_v1_services_proto_msgTypes[369]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19587,7 +19949,7 @@ func (x *Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Device.ProtoReflect.Descriptor instead.
 func (*Device) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{362}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{369}
 }
 
 func (x *Device) GetName() string {
@@ -19633,7 +19995,7 @@ type DevicesRequest struct {
 
 func (x *DevicesRequest) Reset() {
 	*x = DevicesRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[363]
+	mi := &file_backend_v1_services_proto_msgTypes[370]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19645,7 +20007,7 @@ func (x *DevicesRequest) String() string {
 func (*DevicesRequest) ProtoMessage() {}
 
 func (x *DevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[363]
+	mi := &file_backend_v1_services_proto_msgTypes[370]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19658,7 +20020,7 @@ func (x *DevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicesRequest.ProtoReflect.Descriptor instead.
 func (*DevicesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{363}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{370}
 }
 
 // self is kithd's own device ID, which a client pins.
@@ -19672,7 +20034,7 @@ type DevicesResponse struct {
 
 func (x *DevicesResponse) Reset() {
 	*x = DevicesResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[364]
+	mi := &file_backend_v1_services_proto_msgTypes[371]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19684,7 +20046,7 @@ func (x *DevicesResponse) String() string {
 func (*DevicesResponse) ProtoMessage() {}
 
 func (x *DevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[364]
+	mi := &file_backend_v1_services_proto_msgTypes[371]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19697,7 +20059,7 @@ func (x *DevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicesResponse.ProtoReflect.Descriptor instead.
 func (*DevicesResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{364}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{371}
 }
 
 func (x *DevicesResponse) GetSelf() string {
@@ -19725,7 +20087,7 @@ type AddDeviceRequest struct {
 
 func (x *AddDeviceRequest) Reset() {
 	*x = AddDeviceRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[365]
+	mi := &file_backend_v1_services_proto_msgTypes[372]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19737,7 +20099,7 @@ func (x *AddDeviceRequest) String() string {
 func (*AddDeviceRequest) ProtoMessage() {}
 
 func (x *AddDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[365]
+	mi := &file_backend_v1_services_proto_msgTypes[372]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19750,7 +20112,7 @@ func (x *AddDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddDeviceRequest.ProtoReflect.Descriptor instead.
 func (*AddDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{365}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{372}
 }
 
 func (x *AddDeviceRequest) GetId() string {
@@ -19776,7 +20138,7 @@ type AddDeviceResponse struct {
 
 func (x *AddDeviceResponse) Reset() {
 	*x = AddDeviceResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[366]
+	mi := &file_backend_v1_services_proto_msgTypes[373]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19788,7 +20150,7 @@ func (x *AddDeviceResponse) String() string {
 func (*AddDeviceResponse) ProtoMessage() {}
 
 func (x *AddDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[366]
+	mi := &file_backend_v1_services_proto_msgTypes[373]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19801,7 +20163,7 @@ func (x *AddDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddDeviceResponse.ProtoReflect.Descriptor instead.
 func (*AddDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{366}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{373}
 }
 
 func (x *AddDeviceResponse) GetDevice() *Device {
@@ -19821,7 +20183,7 @@ type RemoveDeviceRequest struct {
 
 func (x *RemoveDeviceRequest) Reset() {
 	*x = RemoveDeviceRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[367]
+	mi := &file_backend_v1_services_proto_msgTypes[374]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19833,7 +20195,7 @@ func (x *RemoveDeviceRequest) String() string {
 func (*RemoveDeviceRequest) ProtoMessage() {}
 
 func (x *RemoveDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[367]
+	mi := &file_backend_v1_services_proto_msgTypes[374]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19846,7 +20208,7 @@ func (x *RemoveDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RemoveDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{367}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{374}
 }
 
 func (x *RemoveDeviceRequest) GetId() string {
@@ -19864,7 +20226,7 @@ type RemoveDeviceResponse struct {
 
 func (x *RemoveDeviceResponse) Reset() {
 	*x = RemoveDeviceResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[368]
+	mi := &file_backend_v1_services_proto_msgTypes[375]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19876,7 +20238,7 @@ func (x *RemoveDeviceResponse) String() string {
 func (*RemoveDeviceResponse) ProtoMessage() {}
 
 func (x *RemoveDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[368]
+	mi := &file_backend_v1_services_proto_msgTypes[375]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19889,7 +20251,7 @@ func (x *RemoveDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveDeviceResponse.ProtoReflect.Descriptor instead.
 func (*RemoveDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{368}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{375}
 }
 
 // RotateDeviceRequest moves the calling device to a new key: key is the new key (PKIX),
@@ -19906,7 +20268,7 @@ type RotateDeviceRequest struct {
 
 func (x *RotateDeviceRequest) Reset() {
 	*x = RotateDeviceRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[369]
+	mi := &file_backend_v1_services_proto_msgTypes[376]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19918,7 +20280,7 @@ func (x *RotateDeviceRequest) String() string {
 func (*RotateDeviceRequest) ProtoMessage() {}
 
 func (x *RotateDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[369]
+	mi := &file_backend_v1_services_proto_msgTypes[376]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19931,7 +20293,7 @@ func (x *RotateDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RotateDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{369}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{376}
 }
 
 func (x *RotateDeviceRequest) GetKey() []byte {
@@ -19965,7 +20327,7 @@ type RotateDeviceResponse struct {
 
 func (x *RotateDeviceResponse) Reset() {
 	*x = RotateDeviceResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[370]
+	mi := &file_backend_v1_services_proto_msgTypes[377]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19977,7 +20339,7 @@ func (x *RotateDeviceResponse) String() string {
 func (*RotateDeviceResponse) ProtoMessage() {}
 
 func (x *RotateDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[370]
+	mi := &file_backend_v1_services_proto_msgTypes[377]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19990,7 +20352,7 @@ func (x *RotateDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceResponse.ProtoReflect.Descriptor instead.
 func (*RotateDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{370}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{377}
 }
 
 func (x *RotateDeviceResponse) GetDevice() *Device {
@@ -20008,7 +20370,7 @@ type RotateBridgeRequest struct {
 
 func (x *RotateBridgeRequest) Reset() {
 	*x = RotateBridgeRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[371]
+	mi := &file_backend_v1_services_proto_msgTypes[378]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20020,7 +20382,7 @@ func (x *RotateBridgeRequest) String() string {
 func (*RotateBridgeRequest) ProtoMessage() {}
 
 func (x *RotateBridgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[371]
+	mi := &file_backend_v1_services_proto_msgTypes[378]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20033,7 +20395,7 @@ func (x *RotateBridgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateBridgeRequest.ProtoReflect.Descriptor instead.
 func (*RotateBridgeRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{371}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{378}
 }
 
 // RotateBridgeResponse is kithd's device ID before and after the rotation.
@@ -20047,7 +20409,7 @@ type RotateBridgeResponse struct {
 
 func (x *RotateBridgeResponse) Reset() {
 	*x = RotateBridgeResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[372]
+	mi := &file_backend_v1_services_proto_msgTypes[379]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20059,7 +20421,7 @@ func (x *RotateBridgeResponse) String() string {
 func (*RotateBridgeResponse) ProtoMessage() {}
 
 func (x *RotateBridgeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[372]
+	mi := &file_backend_v1_services_proto_msgTypes[379]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20072,7 +20434,7 @@ func (x *RotateBridgeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateBridgeResponse.ProtoReflect.Descriptor instead.
 func (*RotateBridgeResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{372}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{379}
 }
 
 func (x *RotateBridgeResponse) GetWas() string {
@@ -20100,7 +20462,7 @@ type StartPairingRequest struct {
 
 func (x *StartPairingRequest) Reset() {
 	*x = StartPairingRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[373]
+	mi := &file_backend_v1_services_proto_msgTypes[380]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20112,7 +20474,7 @@ func (x *StartPairingRequest) String() string {
 func (*StartPairingRequest) ProtoMessage() {}
 
 func (x *StartPairingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[373]
+	mi := &file_backend_v1_services_proto_msgTypes[380]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20125,7 +20487,7 @@ func (x *StartPairingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartPairingRequest.ProtoReflect.Descriptor instead.
 func (*StartPairingRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{373}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{380}
 }
 
 func (x *StartPairingRequest) GetName() string {
@@ -20149,7 +20511,7 @@ type PairingTicket struct {
 
 func (x *PairingTicket) Reset() {
 	*x = PairingTicket{}
-	mi := &file_backend_v1_services_proto_msgTypes[374]
+	mi := &file_backend_v1_services_proto_msgTypes[381]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20161,7 +20523,7 @@ func (x *PairingTicket) String() string {
 func (*PairingTicket) ProtoMessage() {}
 
 func (x *PairingTicket) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[374]
+	mi := &file_backend_v1_services_proto_msgTypes[381]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20174,7 +20536,7 @@ func (x *PairingTicket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairingTicket.ProtoReflect.Descriptor instead.
 func (*PairingTicket) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{374}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{381}
 }
 
 func (x *PairingTicket) GetToken() string {
@@ -20219,7 +20581,7 @@ type PendingDevice struct {
 
 func (x *PendingDevice) Reset() {
 	*x = PendingDevice{}
-	mi := &file_backend_v1_services_proto_msgTypes[375]
+	mi := &file_backend_v1_services_proto_msgTypes[382]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20231,7 +20593,7 @@ func (x *PendingDevice) String() string {
 func (*PendingDevice) ProtoMessage() {}
 
 func (x *PendingDevice) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[375]
+	mi := &file_backend_v1_services_proto_msgTypes[382]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20244,7 +20606,7 @@ func (x *PendingDevice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingDevice.ProtoReflect.Descriptor instead.
 func (*PendingDevice) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{375}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{382}
 }
 
 func (x *PendingDevice) GetName() string {
@@ -20292,7 +20654,7 @@ type StartPairingResponse struct {
 
 func (x *StartPairingResponse) Reset() {
 	*x = StartPairingResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[376]
+	mi := &file_backend_v1_services_proto_msgTypes[383]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20304,7 +20666,7 @@ func (x *StartPairingResponse) String() string {
 func (*StartPairingResponse) ProtoMessage() {}
 
 func (x *StartPairingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[376]
+	mi := &file_backend_v1_services_proto_msgTypes[383]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20317,7 +20679,7 @@ func (x *StartPairingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartPairingResponse.ProtoReflect.Descriptor instead.
 func (*StartPairingResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{376}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{383}
 }
 
 func (x *StartPairingResponse) GetEvent() isStartPairingResponse_Event {
@@ -20388,7 +20750,7 @@ type ConfirmPairingRequest struct {
 
 func (x *ConfirmPairingRequest) Reset() {
 	*x = ConfirmPairingRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[377]
+	mi := &file_backend_v1_services_proto_msgTypes[384]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20400,7 +20762,7 @@ func (x *ConfirmPairingRequest) String() string {
 func (*ConfirmPairingRequest) ProtoMessage() {}
 
 func (x *ConfirmPairingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[377]
+	mi := &file_backend_v1_services_proto_msgTypes[384]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20413,7 +20775,7 @@ func (x *ConfirmPairingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmPairingRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmPairingRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{377}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{384}
 }
 
 func (x *ConfirmPairingRequest) GetToken() string {
@@ -20440,7 +20802,7 @@ type ConfirmPairingResponse struct {
 
 func (x *ConfirmPairingResponse) Reset() {
 	*x = ConfirmPairingResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[378]
+	mi := &file_backend_v1_services_proto_msgTypes[385]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20452,7 +20814,7 @@ func (x *ConfirmPairingResponse) String() string {
 func (*ConfirmPairingResponse) ProtoMessage() {}
 
 func (x *ConfirmPairingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[378]
+	mi := &file_backend_v1_services_proto_msgTypes[385]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20465,7 +20827,7 @@ func (x *ConfirmPairingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmPairingResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmPairingResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{378}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{385}
 }
 
 func (x *ConfirmPairingResponse) GetDevice() *Device {
@@ -20492,7 +20854,7 @@ type PairRequest struct {
 
 func (x *PairRequest) Reset() {
 	*x = PairRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[379]
+	mi := &file_backend_v1_services_proto_msgTypes[386]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20504,7 +20866,7 @@ func (x *PairRequest) String() string {
 func (*PairRequest) ProtoMessage() {}
 
 func (x *PairRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[379]
+	mi := &file_backend_v1_services_proto_msgTypes[386]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20517,7 +20879,7 @@ func (x *PairRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairRequest.ProtoReflect.Descriptor instead.
 func (*PairRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{379}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{386}
 }
 
 func (x *PairRequest) GetToken() string {
@@ -20570,7 +20932,7 @@ type PairResponse struct {
 
 func (x *PairResponse) Reset() {
 	*x = PairResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[380]
+	mi := &file_backend_v1_services_proto_msgTypes[387]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20582,7 +20944,7 @@ func (x *PairResponse) String() string {
 func (*PairResponse) ProtoMessage() {}
 
 func (x *PairResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[380]
+	mi := &file_backend_v1_services_proto_msgTypes[387]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20595,7 +20957,7 @@ func (x *PairResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairResponse.ProtoReflect.Descriptor instead.
 func (*PairResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{380}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{387}
 }
 
 func (x *PairResponse) GetEvent() isPairResponse_Event {
@@ -20651,7 +21013,7 @@ type JoinMeshRequest struct {
 
 func (x *JoinMeshRequest) Reset() {
 	*x = JoinMeshRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[381]
+	mi := &file_backend_v1_services_proto_msgTypes[388]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20663,7 +21025,7 @@ func (x *JoinMeshRequest) String() string {
 func (*JoinMeshRequest) ProtoMessage() {}
 
 func (x *JoinMeshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[381]
+	mi := &file_backend_v1_services_proto_msgTypes[388]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20676,7 +21038,7 @@ func (x *JoinMeshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinMeshRequest.ProtoReflect.Descriptor instead.
 func (*JoinMeshRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{381}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{388}
 }
 
 func (x *JoinMeshRequest) GetUri() string {
@@ -20713,7 +21075,7 @@ type JoinMeshResponse struct {
 
 func (x *JoinMeshResponse) Reset() {
 	*x = JoinMeshResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[382]
+	mi := &file_backend_v1_services_proto_msgTypes[389]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20725,7 +21087,7 @@ func (x *JoinMeshResponse) String() string {
 func (*JoinMeshResponse) ProtoMessage() {}
 
 func (x *JoinMeshResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[382]
+	mi := &file_backend_v1_services_proto_msgTypes[389]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20738,7 +21100,7 @@ func (x *JoinMeshResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinMeshResponse.ProtoReflect.Descriptor instead.
 func (*JoinMeshResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{382}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{389}
 }
 
 func (x *JoinMeshResponse) GetEvent() isJoinMeshResponse_Event {
@@ -20839,7 +21201,7 @@ type ConfigSetAside struct {
 
 func (x *ConfigSetAside) Reset() {
 	*x = ConfigSetAside{}
-	mi := &file_backend_v1_services_proto_msgTypes[383]
+	mi := &file_backend_v1_services_proto_msgTypes[390]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20851,7 +21213,7 @@ func (x *ConfigSetAside) String() string {
 func (*ConfigSetAside) ProtoMessage() {}
 
 func (x *ConfigSetAside) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[383]
+	mi := &file_backend_v1_services_proto_msgTypes[390]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20864,7 +21226,7 @@ func (x *ConfigSetAside) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigSetAside.ProtoReflect.Descriptor instead.
 func (*ConfigSetAside) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{383}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{390}
 }
 
 func (x *ConfigSetAside) GetFile() string {
@@ -20894,7 +21256,7 @@ type ConfigChange struct {
 
 func (x *ConfigChange) Reset() {
 	*x = ConfigChange{}
-	mi := &file_backend_v1_services_proto_msgTypes[384]
+	mi := &file_backend_v1_services_proto_msgTypes[391]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20906,7 +21268,7 @@ func (x *ConfigChange) String() string {
 func (*ConfigChange) ProtoMessage() {}
 
 func (x *ConfigChange) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[384]
+	mi := &file_backend_v1_services_proto_msgTypes[391]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20919,7 +21281,7 @@ func (x *ConfigChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigChange.ProtoReflect.Descriptor instead.
 func (*ConfigChange) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{384}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{391}
 }
 
 func (x *ConfigChange) GetPath() string {
@@ -20951,7 +21313,7 @@ type ConfigConflictsRequest struct {
 
 func (x *ConfigConflictsRequest) Reset() {
 	*x = ConfigConflictsRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[385]
+	mi := &file_backend_v1_services_proto_msgTypes[392]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20963,7 +21325,7 @@ func (x *ConfigConflictsRequest) String() string {
 func (*ConfigConflictsRequest) ProtoMessage() {}
 
 func (x *ConfigConflictsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[385]
+	mi := &file_backend_v1_services_proto_msgTypes[392]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20976,7 +21338,7 @@ func (x *ConfigConflictsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigConflictsRequest.ProtoReflect.Descriptor instead.
 func (*ConfigConflictsRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{385}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{392}
 }
 
 // ConfigConflictsResponse is each shared key of the config that bridges wrote
@@ -20990,7 +21352,7 @@ type ConfigConflictsResponse struct {
 
 func (x *ConfigConflictsResponse) Reset() {
 	*x = ConfigConflictsResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[386]
+	mi := &file_backend_v1_services_proto_msgTypes[393]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21002,7 +21364,7 @@ func (x *ConfigConflictsResponse) String() string {
 func (*ConfigConflictsResponse) ProtoMessage() {}
 
 func (x *ConfigConflictsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[386]
+	mi := &file_backend_v1_services_proto_msgTypes[393]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21015,7 +21377,7 @@ func (x *ConfigConflictsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigConflictsResponse.ProtoReflect.Descriptor instead.
 func (*ConfigConflictsResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{386}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{393}
 }
 
 func (x *ConfigConflictsResponse) GetConflicts() []*ConfigConflict {
@@ -21036,7 +21398,7 @@ type ConfigConflict struct {
 
 func (x *ConfigConflict) Reset() {
 	*x = ConfigConflict{}
-	mi := &file_backend_v1_services_proto_msgTypes[387]
+	mi := &file_backend_v1_services_proto_msgTypes[394]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21048,7 +21410,7 @@ func (x *ConfigConflict) String() string {
 func (*ConfigConflict) ProtoMessage() {}
 
 func (x *ConfigConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[387]
+	mi := &file_backend_v1_services_proto_msgTypes[394]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21061,7 +21423,7 @@ func (x *ConfigConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigConflict.ProtoReflect.Descriptor instead.
 func (*ConfigConflict) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{387}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{394}
 }
 
 func (x *ConfigConflict) GetPath() string {
@@ -21091,7 +21453,7 @@ type ConfigVersion struct {
 
 func (x *ConfigVersion) Reset() {
 	*x = ConfigVersion{}
-	mi := &file_backend_v1_services_proto_msgTypes[388]
+	mi := &file_backend_v1_services_proto_msgTypes[395]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21103,7 +21465,7 @@ func (x *ConfigVersion) String() string {
 func (*ConfigVersion) ProtoMessage() {}
 
 func (x *ConfigVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[388]
+	mi := &file_backend_v1_services_proto_msgTypes[395]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21116,7 +21478,7 @@ func (x *ConfigVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigVersion.ProtoReflect.Descriptor instead.
 func (*ConfigVersion) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{388}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{395}
 }
 
 func (x *ConfigVersion) GetValue() string {
@@ -21152,7 +21514,7 @@ type KeepConfigValueRequest struct {
 
 func (x *KeepConfigValueRequest) Reset() {
 	*x = KeepConfigValueRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[389]
+	mi := &file_backend_v1_services_proto_msgTypes[396]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21164,7 +21526,7 @@ func (x *KeepConfigValueRequest) String() string {
 func (*KeepConfigValueRequest) ProtoMessage() {}
 
 func (x *KeepConfigValueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[389]
+	mi := &file_backend_v1_services_proto_msgTypes[396]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21177,7 +21539,7 @@ func (x *KeepConfigValueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepConfigValueRequest.ProtoReflect.Descriptor instead.
 func (*KeepConfigValueRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{389}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{396}
 }
 
 func (x *KeepConfigValueRequest) GetPath() string {
@@ -21202,7 +21564,7 @@ type KeepConfigValueResponse struct {
 
 func (x *KeepConfigValueResponse) Reset() {
 	*x = KeepConfigValueResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[390]
+	mi := &file_backend_v1_services_proto_msgTypes[397]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21214,7 +21576,7 @@ func (x *KeepConfigValueResponse) String() string {
 func (*KeepConfigValueResponse) ProtoMessage() {}
 
 func (x *KeepConfigValueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[390]
+	mi := &file_backend_v1_services_proto_msgTypes[397]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21227,7 +21589,7 @@ func (x *KeepConfigValueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepConfigValueResponse.ProtoReflect.Descriptor instead.
 func (*KeepConfigValueResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{390}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{397}
 }
 
 type MeshDevices struct {
@@ -21239,7 +21601,7 @@ type MeshDevices struct {
 
 func (x *MeshDevices) Reset() {
 	*x = MeshDevices{}
-	mi := &file_backend_v1_services_proto_msgTypes[391]
+	mi := &file_backend_v1_services_proto_msgTypes[398]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21251,7 +21613,7 @@ func (x *MeshDevices) String() string {
 func (*MeshDevices) ProtoMessage() {}
 
 func (x *MeshDevices) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[391]
+	mi := &file_backend_v1_services_proto_msgTypes[398]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21264,7 +21626,7 @@ func (x *MeshDevices) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshDevices.ProtoReflect.Descriptor instead.
 func (*MeshDevices) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{391}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{398}
 }
 
 func (x *MeshDevices) GetDevices() []*Device {
@@ -21282,7 +21644,7 @@ type MeshStatusRequest struct {
 
 func (x *MeshStatusRequest) Reset() {
 	*x = MeshStatusRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[392]
+	mi := &file_backend_v1_services_proto_msgTypes[399]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21294,7 +21656,7 @@ func (x *MeshStatusRequest) String() string {
 func (*MeshStatusRequest) ProtoMessage() {}
 
 func (x *MeshStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[392]
+	mi := &file_backend_v1_services_proto_msgTypes[399]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21307,7 +21669,7 @@ func (x *MeshStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshStatusRequest.ProtoReflect.Descriptor instead.
 func (*MeshStatusRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{392}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{399}
 }
 
 // MeshStatusResponse is this bridge's view of its mesh: its own ID, the addresses it
@@ -21328,7 +21690,7 @@ type MeshStatusResponse struct {
 
 func (x *MeshStatusResponse) Reset() {
 	*x = MeshStatusResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[393]
+	mi := &file_backend_v1_services_proto_msgTypes[400]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21340,7 +21702,7 @@ func (x *MeshStatusResponse) String() string {
 func (*MeshStatusResponse) ProtoMessage() {}
 
 func (x *MeshStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[393]
+	mi := &file_backend_v1_services_proto_msgTypes[400]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21353,7 +21715,7 @@ func (x *MeshStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshStatusResponse.ProtoReflect.Descriptor instead.
 func (*MeshStatusResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{393}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{400}
 }
 
 func (x *MeshStatusResponse) GetSelf() string {
@@ -21423,7 +21785,7 @@ type MeshMailbox struct {
 
 func (x *MeshMailbox) Reset() {
 	*x = MeshMailbox{}
-	mi := &file_backend_v1_services_proto_msgTypes[394]
+	mi := &file_backend_v1_services_proto_msgTypes[401]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21435,7 +21797,7 @@ func (x *MeshMailbox) String() string {
 func (*MeshMailbox) ProtoMessage() {}
 
 func (x *MeshMailbox) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[394]
+	mi := &file_backend_v1_services_proto_msgTypes[401]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21448,7 +21810,7 @@ func (x *MeshMailbox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshMailbox.ProtoReflect.Descriptor instead.
 func (*MeshMailbox) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{394}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{401}
 }
 
 func (x *MeshMailbox) GetMailbox() *Device {
@@ -21504,7 +21866,7 @@ type MeshLag struct {
 
 func (x *MeshLag) Reset() {
 	*x = MeshLag{}
-	mi := &file_backend_v1_services_proto_msgTypes[395]
+	mi := &file_backend_v1_services_proto_msgTypes[402]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21516,7 +21878,7 @@ func (x *MeshLag) String() string {
 func (*MeshLag) ProtoMessage() {}
 
 func (x *MeshLag) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[395]
+	mi := &file_backend_v1_services_proto_msgTypes[402]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21529,7 +21891,7 @@ func (x *MeshLag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshLag.ProtoReflect.Descriptor instead.
 func (*MeshLag) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{395}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{402}
 }
 
 func (x *MeshLag) GetOrigin() string {
@@ -21558,7 +21920,7 @@ type AddMailboxRequest struct {
 
 func (x *AddMailboxRequest) Reset() {
 	*x = AddMailboxRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[396]
+	mi := &file_backend_v1_services_proto_msgTypes[403]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21570,7 +21932,7 @@ func (x *AddMailboxRequest) String() string {
 func (*AddMailboxRequest) ProtoMessage() {}
 
 func (x *AddMailboxRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[396]
+	mi := &file_backend_v1_services_proto_msgTypes[403]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21583,7 +21945,7 @@ func (x *AddMailboxRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMailboxRequest.ProtoReflect.Descriptor instead.
 func (*AddMailboxRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{396}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{403}
 }
 
 func (x *AddMailboxRequest) GetUri() string {
@@ -21610,7 +21972,7 @@ type MakeMeshRecoveryKeyRequest struct {
 
 func (x *MakeMeshRecoveryKeyRequest) Reset() {
 	*x = MakeMeshRecoveryKeyRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[397]
+	mi := &file_backend_v1_services_proto_msgTypes[404]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21622,7 +21984,7 @@ func (x *MakeMeshRecoveryKeyRequest) String() string {
 func (*MakeMeshRecoveryKeyRequest) ProtoMessage() {}
 
 func (x *MakeMeshRecoveryKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[397]
+	mi := &file_backend_v1_services_proto_msgTypes[404]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21635,7 +21997,7 @@ func (x *MakeMeshRecoveryKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MakeMeshRecoveryKeyRequest.ProtoReflect.Descriptor instead.
 func (*MakeMeshRecoveryKeyRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{397}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{404}
 }
 
 // MakeMeshRecoveryKeyResponse is the key as the person writes it down: shown once, kept
@@ -21649,7 +22011,7 @@ type MakeMeshRecoveryKeyResponse struct {
 
 func (x *MakeMeshRecoveryKeyResponse) Reset() {
 	*x = MakeMeshRecoveryKeyResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[398]
+	mi := &file_backend_v1_services_proto_msgTypes[405]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21661,7 +22023,7 @@ func (x *MakeMeshRecoveryKeyResponse) String() string {
 func (*MakeMeshRecoveryKeyResponse) ProtoMessage() {}
 
 func (x *MakeMeshRecoveryKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[398]
+	mi := &file_backend_v1_services_proto_msgTypes[405]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21674,7 +22036,7 @@ func (x *MakeMeshRecoveryKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MakeMeshRecoveryKeyResponse.ProtoReflect.Descriptor instead.
 func (*MakeMeshRecoveryKeyResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{398}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{405}
 }
 
 func (x *MakeMeshRecoveryKeyResponse) GetKey() string {
@@ -21695,7 +22057,7 @@ type RecoverMeshRequest struct {
 
 func (x *RecoverMeshRequest) Reset() {
 	*x = RecoverMeshRequest{}
-	mi := &file_backend_v1_services_proto_msgTypes[399]
+	mi := &file_backend_v1_services_proto_msgTypes[406]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21707,7 +22069,7 @@ func (x *RecoverMeshRequest) String() string {
 func (*RecoverMeshRequest) ProtoMessage() {}
 
 func (x *RecoverMeshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[399]
+	mi := &file_backend_v1_services_proto_msgTypes[406]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21720,7 +22082,7 @@ func (x *RecoverMeshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecoverMeshRequest.ProtoReflect.Descriptor instead.
 func (*RecoverMeshRequest) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{399}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{406}
 }
 
 func (x *RecoverMeshRequest) GetKey() string {
@@ -21744,7 +22106,7 @@ type RecoverMeshResponse struct {
 
 func (x *RecoverMeshResponse) Reset() {
 	*x = RecoverMeshResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[400]
+	mi := &file_backend_v1_services_proto_msgTypes[407]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21756,7 +22118,7 @@ func (x *RecoverMeshResponse) String() string {
 func (*RecoverMeshResponse) ProtoMessage() {}
 
 func (x *RecoverMeshResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[400]
+	mi := &file_backend_v1_services_proto_msgTypes[407]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21769,7 +22131,7 @@ func (x *RecoverMeshResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecoverMeshResponse.ProtoReflect.Descriptor instead.
 func (*RecoverMeshResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{400}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{407}
 }
 
 func (x *RecoverMeshResponse) GetKeys() int32 {
@@ -21808,7 +22170,7 @@ type AddMailboxResponse struct {
 
 func (x *AddMailboxResponse) Reset() {
 	*x = AddMailboxResponse{}
-	mi := &file_backend_v1_services_proto_msgTypes[401]
+	mi := &file_backend_v1_services_proto_msgTypes[408]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21820,7 +22182,7 @@ func (x *AddMailboxResponse) String() string {
 func (*AddMailboxResponse) ProtoMessage() {}
 
 func (x *AddMailboxResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[401]
+	mi := &file_backend_v1_services_proto_msgTypes[408]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21833,7 +22195,7 @@ func (x *AddMailboxResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMailboxResponse.ProtoReflect.Descriptor instead.
 func (*AddMailboxResponse) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{401}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{408}
 }
 
 func (x *AddMailboxResponse) GetEvent() isAddMailboxResponse_Event {
@@ -21898,7 +22260,7 @@ type MeshPeer struct {
 
 func (x *MeshPeer) Reset() {
 	*x = MeshPeer{}
-	mi := &file_backend_v1_services_proto_msgTypes[402]
+	mi := &file_backend_v1_services_proto_msgTypes[409]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21910,7 +22272,7 @@ func (x *MeshPeer) String() string {
 func (*MeshPeer) ProtoMessage() {}
 
 func (x *MeshPeer) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[402]
+	mi := &file_backend_v1_services_proto_msgTypes[409]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21923,7 +22285,7 @@ func (x *MeshPeer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshPeer.ProtoReflect.Descriptor instead.
 func (*MeshPeer) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{402}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{409}
 }
 
 func (x *MeshPeer) GetBridge() *Device {
@@ -21995,7 +22357,7 @@ type MeshAccount struct {
 
 func (x *MeshAccount) Reset() {
 	*x = MeshAccount{}
-	mi := &file_backend_v1_services_proto_msgTypes[403]
+	mi := &file_backend_v1_services_proto_msgTypes[410]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22007,7 +22369,7 @@ func (x *MeshAccount) String() string {
 func (*MeshAccount) ProtoMessage() {}
 
 func (x *MeshAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_v1_services_proto_msgTypes[403]
+	mi := &file_backend_v1_services_proto_msgTypes[410]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22020,7 +22382,7 @@ func (x *MeshAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshAccount.ProtoReflect.Descriptor instead.
 func (*MeshAccount) Descriptor() ([]byte, []int) {
-	return file_backend_v1_services_proto_rawDescGZIP(), []int{403}
+	return file_backend_v1_services_proto_rawDescGZIP(), []int{410}
 }
 
 func (x *MeshAccount) GetNetwork() string {
@@ -22955,7 +23317,28 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\buploaded\x18\x03 \x01(\x03R\buploaded\x12\x1e\n" +
 	"\n" +
 	"incomplete\x18\x04 \x01(\tR\n" +
-	"incomplete\"*\n" +
+	"incomplete\"\xa8\x01\n" +
+	"\rMatrixSession\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\flast_seen_ip\x18\x03 \x01(\tR\n" +
+	"lastSeenIp\x127\n" +
+	"\tlast_seen\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12\x18\n" +
+	"\acurrent\x18\x05 \x01(\bR\acurrent\"'\n" +
+	"\x15MatrixSessionsRequest\x12\x0e\n" +
+	"\x02on\x18\x01 \x01(\tR\x02on\"O\n" +
+	"\x16MatrixSessionsResponse\x125\n" +
+	"\bsessions\x18\x01 \x03(\v2\x19.backend.v1.MatrixSessionR\bsessions\"P\n" +
+	"\x1aRenameMatrixSessionRequest\x12\x0e\n" +
+	"\x02on\x18\x01 \x01(\tR\x02on\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\x1d\n" +
+	"\x1bRenameMatrixSessionResponse\"\\\n" +
+	"\x1cSignOutMatrixSessionsRequest\x12\x0e\n" +
+	"\x02on\x18\x01 \x01(\tR\x02on\x12\x10\n" +
+	"\x03ids\x18\x02 \x03(\tR\x03ids\x12\x1a\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"\x1f\n" +
+	"\x1dSignOutMatrixSessionsResponse\"*\n" +
 	"\x14CheckSpellingRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\x99\x01\n" +
 	"\vMisspelling\x12\x12\n" +
@@ -23372,7 +23755,7 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x19PAIRING_OUTCOME_CONFIRMED\x10\x01\x12\x1b\n" +
 	"\x17PAIRING_OUTCOME_REFUSED\x10\x02\x12\x1b\n" +
 	"\x17PAIRING_OUTCOME_EXPIRED\x10\x03\x12\x1d\n" +
-	"\x19PAIRING_OUTCOME_ABANDONED\x10\x042\xefm\n" +
+	"\x19PAIRING_OUTCOME_ABANDONED\x10\x042\x9ep\n" +
 	"\x0eBackendService\x12<\n" +
 	"\x05Rooms\x12\x18.backend.v1.RoomsRequest\x1a\x19.backend.v1.RoomsResponse\x12Q\n" +
 	"\fRefreshRooms\x12\x1f.backend.v1.RefreshRoomsRequest\x1a .backend.v1.RefreshRoomsResponse\x12E\n" +
@@ -23519,7 +23902,10 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x10RestoreKeyBackup\x12#.backend.v1.RestoreKeyBackupRequest\x1a$.backend.v1.RestoreKeyBackupResponse\x12W\n" +
 	"\x0eExportRoomKeys\x12!.backend.v1.ExportRoomKeysRequest\x1a\".backend.v1.ExportRoomKeysResponse\x12W\n" +
 	"\x0eImportRoomKeys\x12!.backend.v1.ImportRoomKeysRequest\x1a\".backend.v1.ImportRoomKeysResponse\x12c\n" +
-	"\x12BootstrapKeyBackup\x12%.backend.v1.BootstrapKeyBackupRequest\x1a&.backend.v1.BootstrapKeyBackupResponse\x12Z\n" +
+	"\x12BootstrapKeyBackup\x12%.backend.v1.BootstrapKeyBackupRequest\x1a&.backend.v1.BootstrapKeyBackupResponse\x12W\n" +
+	"\x0eMatrixSessions\x12!.backend.v1.MatrixSessionsRequest\x1a\".backend.v1.MatrixSessionsResponse\x12f\n" +
+	"\x13RenameMatrixSession\x12&.backend.v1.RenameMatrixSessionRequest\x1a'.backend.v1.RenameMatrixSessionResponse\x12l\n" +
+	"\x15SignOutMatrixSessions\x12(.backend.v1.SignOutMatrixSessionsRequest\x1a).backend.v1.SignOutMatrixSessionsResponse\x12Z\n" +
 	"\x0fDetectLanguages\x12\".backend.v1.DetectLanguagesRequest\x1a#.backend.v1.DetectLanguagesResponse\x12`\n" +
 	"\x11InstallDictionary\x12$.backend.v1.InstallDictionaryRequest\x1a%.backend.v1.InstallDictionaryResponse\x12c\n" +
 	"\x12InstallFrequencies\x12%.backend.v1.InstallFrequenciesRequest\x1a&.backend.v1.InstallFrequenciesResponse\x12N\n" +
@@ -23580,7 +23966,7 @@ func file_backend_v1_services_proto_rawDescGZIP() []byte {
 }
 
 var file_backend_v1_services_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_backend_v1_services_proto_msgTypes = make([]protoimpl.MessageInfo, 412)
+var file_backend_v1_services_proto_msgTypes = make([]protoimpl.MessageInfo, 419)
 var file_backend_v1_services_proto_goTypes = []any{
 	(RailRowKind)(0),                      // 0: backend.v1.RailRowKind
 	(SpaceFiledOutcome)(0),                // 1: backend.v1.SpaceFiledOutcome
@@ -23886,165 +24272,172 @@ var file_backend_v1_services_proto_goTypes = []any{
 	(*RestoreKeyBackupResponse)(nil),      // 301: backend.v1.RestoreKeyBackupResponse
 	(*BootstrapKeyBackupRequest)(nil),     // 302: backend.v1.BootstrapKeyBackupRequest
 	(*BootstrapKeyBackupResponse)(nil),    // 303: backend.v1.BootstrapKeyBackupResponse
-	(*CheckSpellingRequest)(nil),          // 304: backend.v1.CheckSpellingRequest
-	(*Misspelling)(nil),                   // 305: backend.v1.Misspelling
-	(*CheckSpellingResponse)(nil),         // 306: backend.v1.CheckSpellingResponse
-	(*LearnWordRequest)(nil),              // 307: backend.v1.LearnWordRequest
-	(*LearnWordResponse)(nil),             // 308: backend.v1.LearnWordResponse
-	(*AllowRareWordRequest)(nil),          // 309: backend.v1.AllowRareWordRequest
-	(*AllowRareWordResponse)(nil),         // 310: backend.v1.AllowRareWordResponse
-	(*InstallDictionaryRequest)(nil),      // 311: backend.v1.InstallDictionaryRequest
-	(*InstallDictionaryResponse)(nil),     // 312: backend.v1.InstallDictionaryResponse
-	(*InstallFrequenciesRequest)(nil),     // 313: backend.v1.InstallFrequenciesRequest
-	(*InstallFrequenciesResponse)(nil),    // 314: backend.v1.InstallFrequenciesResponse
-	(*InstallModelRequest)(nil),           // 315: backend.v1.InstallModelRequest
-	(*InstallModelResponse)(nil),          // 316: backend.v1.InstallModelResponse
-	(*DetectModelRequest)(nil),            // 317: backend.v1.DetectModelRequest
-	(*ModelCandidate)(nil),                // 318: backend.v1.ModelCandidate
-	(*DetectModelResponse)(nil),           // 319: backend.v1.DetectModelResponse
-	(*DetectLanguagesRequest)(nil),        // 320: backend.v1.DetectLanguagesRequest
-	(*LanguageCandidate)(nil),             // 321: backend.v1.LanguageCandidate
-	(*DetectLanguagesResponse)(nil),       // 322: backend.v1.DetectLanguagesResponse
-	(*FrequencyCandidate)(nil),            // 323: backend.v1.FrequencyCandidate
-	(*SetDNDRequest)(nil),                 // 324: backend.v1.SetDNDRequest
-	(*ClearDNDRequest)(nil),               // 325: backend.v1.ClearDNDRequest
-	(*DNDRequest)(nil),                    // 326: backend.v1.DNDRequest
-	(*SetDNDResponse)(nil),                // 327: backend.v1.SetDNDResponse
-	(*ClearDNDResponse)(nil),              // 328: backend.v1.ClearDNDResponse
-	(*DNDResponse)(nil),                   // 329: backend.v1.DNDResponse
-	(*ReloadConfigRequest)(nil),           // 330: backend.v1.ReloadConfigRequest
-	(*ReloadConfigResponse)(nil),          // 331: backend.v1.ReloadConfigResponse
-	(*CheckConfigRequest)(nil),            // 332: backend.v1.CheckConfigRequest
-	(*CheckConfigResponse)(nil),           // 333: backend.v1.CheckConfigResponse
-	(*GroupingDiff)(nil),                  // 334: backend.v1.GroupingDiff
-	(*PreviewGroupingsRequest)(nil),       // 335: backend.v1.PreviewGroupingsRequest
-	(*PreviewGroupingsResponse)(nil),      // 336: backend.v1.PreviewGroupingsResponse
-	(*ApplyGroupingsRequest)(nil),         // 337: backend.v1.ApplyGroupingsRequest
-	(*ApplyGroupingsResponse)(nil),        // 338: backend.v1.ApplyGroupingsResponse
-	(*PreviewChatImportRequest)(nil),      // 339: backend.v1.PreviewChatImportRequest
-	(*PreviewChatImportResponse)(nil),     // 340: backend.v1.PreviewChatImportResponse
-	(*ExportRoom)(nil),                    // 341: backend.v1.ExportRoom
-	(*ChatImportSendersRequest)(nil),      // 342: backend.v1.ChatImportSendersRequest
-	(*ChatImportSendersResponse)(nil),     // 343: backend.v1.ChatImportSendersResponse
-	(*ExportSender)(nil),                  // 344: backend.v1.ExportSender
-	(*ApplyChatImportRequest)(nil),        // 345: backend.v1.ApplyChatImportRequest
-	(*ApplyChatImportResponse)(nil),       // 346: backend.v1.ApplyChatImportResponse
-	(*GetConfigRequest)(nil),              // 347: backend.v1.GetConfigRequest
-	(*GetConfigResponse)(nil),             // 348: backend.v1.GetConfigResponse
-	(*UpdateConfigRequest)(nil),           // 349: backend.v1.UpdateConfigRequest
-	(*UpdateConfigResponse)(nil),          // 350: backend.v1.UpdateConfigResponse
-	(*ConfigChangedRequest)(nil),          // 351: backend.v1.ConfigChangedRequest
-	(*ConfigChangedResponse)(nil),         // 352: backend.v1.ConfigChangedResponse
-	(*ConfigSettingsRequest)(nil),         // 353: backend.v1.ConfigSettingsRequest
-	(*ConfigSettingsResponse)(nil),        // 354: backend.v1.ConfigSettingsResponse
-	(*ConfigSetting)(nil),                 // 355: backend.v1.ConfigSetting
-	(*ConfigChoice)(nil),                  // 356: backend.v1.ConfigChoice
-	(*ConfigValue)(nil),                   // 357: backend.v1.ConfigValue
-	(*ConfigList)(nil),                    // 358: backend.v1.ConfigList
-	(*SetConfigSettingRequest)(nil),       // 359: backend.v1.SetConfigSettingRequest
-	(*SetConfigSettingResponse)(nil),      // 360: backend.v1.SetConfigSettingResponse
-	(*ScheduledMessage)(nil),              // 361: backend.v1.ScheduledMessage
-	(*ScheduleRequest)(nil),               // 362: backend.v1.ScheduleRequest
-	(*ScheduleResponse)(nil),              // 363: backend.v1.ScheduleResponse
-	(*ScheduledMessagesRequest)(nil),      // 364: backend.v1.ScheduledMessagesRequest
-	(*ScheduledMessagesResponse)(nil),     // 365: backend.v1.ScheduledMessagesResponse
-	(*CancelScheduledRequest)(nil),        // 366: backend.v1.CancelScheduledRequest
-	(*CancelScheduledResponse)(nil),       // 367: backend.v1.CancelScheduledResponse
-	(*RetryScheduledRequest)(nil),         // 368: backend.v1.RetryScheduledRequest
-	(*RetryScheduledResponse)(nil),        // 369: backend.v1.RetryScheduledResponse
-	(*Device)(nil),                        // 370: backend.v1.Device
-	(*DevicesRequest)(nil),                // 371: backend.v1.DevicesRequest
-	(*DevicesResponse)(nil),               // 372: backend.v1.DevicesResponse
-	(*AddDeviceRequest)(nil),              // 373: backend.v1.AddDeviceRequest
-	(*AddDeviceResponse)(nil),             // 374: backend.v1.AddDeviceResponse
-	(*RemoveDeviceRequest)(nil),           // 375: backend.v1.RemoveDeviceRequest
-	(*RemoveDeviceResponse)(nil),          // 376: backend.v1.RemoveDeviceResponse
-	(*RotateDeviceRequest)(nil),           // 377: backend.v1.RotateDeviceRequest
-	(*RotateDeviceResponse)(nil),          // 378: backend.v1.RotateDeviceResponse
-	(*RotateBridgeRequest)(nil),           // 379: backend.v1.RotateBridgeRequest
-	(*RotateBridgeResponse)(nil),          // 380: backend.v1.RotateBridgeResponse
-	(*StartPairingRequest)(nil),           // 381: backend.v1.StartPairingRequest
-	(*PairingTicket)(nil),                 // 382: backend.v1.PairingTicket
-	(*PendingDevice)(nil),                 // 383: backend.v1.PendingDevice
-	(*StartPairingResponse)(nil),          // 384: backend.v1.StartPairingResponse
-	(*ConfirmPairingRequest)(nil),         // 385: backend.v1.ConfirmPairingRequest
-	(*ConfirmPairingResponse)(nil),        // 386: backend.v1.ConfirmPairingResponse
-	(*PairRequest)(nil),                   // 387: backend.v1.PairRequest
-	(*PairResponse)(nil),                  // 388: backend.v1.PairResponse
-	(*JoinMeshRequest)(nil),               // 389: backend.v1.JoinMeshRequest
-	(*JoinMeshResponse)(nil),              // 390: backend.v1.JoinMeshResponse
-	(*ConfigSetAside)(nil),                // 391: backend.v1.ConfigSetAside
-	(*ConfigChange)(nil),                  // 392: backend.v1.ConfigChange
-	(*ConfigConflictsRequest)(nil),        // 393: backend.v1.ConfigConflictsRequest
-	(*ConfigConflictsResponse)(nil),       // 394: backend.v1.ConfigConflictsResponse
-	(*ConfigConflict)(nil),                // 395: backend.v1.ConfigConflict
-	(*ConfigVersion)(nil),                 // 396: backend.v1.ConfigVersion
-	(*KeepConfigValueRequest)(nil),        // 397: backend.v1.KeepConfigValueRequest
-	(*KeepConfigValueResponse)(nil),       // 398: backend.v1.KeepConfigValueResponse
-	(*MeshDevices)(nil),                   // 399: backend.v1.MeshDevices
-	(*MeshStatusRequest)(nil),             // 400: backend.v1.MeshStatusRequest
-	(*MeshStatusResponse)(nil),            // 401: backend.v1.MeshStatusResponse
-	(*MeshMailbox)(nil),                   // 402: backend.v1.MeshMailbox
-	(*MeshLag)(nil),                       // 403: backend.v1.MeshLag
-	(*AddMailboxRequest)(nil),             // 404: backend.v1.AddMailboxRequest
-	(*MakeMeshRecoveryKeyRequest)(nil),    // 405: backend.v1.MakeMeshRecoveryKeyRequest
-	(*MakeMeshRecoveryKeyResponse)(nil),   // 406: backend.v1.MakeMeshRecoveryKeyResponse
-	(*RecoverMeshRequest)(nil),            // 407: backend.v1.RecoverMeshRequest
-	(*RecoverMeshResponse)(nil),           // 408: backend.v1.RecoverMeshResponse
-	(*AddMailboxResponse)(nil),            // 409: backend.v1.AddMailboxResponse
-	(*MeshPeer)(nil),                      // 410: backend.v1.MeshPeer
-	(*MeshAccount)(nil),                   // 411: backend.v1.MeshAccount
-	nil,                                   // 412: backend.v1.EmojiScoresResponse.ScoresEntry
-	nil,                                   // 413: backend.v1.LastMessagesResponse.AtEntry
-	nil,                                   // 414: backend.v1.LatestMessagesResponse.LatestEntry
-	nil,                                   // 415: backend.v1.SenderPicturesResponse.PicturesEntry
-	nil,                                   // 416: backend.v1.LoginRecord.ValuesEntry
-	nil,                                   // 417: backend.v1.AnswerLoginRequest.ValuesEntry
-	nil,                                   // 418: backend.v1.ApplyGroupingsRequest.ChoicesEntry
-	nil,                                   // 419: backend.v1.ApplyChatImportRequest.SendersEntry
-	(*Room)(nil),                          // 420: backend.v1.Room
-	(*Message)(nil),                       // 421: backend.v1.Message
-	(*Space)(nil),                         // 422: backend.v1.Space
-	(*RoomFacts)(nil),                     // 423: backend.v1.RoomFacts
-	(*TimelinePage)(nil),                  // 424: backend.v1.TimelinePage
-	(*Draft)(nil),                         // 425: backend.v1.Draft
-	(*Revision)(nil),                      // 426: backend.v1.Revision
-	(*Unread)(nil),                        // 427: backend.v1.Unread
-	(*Thread)(nil),                        // 428: backend.v1.Thread
-	(*Reaction)(nil),                      // 429: backend.v1.Reaction
-	(*ReactionUpdate)(nil),                // 430: backend.v1.ReactionUpdate
-	(*PollVoter)(nil),                     // 431: backend.v1.PollVoter
-	(PollHiding)(0),                       // 432: backend.v1.PollHiding
-	(*Member)(nil),                        // 433: backend.v1.Member
-	(*SearchHit)(nil),                     // 434: backend.v1.SearchHit
-	(*Mention)(nil),                       // 435: backend.v1.Mention
-	(*Activity)(nil),                      // 436: backend.v1.Activity
-	(*Verification)(nil),                  // 437: backend.v1.Verification
-	(*timestamppb.Timestamp)(nil),         // 438: google.protobuf.Timestamp
-	(*PersonName)(nil),                    // 439: backend.v1.PersonName
-	(*PersonLink)(nil),                    // 440: backend.v1.PersonLink
-	(*TempRule)(nil),                      // 441: backend.v1.TempRule
-	(*durationpb.Duration)(nil),           // 442: google.protobuf.Duration
+	(*MatrixSession)(nil),                 // 304: backend.v1.MatrixSession
+	(*MatrixSessionsRequest)(nil),         // 305: backend.v1.MatrixSessionsRequest
+	(*MatrixSessionsResponse)(nil),        // 306: backend.v1.MatrixSessionsResponse
+	(*RenameMatrixSessionRequest)(nil),    // 307: backend.v1.RenameMatrixSessionRequest
+	(*RenameMatrixSessionResponse)(nil),   // 308: backend.v1.RenameMatrixSessionResponse
+	(*SignOutMatrixSessionsRequest)(nil),  // 309: backend.v1.SignOutMatrixSessionsRequest
+	(*SignOutMatrixSessionsResponse)(nil), // 310: backend.v1.SignOutMatrixSessionsResponse
+	(*CheckSpellingRequest)(nil),          // 311: backend.v1.CheckSpellingRequest
+	(*Misspelling)(nil),                   // 312: backend.v1.Misspelling
+	(*CheckSpellingResponse)(nil),         // 313: backend.v1.CheckSpellingResponse
+	(*LearnWordRequest)(nil),              // 314: backend.v1.LearnWordRequest
+	(*LearnWordResponse)(nil),             // 315: backend.v1.LearnWordResponse
+	(*AllowRareWordRequest)(nil),          // 316: backend.v1.AllowRareWordRequest
+	(*AllowRareWordResponse)(nil),         // 317: backend.v1.AllowRareWordResponse
+	(*InstallDictionaryRequest)(nil),      // 318: backend.v1.InstallDictionaryRequest
+	(*InstallDictionaryResponse)(nil),     // 319: backend.v1.InstallDictionaryResponse
+	(*InstallFrequenciesRequest)(nil),     // 320: backend.v1.InstallFrequenciesRequest
+	(*InstallFrequenciesResponse)(nil),    // 321: backend.v1.InstallFrequenciesResponse
+	(*InstallModelRequest)(nil),           // 322: backend.v1.InstallModelRequest
+	(*InstallModelResponse)(nil),          // 323: backend.v1.InstallModelResponse
+	(*DetectModelRequest)(nil),            // 324: backend.v1.DetectModelRequest
+	(*ModelCandidate)(nil),                // 325: backend.v1.ModelCandidate
+	(*DetectModelResponse)(nil),           // 326: backend.v1.DetectModelResponse
+	(*DetectLanguagesRequest)(nil),        // 327: backend.v1.DetectLanguagesRequest
+	(*LanguageCandidate)(nil),             // 328: backend.v1.LanguageCandidate
+	(*DetectLanguagesResponse)(nil),       // 329: backend.v1.DetectLanguagesResponse
+	(*FrequencyCandidate)(nil),            // 330: backend.v1.FrequencyCandidate
+	(*SetDNDRequest)(nil),                 // 331: backend.v1.SetDNDRequest
+	(*ClearDNDRequest)(nil),               // 332: backend.v1.ClearDNDRequest
+	(*DNDRequest)(nil),                    // 333: backend.v1.DNDRequest
+	(*SetDNDResponse)(nil),                // 334: backend.v1.SetDNDResponse
+	(*ClearDNDResponse)(nil),              // 335: backend.v1.ClearDNDResponse
+	(*DNDResponse)(nil),                   // 336: backend.v1.DNDResponse
+	(*ReloadConfigRequest)(nil),           // 337: backend.v1.ReloadConfigRequest
+	(*ReloadConfigResponse)(nil),          // 338: backend.v1.ReloadConfigResponse
+	(*CheckConfigRequest)(nil),            // 339: backend.v1.CheckConfigRequest
+	(*CheckConfigResponse)(nil),           // 340: backend.v1.CheckConfigResponse
+	(*GroupingDiff)(nil),                  // 341: backend.v1.GroupingDiff
+	(*PreviewGroupingsRequest)(nil),       // 342: backend.v1.PreviewGroupingsRequest
+	(*PreviewGroupingsResponse)(nil),      // 343: backend.v1.PreviewGroupingsResponse
+	(*ApplyGroupingsRequest)(nil),         // 344: backend.v1.ApplyGroupingsRequest
+	(*ApplyGroupingsResponse)(nil),        // 345: backend.v1.ApplyGroupingsResponse
+	(*PreviewChatImportRequest)(nil),      // 346: backend.v1.PreviewChatImportRequest
+	(*PreviewChatImportResponse)(nil),     // 347: backend.v1.PreviewChatImportResponse
+	(*ExportRoom)(nil),                    // 348: backend.v1.ExportRoom
+	(*ChatImportSendersRequest)(nil),      // 349: backend.v1.ChatImportSendersRequest
+	(*ChatImportSendersResponse)(nil),     // 350: backend.v1.ChatImportSendersResponse
+	(*ExportSender)(nil),                  // 351: backend.v1.ExportSender
+	(*ApplyChatImportRequest)(nil),        // 352: backend.v1.ApplyChatImportRequest
+	(*ApplyChatImportResponse)(nil),       // 353: backend.v1.ApplyChatImportResponse
+	(*GetConfigRequest)(nil),              // 354: backend.v1.GetConfigRequest
+	(*GetConfigResponse)(nil),             // 355: backend.v1.GetConfigResponse
+	(*UpdateConfigRequest)(nil),           // 356: backend.v1.UpdateConfigRequest
+	(*UpdateConfigResponse)(nil),          // 357: backend.v1.UpdateConfigResponse
+	(*ConfigChangedRequest)(nil),          // 358: backend.v1.ConfigChangedRequest
+	(*ConfigChangedResponse)(nil),         // 359: backend.v1.ConfigChangedResponse
+	(*ConfigSettingsRequest)(nil),         // 360: backend.v1.ConfigSettingsRequest
+	(*ConfigSettingsResponse)(nil),        // 361: backend.v1.ConfigSettingsResponse
+	(*ConfigSetting)(nil),                 // 362: backend.v1.ConfigSetting
+	(*ConfigChoice)(nil),                  // 363: backend.v1.ConfigChoice
+	(*ConfigValue)(nil),                   // 364: backend.v1.ConfigValue
+	(*ConfigList)(nil),                    // 365: backend.v1.ConfigList
+	(*SetConfigSettingRequest)(nil),       // 366: backend.v1.SetConfigSettingRequest
+	(*SetConfigSettingResponse)(nil),      // 367: backend.v1.SetConfigSettingResponse
+	(*ScheduledMessage)(nil),              // 368: backend.v1.ScheduledMessage
+	(*ScheduleRequest)(nil),               // 369: backend.v1.ScheduleRequest
+	(*ScheduleResponse)(nil),              // 370: backend.v1.ScheduleResponse
+	(*ScheduledMessagesRequest)(nil),      // 371: backend.v1.ScheduledMessagesRequest
+	(*ScheduledMessagesResponse)(nil),     // 372: backend.v1.ScheduledMessagesResponse
+	(*CancelScheduledRequest)(nil),        // 373: backend.v1.CancelScheduledRequest
+	(*CancelScheduledResponse)(nil),       // 374: backend.v1.CancelScheduledResponse
+	(*RetryScheduledRequest)(nil),         // 375: backend.v1.RetryScheduledRequest
+	(*RetryScheduledResponse)(nil),        // 376: backend.v1.RetryScheduledResponse
+	(*Device)(nil),                        // 377: backend.v1.Device
+	(*DevicesRequest)(nil),                // 378: backend.v1.DevicesRequest
+	(*DevicesResponse)(nil),               // 379: backend.v1.DevicesResponse
+	(*AddDeviceRequest)(nil),              // 380: backend.v1.AddDeviceRequest
+	(*AddDeviceResponse)(nil),             // 381: backend.v1.AddDeviceResponse
+	(*RemoveDeviceRequest)(nil),           // 382: backend.v1.RemoveDeviceRequest
+	(*RemoveDeviceResponse)(nil),          // 383: backend.v1.RemoveDeviceResponse
+	(*RotateDeviceRequest)(nil),           // 384: backend.v1.RotateDeviceRequest
+	(*RotateDeviceResponse)(nil),          // 385: backend.v1.RotateDeviceResponse
+	(*RotateBridgeRequest)(nil),           // 386: backend.v1.RotateBridgeRequest
+	(*RotateBridgeResponse)(nil),          // 387: backend.v1.RotateBridgeResponse
+	(*StartPairingRequest)(nil),           // 388: backend.v1.StartPairingRequest
+	(*PairingTicket)(nil),                 // 389: backend.v1.PairingTicket
+	(*PendingDevice)(nil),                 // 390: backend.v1.PendingDevice
+	(*StartPairingResponse)(nil),          // 391: backend.v1.StartPairingResponse
+	(*ConfirmPairingRequest)(nil),         // 392: backend.v1.ConfirmPairingRequest
+	(*ConfirmPairingResponse)(nil),        // 393: backend.v1.ConfirmPairingResponse
+	(*PairRequest)(nil),                   // 394: backend.v1.PairRequest
+	(*PairResponse)(nil),                  // 395: backend.v1.PairResponse
+	(*JoinMeshRequest)(nil),               // 396: backend.v1.JoinMeshRequest
+	(*JoinMeshResponse)(nil),              // 397: backend.v1.JoinMeshResponse
+	(*ConfigSetAside)(nil),                // 398: backend.v1.ConfigSetAside
+	(*ConfigChange)(nil),                  // 399: backend.v1.ConfigChange
+	(*ConfigConflictsRequest)(nil),        // 400: backend.v1.ConfigConflictsRequest
+	(*ConfigConflictsResponse)(nil),       // 401: backend.v1.ConfigConflictsResponse
+	(*ConfigConflict)(nil),                // 402: backend.v1.ConfigConflict
+	(*ConfigVersion)(nil),                 // 403: backend.v1.ConfigVersion
+	(*KeepConfigValueRequest)(nil),        // 404: backend.v1.KeepConfigValueRequest
+	(*KeepConfigValueResponse)(nil),       // 405: backend.v1.KeepConfigValueResponse
+	(*MeshDevices)(nil),                   // 406: backend.v1.MeshDevices
+	(*MeshStatusRequest)(nil),             // 407: backend.v1.MeshStatusRequest
+	(*MeshStatusResponse)(nil),            // 408: backend.v1.MeshStatusResponse
+	(*MeshMailbox)(nil),                   // 409: backend.v1.MeshMailbox
+	(*MeshLag)(nil),                       // 410: backend.v1.MeshLag
+	(*AddMailboxRequest)(nil),             // 411: backend.v1.AddMailboxRequest
+	(*MakeMeshRecoveryKeyRequest)(nil),    // 412: backend.v1.MakeMeshRecoveryKeyRequest
+	(*MakeMeshRecoveryKeyResponse)(nil),   // 413: backend.v1.MakeMeshRecoveryKeyResponse
+	(*RecoverMeshRequest)(nil),            // 414: backend.v1.RecoverMeshRequest
+	(*RecoverMeshResponse)(nil),           // 415: backend.v1.RecoverMeshResponse
+	(*AddMailboxResponse)(nil),            // 416: backend.v1.AddMailboxResponse
+	(*MeshPeer)(nil),                      // 417: backend.v1.MeshPeer
+	(*MeshAccount)(nil),                   // 418: backend.v1.MeshAccount
+	nil,                                   // 419: backend.v1.EmojiScoresResponse.ScoresEntry
+	nil,                                   // 420: backend.v1.LastMessagesResponse.AtEntry
+	nil,                                   // 421: backend.v1.LatestMessagesResponse.LatestEntry
+	nil,                                   // 422: backend.v1.SenderPicturesResponse.PicturesEntry
+	nil,                                   // 423: backend.v1.LoginRecord.ValuesEntry
+	nil,                                   // 424: backend.v1.AnswerLoginRequest.ValuesEntry
+	nil,                                   // 425: backend.v1.ApplyGroupingsRequest.ChoicesEntry
+	nil,                                   // 426: backend.v1.ApplyChatImportRequest.SendersEntry
+	(*Room)(nil),                          // 427: backend.v1.Room
+	(*Message)(nil),                       // 428: backend.v1.Message
+	(*Space)(nil),                         // 429: backend.v1.Space
+	(*RoomFacts)(nil),                     // 430: backend.v1.RoomFacts
+	(*TimelinePage)(nil),                  // 431: backend.v1.TimelinePage
+	(*Draft)(nil),                         // 432: backend.v1.Draft
+	(*Revision)(nil),                      // 433: backend.v1.Revision
+	(*Unread)(nil),                        // 434: backend.v1.Unread
+	(*Thread)(nil),                        // 435: backend.v1.Thread
+	(*Reaction)(nil),                      // 436: backend.v1.Reaction
+	(*ReactionUpdate)(nil),                // 437: backend.v1.ReactionUpdate
+	(*PollVoter)(nil),                     // 438: backend.v1.PollVoter
+	(PollHiding)(0),                       // 439: backend.v1.PollHiding
+	(*Member)(nil),                        // 440: backend.v1.Member
+	(*SearchHit)(nil),                     // 441: backend.v1.SearchHit
+	(*Mention)(nil),                       // 442: backend.v1.Mention
+	(*Activity)(nil),                      // 443: backend.v1.Activity
+	(*Verification)(nil),                  // 444: backend.v1.Verification
+	(*timestamppb.Timestamp)(nil),         // 445: google.protobuf.Timestamp
+	(*PersonName)(nil),                    // 446: backend.v1.PersonName
+	(*PersonLink)(nil),                    // 447: backend.v1.PersonLink
+	(*TempRule)(nil),                      // 448: backend.v1.TempRule
+	(*durationpb.Duration)(nil),           // 449: google.protobuf.Duration
 }
 var file_backend_v1_services_proto_depIdxs = []int32{
-	420, // 0: backend.v1.RoomsResponse.rooms:type_name -> backend.v1.Room
-	420, // 1: backend.v1.RefreshRoomsResponse.rooms:type_name -> backend.v1.Room
+	427, // 0: backend.v1.RoomsResponse.rooms:type_name -> backend.v1.Room
+	427, // 1: backend.v1.RefreshRoomsResponse.rooms:type_name -> backend.v1.Room
 	24,  // 2: backend.v1.TagVerdictsResponse.verdicts:type_name -> backend.v1.TagVerdict
 	24,  // 3: backend.v1.MoveCandidate.verdict:type_name -> backend.v1.TagVerdict
-	421, // 4: backend.v1.MoveCandidate.sample:type_name -> backend.v1.Message
+	428, // 4: backend.v1.MoveCandidate.sample:type_name -> backend.v1.Message
 	27,  // 5: backend.v1.RescanFiltersResponse.rooms:type_name -> backend.v1.MoveCandidate
 	24,  // 6: backend.v1.MarkTagRequest.verdict:type_name -> backend.v1.TagVerdict
 	32,  // 7: backend.v1.PersonVerdictsResponse.verdicts:type_name -> backend.v1.PersonVerdict
 	32,  // 8: backend.v1.PersonCandidate.verdict:type_name -> backend.v1.PersonVerdict
-	421, // 9: backend.v1.PersonCandidate.sample:type_name -> backend.v1.Message
+	428, // 9: backend.v1.PersonCandidate.sample:type_name -> backend.v1.Message
 	35,  // 10: backend.v1.RescanPeopleResponse.people:type_name -> backend.v1.PersonCandidate
 	32,  // 11: backend.v1.MarkPersonRequest.verdict:type_name -> backend.v1.PersonVerdict
-	422, // 12: backend.v1.SpacesResponse.spaces:type_name -> backend.v1.Space
-	422, // 13: backend.v1.RefreshSpacesResponse.spaces:type_name -> backend.v1.Space
+	429, // 12: backend.v1.SpacesResponse.spaces:type_name -> backend.v1.Space
+	429, // 13: backend.v1.RefreshSpacesResponse.spaces:type_name -> backend.v1.Space
 	56,  // 14: backend.v1.RailResponse.rows:type_name -> backend.v1.RailRow
 	57,  // 15: backend.v1.RailResponse.rooms:type_name -> backend.v1.RailRoom
 	0,   // 16: backend.v1.RailRow.kind:type_name -> backend.v1.RailRowKind
-	423, // 17: backend.v1.RailRoom.facts:type_name -> backend.v1.RoomFacts
+	430, // 17: backend.v1.RailRoom.facts:type_name -> backend.v1.RoomFacts
 	64,  // 18: backend.v1.FilingPlacesResponse.places:type_name -> backend.v1.FilingPlace
 	66,  // 19: backend.v1.FileRoomRequest.tags:type_name -> backend.v1.TagFiling
 	67,  // 20: backend.v1.FileRoomRequest.spaces:type_name -> backend.v1.SpaceFiling
@@ -24057,489 +24450,497 @@ var file_backend_v1_services_proto_depIdxs = []int32{
 	76,  // 27: backend.v1.PeopleResponse.unreadable:type_name -> backend.v1.UnreadableCard
 	73,  // 28: backend.v1.PersonCardResponse.card:type_name -> backend.v1.PhonebookCard
 	73,  // 29: backend.v1.SetPersonFieldResponse.card:type_name -> backend.v1.PhonebookCard
-	421, // 30: backend.v1.CachedTimelineResponse.messages:type_name -> backend.v1.Message
-	424, // 31: backend.v1.TimelineResponse.page:type_name -> backend.v1.TimelinePage
-	425, // 32: backend.v1.SendRequest.draft:type_name -> backend.v1.Draft
-	421, // 33: backend.v1.FetchEventResponse.message:type_name -> backend.v1.Message
+	428, // 30: backend.v1.CachedTimelineResponse.messages:type_name -> backend.v1.Message
+	431, // 31: backend.v1.TimelineResponse.page:type_name -> backend.v1.TimelinePage
+	432, // 32: backend.v1.SendRequest.draft:type_name -> backend.v1.Draft
+	428, // 33: backend.v1.FetchEventResponse.message:type_name -> backend.v1.Message
 	102, // 34: backend.v1.PublicRoomsResponse.rooms:type_name -> backend.v1.PublicRoom
-	426, // 35: backend.v1.MessageHistoryResponse.revisions:type_name -> backend.v1.Revision
+	433, // 35: backend.v1.MessageHistoryResponse.revisions:type_name -> backend.v1.Revision
 	107, // 36: backend.v1.MessageHistoryResponse.deletion:type_name -> backend.v1.Deletion
-	427, // 37: backend.v1.CachedUnreadResponse.unread:type_name -> backend.v1.Unread
-	427, // 38: backend.v1.UnreadStreamResponse.unread:type_name -> backend.v1.Unread
-	428, // 39: backend.v1.ListThreadsResponse.threads:type_name -> backend.v1.Thread
-	424, // 40: backend.v1.ThreadPageResponse.page:type_name -> backend.v1.TimelinePage
-	429, // 41: backend.v1.CachedReactionsResponse.reactions:type_name -> backend.v1.Reaction
-	430, // 42: backend.v1.ReactionsResponse.update:type_name -> backend.v1.ReactionUpdate
-	431, // 43: backend.v1.PollVotersResponse.voters:type_name -> backend.v1.PollVoter
-	432, // 44: backend.v1.PollVotersResponse.hidden:type_name -> backend.v1.PollHiding
+	434, // 37: backend.v1.CachedUnreadResponse.unread:type_name -> backend.v1.Unread
+	434, // 38: backend.v1.UnreadStreamResponse.unread:type_name -> backend.v1.Unread
+	435, // 39: backend.v1.ListThreadsResponse.threads:type_name -> backend.v1.Thread
+	431, // 40: backend.v1.ThreadPageResponse.page:type_name -> backend.v1.TimelinePage
+	436, // 41: backend.v1.CachedReactionsResponse.reactions:type_name -> backend.v1.Reaction
+	437, // 42: backend.v1.ReactionsResponse.update:type_name -> backend.v1.ReactionUpdate
+	438, // 43: backend.v1.PollVotersResponse.voters:type_name -> backend.v1.PollVoter
+	439, // 44: backend.v1.PollVotersResponse.hidden:type_name -> backend.v1.PollHiding
 	130, // 45: backend.v1.ReactionRefusalsResponse.refusals:type_name -> backend.v1.ReactionRefusal
-	412, // 46: backend.v1.EmojiScoresResponse.scores:type_name -> backend.v1.EmojiScoresResponse.ScoresEntry
+	419, // 46: backend.v1.EmojiScoresResponse.scores:type_name -> backend.v1.EmojiScoresResponse.ScoresEntry
 	143, // 47: backend.v1.IdentitiesResponse.identities:type_name -> backend.v1.Identity
-	433, // 48: backend.v1.MembersResponse.members:type_name -> backend.v1.Member
-	433, // 49: backend.v1.RefreshMembersResponse.members:type_name -> backend.v1.Member
-	433, // 50: backend.v1.MentionCandidatesResponse.members:type_name -> backend.v1.Member
-	433, // 51: backend.v1.SearchSendersResponse.members:type_name -> backend.v1.Member
-	433, // 52: backend.v1.DirectCandidatesResponse.members:type_name -> backend.v1.Member
-	413, // 53: backend.v1.LastMessagesResponse.at:type_name -> backend.v1.LastMessagesResponse.AtEntry
-	414, // 54: backend.v1.LatestMessagesResponse.latest:type_name -> backend.v1.LatestMessagesResponse.LatestEntry
+	440, // 48: backend.v1.MembersResponse.members:type_name -> backend.v1.Member
+	440, // 49: backend.v1.RefreshMembersResponse.members:type_name -> backend.v1.Member
+	440, // 50: backend.v1.MentionCandidatesResponse.members:type_name -> backend.v1.Member
+	440, // 51: backend.v1.SearchSendersResponse.members:type_name -> backend.v1.Member
+	440, // 52: backend.v1.DirectCandidatesResponse.members:type_name -> backend.v1.Member
+	420, // 53: backend.v1.LastMessagesResponse.at:type_name -> backend.v1.LastMessagesResponse.AtEntry
+	421, // 54: backend.v1.LatestMessagesResponse.latest:type_name -> backend.v1.LatestMessagesResponse.LatestEntry
 	166, // 55: backend.v1.SenderSlotsResponse.slots:type_name -> backend.v1.SenderSlot
 	166, // 56: backend.v1.SaveSenderSlotsRequest.slots:type_name -> backend.v1.SenderSlot
-	415, // 57: backend.v1.SenderPicturesResponse.pictures:type_name -> backend.v1.SenderPicturesResponse.PicturesEntry
-	420, // 58: backend.v1.CachedInvitesResponse.invites:type_name -> backend.v1.Room
-	420, // 59: backend.v1.InvitesResponse.invites:type_name -> backend.v1.Room
+	422, // 57: backend.v1.SenderPicturesResponse.pictures:type_name -> backend.v1.SenderPicturesResponse.PicturesEntry
+	427, // 58: backend.v1.CachedInvitesResponse.invites:type_name -> backend.v1.Room
+	427, // 59: backend.v1.InvitesResponse.invites:type_name -> backend.v1.Room
 	186, // 60: backend.v1.BlockedPeopleResponse.lists:type_name -> backend.v1.NetworkBlocklist
 	2,   // 61: backend.v1.CreateRoomRequest.kind:type_name -> backend.v1.ChatKind
 	2,   // 62: backend.v1.ChatOffer.kind:type_name -> backend.v1.ChatKind
 	197, // 63: backend.v1.AccountsResponse.accounts:type_name -> backend.v1.Account
 	195, // 64: backend.v1.ChatOffersResponse.offers:type_name -> backend.v1.ChatOffer
-	420, // 65: backend.v1.ResolveLinkResponse.room:type_name -> backend.v1.Room
-	434, // 66: backend.v1.SearchMessagesResponse.hits:type_name -> backend.v1.SearchHit
+	427, // 65: backend.v1.ResolveLinkResponse.room:type_name -> backend.v1.Room
+	441, // 66: backend.v1.SearchMessagesResponse.hits:type_name -> backend.v1.SearchHit
 	217, // 67: backend.v1.CompleteWordResponse.candidates:type_name -> backend.v1.WordCandidate
-	420, // 68: backend.v1.RoomsWithResponse.rooms:type_name -> backend.v1.Room
-	421, // 69: backend.v1.MessagesAroundResponse.messages:type_name -> backend.v1.Message
+	427, // 68: backend.v1.RoomsWithResponse.rooms:type_name -> backend.v1.Room
+	428, // 69: backend.v1.MessagesAroundResponse.messages:type_name -> backend.v1.Message
 	226, // 70: backend.v1.MessageCountsRequest.people:type_name -> backend.v1.PersonIDs
-	421, // 71: backend.v1.MessagesFromResponse.messages:type_name -> backend.v1.Message
-	435, // 72: backend.v1.StoredDraft.mentions:type_name -> backend.v1.Mention
+	428, // 71: backend.v1.MessagesFromResponse.messages:type_name -> backend.v1.Message
+	442, // 72: backend.v1.StoredDraft.mentions:type_name -> backend.v1.Mention
 	232, // 73: backend.v1.ReplaceDraftRequest.draft:type_name -> backend.v1.StoredDraft
 	232, // 74: backend.v1.ReplaceDraftRequest.over:type_name -> backend.v1.StoredDraft
 	232, // 75: backend.v1.ReplaceDraftRequest.unanswered:type_name -> backend.v1.StoredDraft
 	232, // 76: backend.v1.ReplaceDraftResponse.stored:type_name -> backend.v1.StoredDraft
-	416, // 77: backend.v1.LoginRecord.values:type_name -> backend.v1.LoginRecord.ValuesEntry
+	423, // 77: backend.v1.LoginRecord.values:type_name -> backend.v1.LoginRecord.ValuesEntry
 	236, // 78: backend.v1.LoginStep.ask:type_name -> backend.v1.LoginField
 	237, // 79: backend.v1.LoginStep.configure:type_name -> backend.v1.LoginRecord
 	239, // 80: backend.v1.LoginNetwork.accounts:type_name -> backend.v1.LoginAccount
 	240, // 81: backend.v1.LoginNetworksResponse.networks:type_name -> backend.v1.LoginNetwork
 	238, // 82: backend.v1.BeginLoginResponse.step:type_name -> backend.v1.LoginStep
-	417, // 83: backend.v1.AnswerLoginRequest.values:type_name -> backend.v1.AnswerLoginRequest.ValuesEntry
+	424, // 83: backend.v1.AnswerLoginRequest.values:type_name -> backend.v1.AnswerLoginRequest.ValuesEntry
 	238, // 84: backend.v1.AnswerLoginResponse.step:type_name -> backend.v1.LoginStep
 	232, // 85: backend.v1.DraftsResponse.drafts:type_name -> backend.v1.StoredDraft
-	421, // 86: backend.v1.MessagesResponse.message:type_name -> backend.v1.Message
-	436, // 87: backend.v1.ActivityStreamResponse.activity:type_name -> backend.v1.Activity
+	428, // 86: backend.v1.MessagesResponse.message:type_name -> backend.v1.Message
+	443, // 87: backend.v1.ActivityStreamResponse.activity:type_name -> backend.v1.Activity
 	3,   // 88: backend.v1.ChangedResponse.change:type_name -> backend.v1.Change
 	266, // 89: backend.v1.FollowStreamResponse.chats:type_name -> backend.v1.LinkedChat
 	268, // 90: backend.v1.NotificationStreamResponse.notification:type_name -> backend.v1.Notification
-	437, // 91: backend.v1.VerificationsResponse.verification:type_name -> backend.v1.Verification
-	438, // 92: backend.v1.StatusResponse.synced_at:type_name -> google.protobuf.Timestamp
+	444, // 91: backend.v1.VerificationsResponse.verification:type_name -> backend.v1.Verification
+	445, // 92: backend.v1.StatusResponse.synced_at:type_name -> google.protobuf.Timestamp
 	289, // 93: backend.v1.StatusResponse.networks:type_name -> backend.v1.NetworkStatus
 	286, // 94: backend.v1.StatusResponse.backup_warning:type_name -> backend.v1.BackupWarning
-	438, // 95: backend.v1.StatusResponse.held_since:type_name -> google.protobuf.Timestamp
+	445, // 95: backend.v1.StatusResponse.held_since:type_name -> google.protobuf.Timestamp
 	283, // 96: backend.v1.BeatResponse.status:type_name -> backend.v1.StatusResponse
 	4,   // 97: backend.v1.NetworkStatus.phase:type_name -> backend.v1.NetworkPhase
-	438, // 98: backend.v1.NetworkStatus.online_at:type_name -> google.protobuf.Timestamp
-	438, // 99: backend.v1.NetworkStatus.alive_at:type_name -> google.protobuf.Timestamp
-	439, // 100: backend.v1.DirectoryResponse.names:type_name -> backend.v1.PersonName
-	440, // 101: backend.v1.DirectoryResponse.links:type_name -> backend.v1.PersonLink
-	305, // 102: backend.v1.CheckSpellingResponse.misspellings:type_name -> backend.v1.Misspelling
-	318, // 103: backend.v1.DetectModelResponse.candidate:type_name -> backend.v1.ModelCandidate
-	321, // 104: backend.v1.DetectLanguagesResponse.candidates:type_name -> backend.v1.LanguageCandidate
-	323, // 105: backend.v1.DetectLanguagesResponse.frequencies:type_name -> backend.v1.FrequencyCandidate
-	441, // 106: backend.v1.SetDNDRequest.rule:type_name -> backend.v1.TempRule
-	441, // 107: backend.v1.SetDNDResponse.rules:type_name -> backend.v1.TempRule
-	441, // 108: backend.v1.ClearDNDResponse.rules:type_name -> backend.v1.TempRule
-	441, // 109: backend.v1.DNDResponse.rules:type_name -> backend.v1.TempRule
-	334, // 110: backend.v1.PreviewGroupingsResponse.groupings:type_name -> backend.v1.GroupingDiff
-	418, // 111: backend.v1.ApplyGroupingsRequest.choices:type_name -> backend.v1.ApplyGroupingsRequest.ChoicesEntry
-	341, // 112: backend.v1.PreviewChatImportResponse.rooms:type_name -> backend.v1.ExportRoom
-	344, // 113: backend.v1.ChatImportSendersResponse.senders:type_name -> backend.v1.ExportSender
-	433, // 114: backend.v1.ChatImportSendersResponse.members:type_name -> backend.v1.Member
-	433, // 115: backend.v1.ExportSender.likely:type_name -> backend.v1.Member
-	419, // 116: backend.v1.ApplyChatImportRequest.senders:type_name -> backend.v1.ApplyChatImportRequest.SendersEntry
-	355, // 117: backend.v1.ConfigSettingsResponse.settings:type_name -> backend.v1.ConfigSetting
-	6,   // 118: backend.v1.ConfigSetting.kind:type_name -> backend.v1.ConfigSettingKind
-	356, // 119: backend.v1.ConfigSetting.choices:type_name -> backend.v1.ConfigChoice
-	357, // 120: backend.v1.ConfigSetting.fallback:type_name -> backend.v1.ConfigValue
-	357, // 121: backend.v1.ConfigSetting.value:type_name -> backend.v1.ConfigValue
-	358, // 122: backend.v1.ConfigValue.list:type_name -> backend.v1.ConfigList
-	357, // 123: backend.v1.SetConfigSettingRequest.value:type_name -> backend.v1.ConfigValue
-	355, // 124: backend.v1.SetConfigSettingResponse.setting:type_name -> backend.v1.ConfigSetting
-	435, // 125: backend.v1.ScheduledMessage.mentions:type_name -> backend.v1.Mention
-	361, // 126: backend.v1.ScheduleRequest.message:type_name -> backend.v1.ScheduledMessage
-	361, // 127: backend.v1.ScheduledMessagesResponse.messages:type_name -> backend.v1.ScheduledMessage
-	438, // 128: backend.v1.Device.added_at:type_name -> google.protobuf.Timestamp
-	370, // 129: backend.v1.DevicesResponse.devices:type_name -> backend.v1.Device
-	370, // 130: backend.v1.AddDeviceResponse.device:type_name -> backend.v1.Device
-	370, // 131: backend.v1.RotateDeviceResponse.device:type_name -> backend.v1.Device
-	438, // 132: backend.v1.PairingTicket.expires:type_name -> google.protobuf.Timestamp
-	382, // 133: backend.v1.StartPairingResponse.ticket:type_name -> backend.v1.PairingTicket
-	383, // 134: backend.v1.StartPairingResponse.pending:type_name -> backend.v1.PendingDevice
-	7,   // 135: backend.v1.StartPairingResponse.outcome:type_name -> backend.v1.PairingOutcome
-	370, // 136: backend.v1.ConfirmPairingResponse.device:type_name -> backend.v1.Device
-	7,   // 137: backend.v1.PairResponse.outcome:type_name -> backend.v1.PairingOutcome
-	399, // 138: backend.v1.JoinMeshResponse.bringing:type_name -> backend.v1.MeshDevices
-	7,   // 139: backend.v1.JoinMeshResponse.outcome:type_name -> backend.v1.PairingOutcome
-	399, // 140: backend.v1.JoinMeshResponse.joined:type_name -> backend.v1.MeshDevices
-	391, // 141: backend.v1.JoinMeshResponse.set_aside:type_name -> backend.v1.ConfigSetAside
-	392, // 142: backend.v1.ConfigSetAside.keys:type_name -> backend.v1.ConfigChange
-	395, // 143: backend.v1.ConfigConflictsResponse.conflicts:type_name -> backend.v1.ConfigConflict
-	396, // 144: backend.v1.ConfigConflict.values:type_name -> backend.v1.ConfigVersion
-	370, // 145: backend.v1.ConfigVersion.bridge:type_name -> backend.v1.Device
-	438, // 146: backend.v1.ConfigVersion.at:type_name -> google.protobuf.Timestamp
-	370, // 147: backend.v1.MeshDevices.devices:type_name -> backend.v1.Device
-	411, // 148: backend.v1.MeshStatusResponse.accounts:type_name -> backend.v1.MeshAccount
-	410, // 149: backend.v1.MeshStatusResponse.peers:type_name -> backend.v1.MeshPeer
-	402, // 150: backend.v1.MeshStatusResponse.mailboxes:type_name -> backend.v1.MeshMailbox
-	370, // 151: backend.v1.MeshMailbox.mailbox:type_name -> backend.v1.Device
-	438, // 152: backend.v1.MeshMailbox.heard:type_name -> google.protobuf.Timestamp
-	403, // 153: backend.v1.MeshMailbox.lag:type_name -> backend.v1.MeshLag
-	370, // 154: backend.v1.RecoverMeshResponse.members:type_name -> backend.v1.Device
-	7,   // 155: backend.v1.AddMailboxResponse.outcome:type_name -> backend.v1.PairingOutcome
-	370, // 156: backend.v1.MeshPeer.bridge:type_name -> backend.v1.Device
-	411, // 157: backend.v1.MeshPeer.accounts:type_name -> backend.v1.MeshAccount
-	438, // 158: backend.v1.MeshPeer.heard:type_name -> google.protobuf.Timestamp
-	442, // 159: backend.v1.MeshPeer.clock_gap:type_name -> google.protobuf.Duration
-	421, // 160: backend.v1.LatestMessagesResponse.LatestEntry.value:type_name -> backend.v1.Message
-	5,   // 161: backend.v1.ApplyGroupingsRequest.ChoicesEntry.value:type_name -> backend.v1.GroupingChoice
-	8,   // 162: backend.v1.BackendService.Rooms:input_type -> backend.v1.RoomsRequest
-	10,  // 163: backend.v1.BackendService.RefreshRooms:input_type -> backend.v1.RefreshRoomsRequest
-	12,  // 164: backend.v1.BackendService.MarkRead:input_type -> backend.v1.MarkReadRequest
-	22,  // 165: backend.v1.BackendService.MarkRoomsRead:input_type -> backend.v1.MarkRoomsReadRequest
-	14,  // 166: backend.v1.BackendService.MarkRoomUnread:input_type -> backend.v1.MarkRoomUnreadRequest
-	16,  // 167: backend.v1.BackendService.SetRoomArchived:input_type -> backend.v1.SetRoomArchivedRequest
-	18,  // 168: backend.v1.BackendService.StarMessage:input_type -> backend.v1.StarMessageRequest
-	20,  // 169: backend.v1.BackendService.StarredIn:input_type -> backend.v1.StarredInRequest
-	48,  // 170: backend.v1.BackendService.CanonicalParent:input_type -> backend.v1.CanonicalParentRequest
-	160, // 171: backend.v1.BackendService.LastMessages:input_type -> backend.v1.LastMessagesRequest
-	162, // 172: backend.v1.BackendService.LatestMessages:input_type -> backend.v1.LatestMessagesRequest
-	25,  // 173: backend.v1.BackendService.TagVerdicts:input_type -> backend.v1.TagVerdictsRequest
-	30,  // 174: backend.v1.BackendService.MarkTag:input_type -> backend.v1.MarkTagRequest
-	46,  // 175: backend.v1.BackendService.RetagVerdicts:input_type -> backend.v1.RetagVerdictsRequest
-	33,  // 176: backend.v1.BackendService.PersonVerdicts:input_type -> backend.v1.PersonVerdictsRequest
-	38,  // 177: backend.v1.BackendService.MarkPerson:input_type -> backend.v1.MarkPersonRequest
-	40,  // 178: backend.v1.BackendService.Ignore:input_type -> backend.v1.IgnoreRequest
-	42,  // 179: backend.v1.BackendService.Unignore:input_type -> backend.v1.UnignoreRequest
-	44,  // 180: backend.v1.BackendService.Ignored:input_type -> backend.v1.IgnoredRequest
-	50,  // 181: backend.v1.BackendService.Spaces:input_type -> backend.v1.SpacesRequest
-	52,  // 182: backend.v1.BackendService.RefreshSpaces:input_type -> backend.v1.RefreshSpacesRequest
-	54,  // 183: backend.v1.BackendService.Rail:input_type -> backend.v1.RailRequest
-	58,  // 184: backend.v1.BackendService.AddToSpace:input_type -> backend.v1.AddToSpaceRequest
-	60,  // 185: backend.v1.BackendService.RemoveFromSpace:input_type -> backend.v1.RemoveFromSpaceRequest
-	62,  // 186: backend.v1.BackendService.FilingPlaces:input_type -> backend.v1.FilingPlacesRequest
-	65,  // 187: backend.v1.BackendService.FileRoom:input_type -> backend.v1.FileRoomRequest
-	69,  // 188: backend.v1.BackendService.SetRoomName:input_type -> backend.v1.SetRoomNameRequest
-	74,  // 189: backend.v1.BackendService.People:input_type -> backend.v1.PeopleRequest
-	78,  // 190: backend.v1.BackendService.PersonCard:input_type -> backend.v1.PersonCardRequest
-	80,  // 191: backend.v1.BackendService.SetPersonField:input_type -> backend.v1.SetPersonFieldRequest
-	82,  // 192: backend.v1.BackendService.PersonKeys:input_type -> backend.v1.PersonKeysRequest
-	84,  // 193: backend.v1.BackendService.CachedTimeline:input_type -> backend.v1.CachedTimelineRequest
-	86,  // 194: backend.v1.BackendService.Timeline:input_type -> backend.v1.TimelineRequest
-	105, // 195: backend.v1.BackendService.MessageHistory:input_type -> backend.v1.MessageHistoryRequest
-	98,  // 196: backend.v1.BackendService.FetchEvent:input_type -> backend.v1.FetchEventRequest
-	100, // 197: backend.v1.BackendService.FetchEventSource:input_type -> backend.v1.FetchEventSourceRequest
-	88,  // 198: backend.v1.BackendService.Send:input_type -> backend.v1.SendRequest
-	164, // 199: backend.v1.BackendService.Redact:input_type -> backend.v1.RedactRequest
-	90,  // 200: backend.v1.BackendService.StartUpload:input_type -> backend.v1.StartUploadRequest
-	92,  // 201: backend.v1.BackendService.PutUpload:input_type -> backend.v1.PutUploadRequest
-	94,  // 202: backend.v1.BackendService.SendFile:input_type -> backend.v1.SendFileRequest
-	96,  // 203: backend.v1.BackendService.SendTyping:input_type -> backend.v1.SendTypingRequest
-	108, // 204: backend.v1.BackendService.CachedUnread:input_type -> backend.v1.CachedUnreadRequest
-	110, // 205: backend.v1.BackendService.UnreadStream:input_type -> backend.v1.UnreadStreamRequest
-	112, // 206: backend.v1.BackendService.ListThreads:input_type -> backend.v1.ListThreadsRequest
-	116, // 207: backend.v1.BackendService.ThreadPage:input_type -> backend.v1.ThreadPageRequest
-	114, // 208: backend.v1.BackendService.MarkThreadRead:input_type -> backend.v1.MarkThreadReadRequest
-	118, // 209: backend.v1.BackendService.CachedReactions:input_type -> backend.v1.CachedReactionsRequest
-	120, // 210: backend.v1.BackendService.Reactions:input_type -> backend.v1.ReactionsRequest
-	122, // 211: backend.v1.BackendService.SendReaction:input_type -> backend.v1.SendReactionRequest
-	124, // 212: backend.v1.BackendService.VotePoll:input_type -> backend.v1.VotePollRequest
-	126, // 213: backend.v1.BackendService.PollVoters:input_type -> backend.v1.PollVotersRequest
-	128, // 214: backend.v1.BackendService.CreatePoll:input_type -> backend.v1.CreatePollRequest
-	131, // 215: backend.v1.BackendService.ReactionRefusals:input_type -> backend.v1.ReactionRefusalsRequest
-	133, // 216: backend.v1.BackendService.RecordReactionRefusal:input_type -> backend.v1.RecordReactionRefusalRequest
-	135, // 217: backend.v1.BackendService.RecordEmoji:input_type -> backend.v1.RecordEmojiRequest
-	137, // 218: backend.v1.BackendService.EmojiScores:input_type -> backend.v1.EmojiScoresRequest
-	139, // 219: backend.v1.BackendService.LoadImage:input_type -> backend.v1.LoadImageRequest
-	141, // 220: backend.v1.BackendService.LoadPicture:input_type -> backend.v1.LoadPictureRequest
-	148, // 221: backend.v1.BackendService.SavePicture:input_type -> backend.v1.SavePictureRequest
-	144, // 222: backend.v1.BackendService.Identities:input_type -> backend.v1.IdentitiesRequest
-	146, // 223: backend.v1.BackendService.SetIdentity:input_type -> backend.v1.SetIdentityRequest
-	150, // 224: backend.v1.BackendService.Members:input_type -> backend.v1.MembersRequest
-	152, // 225: backend.v1.BackendService.RefreshMembers:input_type -> backend.v1.RefreshMembersRequest
-	154, // 226: backend.v1.BackendService.MentionCandidates:input_type -> backend.v1.MentionCandidatesRequest
-	156, // 227: backend.v1.BackendService.SearchSenders:input_type -> backend.v1.SearchSendersRequest
-	158, // 228: backend.v1.BackendService.DirectCandidates:input_type -> backend.v1.DirectCandidatesRequest
-	167, // 229: backend.v1.BackendService.SenderSlots:input_type -> backend.v1.SenderSlotsRequest
-	169, // 230: backend.v1.BackendService.SaveSenderSlots:input_type -> backend.v1.SaveSenderSlotsRequest
-	171, // 231: backend.v1.BackendService.SenderPictures:input_type -> backend.v1.SenderPicturesRequest
-	173, // 232: backend.v1.BackendService.CachedInvites:input_type -> backend.v1.CachedInvitesRequest
-	175, // 233: backend.v1.BackendService.Invites:input_type -> backend.v1.InvitesRequest
-	177, // 234: backend.v1.BackendService.JoinRoom:input_type -> backend.v1.JoinRoomRequest
-	103, // 235: backend.v1.BackendService.PublicRooms:input_type -> backend.v1.PublicRoomsRequest
-	179, // 236: backend.v1.BackendService.KnockRoom:input_type -> backend.v1.KnockRoomRequest
-	181, // 237: backend.v1.BackendService.BlockPerson:input_type -> backend.v1.BlockPersonRequest
-	183, // 238: backend.v1.BackendService.UnblockPerson:input_type -> backend.v1.UnblockPersonRequest
-	185, // 239: backend.v1.BackendService.BlockedPeople:input_type -> backend.v1.BlockedPeopleRequest
-	188, // 240: backend.v1.BackendService.LeaveRoom:input_type -> backend.v1.LeaveRoomRequest
-	190, // 241: backend.v1.BackendService.DeleteChat:input_type -> backend.v1.DeleteChatRequest
-	192, // 242: backend.v1.BackendService.SignOut:input_type -> backend.v1.SignOutRequest
-	194, // 243: backend.v1.BackendService.CreateRoom:input_type -> backend.v1.CreateRoomRequest
-	196, // 244: backend.v1.BackendService.ChatOffers:input_type -> backend.v1.ChatOffersRequest
-	198, // 245: backend.v1.BackendService.Accounts:input_type -> backend.v1.AccountsRequest
-	201, // 246: backend.v1.BackendService.ResolveLink:input_type -> backend.v1.ResolveLinkRequest
-	203, // 247: backend.v1.BackendService.JoinLink:input_type -> backend.v1.JoinLinkRequest
-	206, // 248: backend.v1.BackendService.InviteUser:input_type -> backend.v1.InviteUserRequest
-	208, // 249: backend.v1.BackendService.KickUser:input_type -> backend.v1.KickUserRequest
-	210, // 250: backend.v1.BackendService.BanUser:input_type -> backend.v1.BanUserRequest
-	212, // 251: backend.v1.BackendService.UnbanUser:input_type -> backend.v1.UnbanUserRequest
-	214, // 252: backend.v1.BackendService.SearchMessages:input_type -> backend.v1.SearchMessagesRequest
-	252, // 253: backend.v1.BackendService.ModelTask:input_type -> backend.v1.ModelTaskRequest
-	233, // 254: backend.v1.BackendService.ReplaceDraft:input_type -> backend.v1.ReplaceDraftRequest
-	235, // 255: backend.v1.BackendService.Drafts:input_type -> backend.v1.DraftsRequest
-	263, // 256: backend.v1.BackendService.Present:input_type -> backend.v1.PresentRequest
-	241, // 257: backend.v1.BackendService.LoginNetworks:input_type -> backend.v1.LoginNetworksRequest
-	243, // 258: backend.v1.BackendService.BeginLogin:input_type -> backend.v1.BeginLoginRequest
-	245, // 259: backend.v1.BackendService.AnswerLogin:input_type -> backend.v1.AnswerLoginRequest
-	247, // 260: backend.v1.BackendService.CancelLogin:input_type -> backend.v1.CancelLoginRequest
-	249, // 261: backend.v1.BackendService.InsteadLogin:input_type -> backend.v1.InsteadLoginRequest
-	221, // 262: backend.v1.BackendService.RoomsWith:input_type -> backend.v1.RoomsWithRequest
-	219, // 263: backend.v1.BackendService.RoomEncryption:input_type -> backend.v1.RoomEncryptionRequest
-	223, // 264: backend.v1.BackendService.MessagesAround:input_type -> backend.v1.MessagesAroundRequest
-	225, // 265: backend.v1.BackendService.MessagesFrom:input_type -> backend.v1.MessagesFromRequest
-	227, // 266: backend.v1.BackendService.MessageCounts:input_type -> backend.v1.MessageCountsRequest
-	229, // 267: backend.v1.BackendService.KnownAs:input_type -> backend.v1.KnownAsRequest
-	216, // 268: backend.v1.BackendService.CompleteWord:input_type -> backend.v1.CompleteWordRequest
-	254, // 269: backend.v1.BackendService.Messages:input_type -> backend.v1.MessagesRequest
-	256, // 270: backend.v1.BackendService.ActivityStream:input_type -> backend.v1.ActivityStreamRequest
-	258, // 271: backend.v1.BackendService.Follow:input_type -> backend.v1.FollowRequest
-	262, // 272: backend.v1.BackendService.FollowStream:input_type -> backend.v1.FollowStreamRequest
-	260, // 273: backend.v1.BackendService.Changed:input_type -> backend.v1.ChangedRequest
-	267, // 274: backend.v1.BackendService.NotificationStream:input_type -> backend.v1.NotificationStreamRequest
-	270, // 275: backend.v1.BackendService.Verifications:input_type -> backend.v1.VerificationsRequest
-	272, // 276: backend.v1.BackendService.StartVerification:input_type -> backend.v1.StartVerificationRequest
-	274, // 277: backend.v1.BackendService.VerifyPerson:input_type -> backend.v1.VerifyPersonRequest
-	276, // 278: backend.v1.BackendService.AcceptVerification:input_type -> backend.v1.AcceptVerificationRequest
-	278, // 279: backend.v1.BackendService.ConfirmSAS:input_type -> backend.v1.ConfirmSASRequest
-	280, // 280: backend.v1.BackendService.CancelVerification:input_type -> backend.v1.CancelVerificationRequest
-	282, // 281: backend.v1.BackendService.Status:input_type -> backend.v1.StatusRequest
-	284, // 282: backend.v1.BackendService.Beat:input_type -> backend.v1.BeatRequest
-	287, // 283: backend.v1.BackendService.DismissBackupWarning:input_type -> backend.v1.DismissBackupWarningRequest
-	290, // 284: backend.v1.BackendService.Selves:input_type -> backend.v1.SelvesRequest
-	292, // 285: backend.v1.BackendService.Directory:input_type -> backend.v1.DirectoryRequest
-	294, // 286: backend.v1.BackendService.ClearCache:input_type -> backend.v1.ClearCacheRequest
-	296, // 287: backend.v1.BackendService.RestoreKeyBackup:input_type -> backend.v1.RestoreKeyBackupRequest
-	297, // 288: backend.v1.BackendService.ExportRoomKeys:input_type -> backend.v1.ExportRoomKeysRequest
-	299, // 289: backend.v1.BackendService.ImportRoomKeys:input_type -> backend.v1.ImportRoomKeysRequest
-	302, // 290: backend.v1.BackendService.BootstrapKeyBackup:input_type -> backend.v1.BootstrapKeyBackupRequest
-	320, // 291: backend.v1.BackendService.DetectLanguages:input_type -> backend.v1.DetectLanguagesRequest
-	311, // 292: backend.v1.BackendService.InstallDictionary:input_type -> backend.v1.InstallDictionaryRequest
-	313, // 293: backend.v1.BackendService.InstallFrequencies:input_type -> backend.v1.InstallFrequenciesRequest
-	317, // 294: backend.v1.BackendService.DetectModel:input_type -> backend.v1.DetectModelRequest
-	315, // 295: backend.v1.BackendService.InstallModel:input_type -> backend.v1.InstallModelRequest
-	304, // 296: backend.v1.BackendService.CheckSpelling:input_type -> backend.v1.CheckSpellingRequest
-	307, // 297: backend.v1.BackendService.LearnWord:input_type -> backend.v1.LearnWordRequest
-	309, // 298: backend.v1.BackendService.AllowRareWord:input_type -> backend.v1.AllowRareWordRequest
-	324, // 299: backend.v1.BackendService.SetDND:input_type -> backend.v1.SetDNDRequest
-	325, // 300: backend.v1.BackendService.ClearDND:input_type -> backend.v1.ClearDNDRequest
-	326, // 301: backend.v1.BackendService.DND:input_type -> backend.v1.DNDRequest
-	28,  // 302: backend.v1.BackendService.RescanFilters:input_type -> backend.v1.RescanFiltersRequest
-	36,  // 303: backend.v1.BackendService.RescanPeople:input_type -> backend.v1.RescanPeopleRequest
-	330, // 304: backend.v1.BackendService.ReloadConfig:input_type -> backend.v1.ReloadConfigRequest
-	332, // 305: backend.v1.BackendService.CheckConfig:input_type -> backend.v1.CheckConfigRequest
-	347, // 306: backend.v1.BackendService.GetConfig:input_type -> backend.v1.GetConfigRequest
-	335, // 307: backend.v1.BackendService.PreviewGroupings:input_type -> backend.v1.PreviewGroupingsRequest
-	337, // 308: backend.v1.BackendService.ApplyGroupings:input_type -> backend.v1.ApplyGroupingsRequest
-	339, // 309: backend.v1.BackendService.PreviewChatImport:input_type -> backend.v1.PreviewChatImportRequest
-	342, // 310: backend.v1.BackendService.ChatImportSenders:input_type -> backend.v1.ChatImportSendersRequest
-	345, // 311: backend.v1.BackendService.ApplyChatImport:input_type -> backend.v1.ApplyChatImportRequest
-	349, // 312: backend.v1.BackendService.UpdateConfig:input_type -> backend.v1.UpdateConfigRequest
-	351, // 313: backend.v1.BackendService.ConfigChanged:input_type -> backend.v1.ConfigChangedRequest
-	353, // 314: backend.v1.BackendService.ConfigSettings:input_type -> backend.v1.ConfigSettingsRequest
-	359, // 315: backend.v1.BackendService.SetConfigSetting:input_type -> backend.v1.SetConfigSettingRequest
-	393, // 316: backend.v1.BackendService.ConfigConflicts:input_type -> backend.v1.ConfigConflictsRequest
-	397, // 317: backend.v1.BackendService.KeepConfigValue:input_type -> backend.v1.KeepConfigValueRequest
-	362, // 318: backend.v1.BackendService.Schedule:input_type -> backend.v1.ScheduleRequest
-	364, // 319: backend.v1.BackendService.ScheduledMessages:input_type -> backend.v1.ScheduledMessagesRequest
-	366, // 320: backend.v1.BackendService.CancelScheduled:input_type -> backend.v1.CancelScheduledRequest
-	368, // 321: backend.v1.BackendService.RetryScheduled:input_type -> backend.v1.RetryScheduledRequest
-	371, // 322: backend.v1.BackendService.Devices:input_type -> backend.v1.DevicesRequest
-	373, // 323: backend.v1.BackendService.AddDevice:input_type -> backend.v1.AddDeviceRequest
-	375, // 324: backend.v1.BackendService.RemoveDevice:input_type -> backend.v1.RemoveDeviceRequest
-	377, // 325: backend.v1.BackendService.RotateDevice:input_type -> backend.v1.RotateDeviceRequest
-	379, // 326: backend.v1.BackendService.RotateBridge:input_type -> backend.v1.RotateBridgeRequest
-	381, // 327: backend.v1.BackendService.StartPairing:input_type -> backend.v1.StartPairingRequest
-	385, // 328: backend.v1.BackendService.ConfirmPairing:input_type -> backend.v1.ConfirmPairingRequest
-	387, // 329: backend.v1.BackendService.Pair:input_type -> backend.v1.PairRequest
-	389, // 330: backend.v1.BackendService.JoinMesh:input_type -> backend.v1.JoinMeshRequest
-	400, // 331: backend.v1.BackendService.MeshStatus:input_type -> backend.v1.MeshStatusRequest
-	404, // 332: backend.v1.BackendService.AddMailbox:input_type -> backend.v1.AddMailboxRequest
-	405, // 333: backend.v1.BackendService.MakeMeshRecoveryKey:input_type -> backend.v1.MakeMeshRecoveryKeyRequest
-	407, // 334: backend.v1.BackendService.RecoverMesh:input_type -> backend.v1.RecoverMeshRequest
-	9,   // 335: backend.v1.BackendService.Rooms:output_type -> backend.v1.RoomsResponse
-	11,  // 336: backend.v1.BackendService.RefreshRooms:output_type -> backend.v1.RefreshRoomsResponse
-	13,  // 337: backend.v1.BackendService.MarkRead:output_type -> backend.v1.MarkReadResponse
-	23,  // 338: backend.v1.BackendService.MarkRoomsRead:output_type -> backend.v1.MarkRoomsReadResponse
-	15,  // 339: backend.v1.BackendService.MarkRoomUnread:output_type -> backend.v1.MarkRoomUnreadResponse
-	17,  // 340: backend.v1.BackendService.SetRoomArchived:output_type -> backend.v1.SetRoomArchivedResponse
-	19,  // 341: backend.v1.BackendService.StarMessage:output_type -> backend.v1.StarMessageResponse
-	21,  // 342: backend.v1.BackendService.StarredIn:output_type -> backend.v1.StarredInResponse
-	49,  // 343: backend.v1.BackendService.CanonicalParent:output_type -> backend.v1.CanonicalParentResponse
-	161, // 344: backend.v1.BackendService.LastMessages:output_type -> backend.v1.LastMessagesResponse
-	163, // 345: backend.v1.BackendService.LatestMessages:output_type -> backend.v1.LatestMessagesResponse
-	26,  // 346: backend.v1.BackendService.TagVerdicts:output_type -> backend.v1.TagVerdictsResponse
-	31,  // 347: backend.v1.BackendService.MarkTag:output_type -> backend.v1.MarkTagResponse
-	47,  // 348: backend.v1.BackendService.RetagVerdicts:output_type -> backend.v1.RetagVerdictsResponse
-	34,  // 349: backend.v1.BackendService.PersonVerdicts:output_type -> backend.v1.PersonVerdictsResponse
-	39,  // 350: backend.v1.BackendService.MarkPerson:output_type -> backend.v1.MarkPersonResponse
-	41,  // 351: backend.v1.BackendService.Ignore:output_type -> backend.v1.IgnoreResponse
-	43,  // 352: backend.v1.BackendService.Unignore:output_type -> backend.v1.UnignoreResponse
-	45,  // 353: backend.v1.BackendService.Ignored:output_type -> backend.v1.IgnoredResponse
-	51,  // 354: backend.v1.BackendService.Spaces:output_type -> backend.v1.SpacesResponse
-	53,  // 355: backend.v1.BackendService.RefreshSpaces:output_type -> backend.v1.RefreshSpacesResponse
-	55,  // 356: backend.v1.BackendService.Rail:output_type -> backend.v1.RailResponse
-	59,  // 357: backend.v1.BackendService.AddToSpace:output_type -> backend.v1.AddToSpaceResponse
-	61,  // 358: backend.v1.BackendService.RemoveFromSpace:output_type -> backend.v1.RemoveFromSpaceResponse
-	63,  // 359: backend.v1.BackendService.FilingPlaces:output_type -> backend.v1.FilingPlacesResponse
-	68,  // 360: backend.v1.BackendService.FileRoom:output_type -> backend.v1.FileRoomResponse
-	70,  // 361: backend.v1.BackendService.SetRoomName:output_type -> backend.v1.SetRoomNameResponse
-	77,  // 362: backend.v1.BackendService.People:output_type -> backend.v1.PeopleResponse
-	79,  // 363: backend.v1.BackendService.PersonCard:output_type -> backend.v1.PersonCardResponse
-	81,  // 364: backend.v1.BackendService.SetPersonField:output_type -> backend.v1.SetPersonFieldResponse
-	83,  // 365: backend.v1.BackendService.PersonKeys:output_type -> backend.v1.PersonKeysResponse
-	85,  // 366: backend.v1.BackendService.CachedTimeline:output_type -> backend.v1.CachedTimelineResponse
-	87,  // 367: backend.v1.BackendService.Timeline:output_type -> backend.v1.TimelineResponse
-	106, // 368: backend.v1.BackendService.MessageHistory:output_type -> backend.v1.MessageHistoryResponse
-	99,  // 369: backend.v1.BackendService.FetchEvent:output_type -> backend.v1.FetchEventResponse
-	101, // 370: backend.v1.BackendService.FetchEventSource:output_type -> backend.v1.FetchEventSourceResponse
-	89,  // 371: backend.v1.BackendService.Send:output_type -> backend.v1.SendResponse
-	165, // 372: backend.v1.BackendService.Redact:output_type -> backend.v1.RedactResponse
-	91,  // 373: backend.v1.BackendService.StartUpload:output_type -> backend.v1.StartUploadResponse
-	93,  // 374: backend.v1.BackendService.PutUpload:output_type -> backend.v1.PutUploadResponse
-	95,  // 375: backend.v1.BackendService.SendFile:output_type -> backend.v1.SendFileResponse
-	97,  // 376: backend.v1.BackendService.SendTyping:output_type -> backend.v1.SendTypingResponse
-	109, // 377: backend.v1.BackendService.CachedUnread:output_type -> backend.v1.CachedUnreadResponse
-	111, // 378: backend.v1.BackendService.UnreadStream:output_type -> backend.v1.UnreadStreamResponse
-	113, // 379: backend.v1.BackendService.ListThreads:output_type -> backend.v1.ListThreadsResponse
-	117, // 380: backend.v1.BackendService.ThreadPage:output_type -> backend.v1.ThreadPageResponse
-	115, // 381: backend.v1.BackendService.MarkThreadRead:output_type -> backend.v1.MarkThreadReadResponse
-	119, // 382: backend.v1.BackendService.CachedReactions:output_type -> backend.v1.CachedReactionsResponse
-	121, // 383: backend.v1.BackendService.Reactions:output_type -> backend.v1.ReactionsResponse
-	123, // 384: backend.v1.BackendService.SendReaction:output_type -> backend.v1.SendReactionResponse
-	125, // 385: backend.v1.BackendService.VotePoll:output_type -> backend.v1.VotePollResponse
-	127, // 386: backend.v1.BackendService.PollVoters:output_type -> backend.v1.PollVotersResponse
-	129, // 387: backend.v1.BackendService.CreatePoll:output_type -> backend.v1.CreatePollResponse
-	132, // 388: backend.v1.BackendService.ReactionRefusals:output_type -> backend.v1.ReactionRefusalsResponse
-	134, // 389: backend.v1.BackendService.RecordReactionRefusal:output_type -> backend.v1.RecordReactionRefusalResponse
-	136, // 390: backend.v1.BackendService.RecordEmoji:output_type -> backend.v1.RecordEmojiResponse
-	138, // 391: backend.v1.BackendService.EmojiScores:output_type -> backend.v1.EmojiScoresResponse
-	140, // 392: backend.v1.BackendService.LoadImage:output_type -> backend.v1.LoadImageResponse
-	142, // 393: backend.v1.BackendService.LoadPicture:output_type -> backend.v1.LoadPictureResponse
-	149, // 394: backend.v1.BackendService.SavePicture:output_type -> backend.v1.SavePictureResponse
-	145, // 395: backend.v1.BackendService.Identities:output_type -> backend.v1.IdentitiesResponse
-	147, // 396: backend.v1.BackendService.SetIdentity:output_type -> backend.v1.SetIdentityResponse
-	151, // 397: backend.v1.BackendService.Members:output_type -> backend.v1.MembersResponse
-	153, // 398: backend.v1.BackendService.RefreshMembers:output_type -> backend.v1.RefreshMembersResponse
-	155, // 399: backend.v1.BackendService.MentionCandidates:output_type -> backend.v1.MentionCandidatesResponse
-	157, // 400: backend.v1.BackendService.SearchSenders:output_type -> backend.v1.SearchSendersResponse
-	159, // 401: backend.v1.BackendService.DirectCandidates:output_type -> backend.v1.DirectCandidatesResponse
-	168, // 402: backend.v1.BackendService.SenderSlots:output_type -> backend.v1.SenderSlotsResponse
-	170, // 403: backend.v1.BackendService.SaveSenderSlots:output_type -> backend.v1.SaveSenderSlotsResponse
-	172, // 404: backend.v1.BackendService.SenderPictures:output_type -> backend.v1.SenderPicturesResponse
-	174, // 405: backend.v1.BackendService.CachedInvites:output_type -> backend.v1.CachedInvitesResponse
-	176, // 406: backend.v1.BackendService.Invites:output_type -> backend.v1.InvitesResponse
-	178, // 407: backend.v1.BackendService.JoinRoom:output_type -> backend.v1.JoinRoomResponse
-	104, // 408: backend.v1.BackendService.PublicRooms:output_type -> backend.v1.PublicRoomsResponse
-	180, // 409: backend.v1.BackendService.KnockRoom:output_type -> backend.v1.KnockRoomResponse
-	182, // 410: backend.v1.BackendService.BlockPerson:output_type -> backend.v1.BlockPersonResponse
-	184, // 411: backend.v1.BackendService.UnblockPerson:output_type -> backend.v1.UnblockPersonResponse
-	187, // 412: backend.v1.BackendService.BlockedPeople:output_type -> backend.v1.BlockedPeopleResponse
-	189, // 413: backend.v1.BackendService.LeaveRoom:output_type -> backend.v1.LeaveRoomResponse
-	191, // 414: backend.v1.BackendService.DeleteChat:output_type -> backend.v1.DeleteChatResponse
-	193, // 415: backend.v1.BackendService.SignOut:output_type -> backend.v1.SignOutResponse
-	205, // 416: backend.v1.BackendService.CreateRoom:output_type -> backend.v1.CreateRoomResponse
-	200, // 417: backend.v1.BackendService.ChatOffers:output_type -> backend.v1.ChatOffersResponse
-	199, // 418: backend.v1.BackendService.Accounts:output_type -> backend.v1.AccountsResponse
-	202, // 419: backend.v1.BackendService.ResolveLink:output_type -> backend.v1.ResolveLinkResponse
-	204, // 420: backend.v1.BackendService.JoinLink:output_type -> backend.v1.JoinLinkResponse
-	207, // 421: backend.v1.BackendService.InviteUser:output_type -> backend.v1.InviteUserResponse
-	209, // 422: backend.v1.BackendService.KickUser:output_type -> backend.v1.KickUserResponse
-	211, // 423: backend.v1.BackendService.BanUser:output_type -> backend.v1.BanUserResponse
-	213, // 424: backend.v1.BackendService.UnbanUser:output_type -> backend.v1.UnbanUserResponse
-	215, // 425: backend.v1.BackendService.SearchMessages:output_type -> backend.v1.SearchMessagesResponse
-	253, // 426: backend.v1.BackendService.ModelTask:output_type -> backend.v1.ModelTaskResponse
-	234, // 427: backend.v1.BackendService.ReplaceDraft:output_type -> backend.v1.ReplaceDraftResponse
-	251, // 428: backend.v1.BackendService.Drafts:output_type -> backend.v1.DraftsResponse
-	264, // 429: backend.v1.BackendService.Present:output_type -> backend.v1.PresentResponse
-	242, // 430: backend.v1.BackendService.LoginNetworks:output_type -> backend.v1.LoginNetworksResponse
-	244, // 431: backend.v1.BackendService.BeginLogin:output_type -> backend.v1.BeginLoginResponse
-	246, // 432: backend.v1.BackendService.AnswerLogin:output_type -> backend.v1.AnswerLoginResponse
-	248, // 433: backend.v1.BackendService.CancelLogin:output_type -> backend.v1.CancelLoginResponse
-	250, // 434: backend.v1.BackendService.InsteadLogin:output_type -> backend.v1.InsteadLoginResponse
-	222, // 435: backend.v1.BackendService.RoomsWith:output_type -> backend.v1.RoomsWithResponse
-	220, // 436: backend.v1.BackendService.RoomEncryption:output_type -> backend.v1.RoomEncryptionResponse
-	224, // 437: backend.v1.BackendService.MessagesAround:output_type -> backend.v1.MessagesAroundResponse
-	231, // 438: backend.v1.BackendService.MessagesFrom:output_type -> backend.v1.MessagesFromResponse
-	228, // 439: backend.v1.BackendService.MessageCounts:output_type -> backend.v1.MessageCountsResponse
-	230, // 440: backend.v1.BackendService.KnownAs:output_type -> backend.v1.KnownAsResponse
-	218, // 441: backend.v1.BackendService.CompleteWord:output_type -> backend.v1.CompleteWordResponse
-	255, // 442: backend.v1.BackendService.Messages:output_type -> backend.v1.MessagesResponse
-	257, // 443: backend.v1.BackendService.ActivityStream:output_type -> backend.v1.ActivityStreamResponse
-	259, // 444: backend.v1.BackendService.Follow:output_type -> backend.v1.FollowResponse
-	265, // 445: backend.v1.BackendService.FollowStream:output_type -> backend.v1.FollowStreamResponse
-	261, // 446: backend.v1.BackendService.Changed:output_type -> backend.v1.ChangedResponse
-	269, // 447: backend.v1.BackendService.NotificationStream:output_type -> backend.v1.NotificationStreamResponse
-	271, // 448: backend.v1.BackendService.Verifications:output_type -> backend.v1.VerificationsResponse
-	273, // 449: backend.v1.BackendService.StartVerification:output_type -> backend.v1.StartVerificationResponse
-	275, // 450: backend.v1.BackendService.VerifyPerson:output_type -> backend.v1.VerifyPersonResponse
-	277, // 451: backend.v1.BackendService.AcceptVerification:output_type -> backend.v1.AcceptVerificationResponse
-	279, // 452: backend.v1.BackendService.ConfirmSAS:output_type -> backend.v1.ConfirmSASResponse
-	281, // 453: backend.v1.BackendService.CancelVerification:output_type -> backend.v1.CancelVerificationResponse
-	283, // 454: backend.v1.BackendService.Status:output_type -> backend.v1.StatusResponse
-	285, // 455: backend.v1.BackendService.Beat:output_type -> backend.v1.BeatResponse
-	288, // 456: backend.v1.BackendService.DismissBackupWarning:output_type -> backend.v1.DismissBackupWarningResponse
-	291, // 457: backend.v1.BackendService.Selves:output_type -> backend.v1.SelvesResponse
-	293, // 458: backend.v1.BackendService.Directory:output_type -> backend.v1.DirectoryResponse
-	295, // 459: backend.v1.BackendService.ClearCache:output_type -> backend.v1.ClearCacheResponse
-	301, // 460: backend.v1.BackendService.RestoreKeyBackup:output_type -> backend.v1.RestoreKeyBackupResponse
-	298, // 461: backend.v1.BackendService.ExportRoomKeys:output_type -> backend.v1.ExportRoomKeysResponse
-	300, // 462: backend.v1.BackendService.ImportRoomKeys:output_type -> backend.v1.ImportRoomKeysResponse
-	303, // 463: backend.v1.BackendService.BootstrapKeyBackup:output_type -> backend.v1.BootstrapKeyBackupResponse
-	322, // 464: backend.v1.BackendService.DetectLanguages:output_type -> backend.v1.DetectLanguagesResponse
-	312, // 465: backend.v1.BackendService.InstallDictionary:output_type -> backend.v1.InstallDictionaryResponse
-	314, // 466: backend.v1.BackendService.InstallFrequencies:output_type -> backend.v1.InstallFrequenciesResponse
-	319, // 467: backend.v1.BackendService.DetectModel:output_type -> backend.v1.DetectModelResponse
-	316, // 468: backend.v1.BackendService.InstallModel:output_type -> backend.v1.InstallModelResponse
-	306, // 469: backend.v1.BackendService.CheckSpelling:output_type -> backend.v1.CheckSpellingResponse
-	308, // 470: backend.v1.BackendService.LearnWord:output_type -> backend.v1.LearnWordResponse
-	310, // 471: backend.v1.BackendService.AllowRareWord:output_type -> backend.v1.AllowRareWordResponse
-	327, // 472: backend.v1.BackendService.SetDND:output_type -> backend.v1.SetDNDResponse
-	328, // 473: backend.v1.BackendService.ClearDND:output_type -> backend.v1.ClearDNDResponse
-	329, // 474: backend.v1.BackendService.DND:output_type -> backend.v1.DNDResponse
-	29,  // 475: backend.v1.BackendService.RescanFilters:output_type -> backend.v1.RescanFiltersResponse
-	37,  // 476: backend.v1.BackendService.RescanPeople:output_type -> backend.v1.RescanPeopleResponse
-	331, // 477: backend.v1.BackendService.ReloadConfig:output_type -> backend.v1.ReloadConfigResponse
-	333, // 478: backend.v1.BackendService.CheckConfig:output_type -> backend.v1.CheckConfigResponse
-	348, // 479: backend.v1.BackendService.GetConfig:output_type -> backend.v1.GetConfigResponse
-	336, // 480: backend.v1.BackendService.PreviewGroupings:output_type -> backend.v1.PreviewGroupingsResponse
-	338, // 481: backend.v1.BackendService.ApplyGroupings:output_type -> backend.v1.ApplyGroupingsResponse
-	340, // 482: backend.v1.BackendService.PreviewChatImport:output_type -> backend.v1.PreviewChatImportResponse
-	343, // 483: backend.v1.BackendService.ChatImportSenders:output_type -> backend.v1.ChatImportSendersResponse
-	346, // 484: backend.v1.BackendService.ApplyChatImport:output_type -> backend.v1.ApplyChatImportResponse
-	350, // 485: backend.v1.BackendService.UpdateConfig:output_type -> backend.v1.UpdateConfigResponse
-	352, // 486: backend.v1.BackendService.ConfigChanged:output_type -> backend.v1.ConfigChangedResponse
-	354, // 487: backend.v1.BackendService.ConfigSettings:output_type -> backend.v1.ConfigSettingsResponse
-	360, // 488: backend.v1.BackendService.SetConfigSetting:output_type -> backend.v1.SetConfigSettingResponse
-	394, // 489: backend.v1.BackendService.ConfigConflicts:output_type -> backend.v1.ConfigConflictsResponse
-	398, // 490: backend.v1.BackendService.KeepConfigValue:output_type -> backend.v1.KeepConfigValueResponse
-	363, // 491: backend.v1.BackendService.Schedule:output_type -> backend.v1.ScheduleResponse
-	365, // 492: backend.v1.BackendService.ScheduledMessages:output_type -> backend.v1.ScheduledMessagesResponse
-	367, // 493: backend.v1.BackendService.CancelScheduled:output_type -> backend.v1.CancelScheduledResponse
-	369, // 494: backend.v1.BackendService.RetryScheduled:output_type -> backend.v1.RetryScheduledResponse
-	372, // 495: backend.v1.BackendService.Devices:output_type -> backend.v1.DevicesResponse
-	374, // 496: backend.v1.BackendService.AddDevice:output_type -> backend.v1.AddDeviceResponse
-	376, // 497: backend.v1.BackendService.RemoveDevice:output_type -> backend.v1.RemoveDeviceResponse
-	378, // 498: backend.v1.BackendService.RotateDevice:output_type -> backend.v1.RotateDeviceResponse
-	380, // 499: backend.v1.BackendService.RotateBridge:output_type -> backend.v1.RotateBridgeResponse
-	384, // 500: backend.v1.BackendService.StartPairing:output_type -> backend.v1.StartPairingResponse
-	386, // 501: backend.v1.BackendService.ConfirmPairing:output_type -> backend.v1.ConfirmPairingResponse
-	388, // 502: backend.v1.BackendService.Pair:output_type -> backend.v1.PairResponse
-	390, // 503: backend.v1.BackendService.JoinMesh:output_type -> backend.v1.JoinMeshResponse
-	401, // 504: backend.v1.BackendService.MeshStatus:output_type -> backend.v1.MeshStatusResponse
-	409, // 505: backend.v1.BackendService.AddMailbox:output_type -> backend.v1.AddMailboxResponse
-	406, // 506: backend.v1.BackendService.MakeMeshRecoveryKey:output_type -> backend.v1.MakeMeshRecoveryKeyResponse
-	408, // 507: backend.v1.BackendService.RecoverMesh:output_type -> backend.v1.RecoverMeshResponse
-	335, // [335:508] is the sub-list for method output_type
-	162, // [162:335] is the sub-list for method input_type
-	162, // [162:162] is the sub-list for extension type_name
-	162, // [162:162] is the sub-list for extension extendee
-	0,   // [0:162] is the sub-list for field type_name
+	445, // 98: backend.v1.NetworkStatus.online_at:type_name -> google.protobuf.Timestamp
+	445, // 99: backend.v1.NetworkStatus.alive_at:type_name -> google.protobuf.Timestamp
+	446, // 100: backend.v1.DirectoryResponse.names:type_name -> backend.v1.PersonName
+	447, // 101: backend.v1.DirectoryResponse.links:type_name -> backend.v1.PersonLink
+	445, // 102: backend.v1.MatrixSession.last_seen:type_name -> google.protobuf.Timestamp
+	304, // 103: backend.v1.MatrixSessionsResponse.sessions:type_name -> backend.v1.MatrixSession
+	312, // 104: backend.v1.CheckSpellingResponse.misspellings:type_name -> backend.v1.Misspelling
+	325, // 105: backend.v1.DetectModelResponse.candidate:type_name -> backend.v1.ModelCandidate
+	328, // 106: backend.v1.DetectLanguagesResponse.candidates:type_name -> backend.v1.LanguageCandidate
+	330, // 107: backend.v1.DetectLanguagesResponse.frequencies:type_name -> backend.v1.FrequencyCandidate
+	448, // 108: backend.v1.SetDNDRequest.rule:type_name -> backend.v1.TempRule
+	448, // 109: backend.v1.SetDNDResponse.rules:type_name -> backend.v1.TempRule
+	448, // 110: backend.v1.ClearDNDResponse.rules:type_name -> backend.v1.TempRule
+	448, // 111: backend.v1.DNDResponse.rules:type_name -> backend.v1.TempRule
+	341, // 112: backend.v1.PreviewGroupingsResponse.groupings:type_name -> backend.v1.GroupingDiff
+	425, // 113: backend.v1.ApplyGroupingsRequest.choices:type_name -> backend.v1.ApplyGroupingsRequest.ChoicesEntry
+	348, // 114: backend.v1.PreviewChatImportResponse.rooms:type_name -> backend.v1.ExportRoom
+	351, // 115: backend.v1.ChatImportSendersResponse.senders:type_name -> backend.v1.ExportSender
+	440, // 116: backend.v1.ChatImportSendersResponse.members:type_name -> backend.v1.Member
+	440, // 117: backend.v1.ExportSender.likely:type_name -> backend.v1.Member
+	426, // 118: backend.v1.ApplyChatImportRequest.senders:type_name -> backend.v1.ApplyChatImportRequest.SendersEntry
+	362, // 119: backend.v1.ConfigSettingsResponse.settings:type_name -> backend.v1.ConfigSetting
+	6,   // 120: backend.v1.ConfigSetting.kind:type_name -> backend.v1.ConfigSettingKind
+	363, // 121: backend.v1.ConfigSetting.choices:type_name -> backend.v1.ConfigChoice
+	364, // 122: backend.v1.ConfigSetting.fallback:type_name -> backend.v1.ConfigValue
+	364, // 123: backend.v1.ConfigSetting.value:type_name -> backend.v1.ConfigValue
+	365, // 124: backend.v1.ConfigValue.list:type_name -> backend.v1.ConfigList
+	364, // 125: backend.v1.SetConfigSettingRequest.value:type_name -> backend.v1.ConfigValue
+	362, // 126: backend.v1.SetConfigSettingResponse.setting:type_name -> backend.v1.ConfigSetting
+	442, // 127: backend.v1.ScheduledMessage.mentions:type_name -> backend.v1.Mention
+	368, // 128: backend.v1.ScheduleRequest.message:type_name -> backend.v1.ScheduledMessage
+	368, // 129: backend.v1.ScheduledMessagesResponse.messages:type_name -> backend.v1.ScheduledMessage
+	445, // 130: backend.v1.Device.added_at:type_name -> google.protobuf.Timestamp
+	377, // 131: backend.v1.DevicesResponse.devices:type_name -> backend.v1.Device
+	377, // 132: backend.v1.AddDeviceResponse.device:type_name -> backend.v1.Device
+	377, // 133: backend.v1.RotateDeviceResponse.device:type_name -> backend.v1.Device
+	445, // 134: backend.v1.PairingTicket.expires:type_name -> google.protobuf.Timestamp
+	389, // 135: backend.v1.StartPairingResponse.ticket:type_name -> backend.v1.PairingTicket
+	390, // 136: backend.v1.StartPairingResponse.pending:type_name -> backend.v1.PendingDevice
+	7,   // 137: backend.v1.StartPairingResponse.outcome:type_name -> backend.v1.PairingOutcome
+	377, // 138: backend.v1.ConfirmPairingResponse.device:type_name -> backend.v1.Device
+	7,   // 139: backend.v1.PairResponse.outcome:type_name -> backend.v1.PairingOutcome
+	406, // 140: backend.v1.JoinMeshResponse.bringing:type_name -> backend.v1.MeshDevices
+	7,   // 141: backend.v1.JoinMeshResponse.outcome:type_name -> backend.v1.PairingOutcome
+	406, // 142: backend.v1.JoinMeshResponse.joined:type_name -> backend.v1.MeshDevices
+	398, // 143: backend.v1.JoinMeshResponse.set_aside:type_name -> backend.v1.ConfigSetAside
+	399, // 144: backend.v1.ConfigSetAside.keys:type_name -> backend.v1.ConfigChange
+	402, // 145: backend.v1.ConfigConflictsResponse.conflicts:type_name -> backend.v1.ConfigConflict
+	403, // 146: backend.v1.ConfigConflict.values:type_name -> backend.v1.ConfigVersion
+	377, // 147: backend.v1.ConfigVersion.bridge:type_name -> backend.v1.Device
+	445, // 148: backend.v1.ConfigVersion.at:type_name -> google.protobuf.Timestamp
+	377, // 149: backend.v1.MeshDevices.devices:type_name -> backend.v1.Device
+	418, // 150: backend.v1.MeshStatusResponse.accounts:type_name -> backend.v1.MeshAccount
+	417, // 151: backend.v1.MeshStatusResponse.peers:type_name -> backend.v1.MeshPeer
+	409, // 152: backend.v1.MeshStatusResponse.mailboxes:type_name -> backend.v1.MeshMailbox
+	377, // 153: backend.v1.MeshMailbox.mailbox:type_name -> backend.v1.Device
+	445, // 154: backend.v1.MeshMailbox.heard:type_name -> google.protobuf.Timestamp
+	410, // 155: backend.v1.MeshMailbox.lag:type_name -> backend.v1.MeshLag
+	377, // 156: backend.v1.RecoverMeshResponse.members:type_name -> backend.v1.Device
+	7,   // 157: backend.v1.AddMailboxResponse.outcome:type_name -> backend.v1.PairingOutcome
+	377, // 158: backend.v1.MeshPeer.bridge:type_name -> backend.v1.Device
+	418, // 159: backend.v1.MeshPeer.accounts:type_name -> backend.v1.MeshAccount
+	445, // 160: backend.v1.MeshPeer.heard:type_name -> google.protobuf.Timestamp
+	449, // 161: backend.v1.MeshPeer.clock_gap:type_name -> google.protobuf.Duration
+	428, // 162: backend.v1.LatestMessagesResponse.LatestEntry.value:type_name -> backend.v1.Message
+	5,   // 163: backend.v1.ApplyGroupingsRequest.ChoicesEntry.value:type_name -> backend.v1.GroupingChoice
+	8,   // 164: backend.v1.BackendService.Rooms:input_type -> backend.v1.RoomsRequest
+	10,  // 165: backend.v1.BackendService.RefreshRooms:input_type -> backend.v1.RefreshRoomsRequest
+	12,  // 166: backend.v1.BackendService.MarkRead:input_type -> backend.v1.MarkReadRequest
+	22,  // 167: backend.v1.BackendService.MarkRoomsRead:input_type -> backend.v1.MarkRoomsReadRequest
+	14,  // 168: backend.v1.BackendService.MarkRoomUnread:input_type -> backend.v1.MarkRoomUnreadRequest
+	16,  // 169: backend.v1.BackendService.SetRoomArchived:input_type -> backend.v1.SetRoomArchivedRequest
+	18,  // 170: backend.v1.BackendService.StarMessage:input_type -> backend.v1.StarMessageRequest
+	20,  // 171: backend.v1.BackendService.StarredIn:input_type -> backend.v1.StarredInRequest
+	48,  // 172: backend.v1.BackendService.CanonicalParent:input_type -> backend.v1.CanonicalParentRequest
+	160, // 173: backend.v1.BackendService.LastMessages:input_type -> backend.v1.LastMessagesRequest
+	162, // 174: backend.v1.BackendService.LatestMessages:input_type -> backend.v1.LatestMessagesRequest
+	25,  // 175: backend.v1.BackendService.TagVerdicts:input_type -> backend.v1.TagVerdictsRequest
+	30,  // 176: backend.v1.BackendService.MarkTag:input_type -> backend.v1.MarkTagRequest
+	46,  // 177: backend.v1.BackendService.RetagVerdicts:input_type -> backend.v1.RetagVerdictsRequest
+	33,  // 178: backend.v1.BackendService.PersonVerdicts:input_type -> backend.v1.PersonVerdictsRequest
+	38,  // 179: backend.v1.BackendService.MarkPerson:input_type -> backend.v1.MarkPersonRequest
+	40,  // 180: backend.v1.BackendService.Ignore:input_type -> backend.v1.IgnoreRequest
+	42,  // 181: backend.v1.BackendService.Unignore:input_type -> backend.v1.UnignoreRequest
+	44,  // 182: backend.v1.BackendService.Ignored:input_type -> backend.v1.IgnoredRequest
+	50,  // 183: backend.v1.BackendService.Spaces:input_type -> backend.v1.SpacesRequest
+	52,  // 184: backend.v1.BackendService.RefreshSpaces:input_type -> backend.v1.RefreshSpacesRequest
+	54,  // 185: backend.v1.BackendService.Rail:input_type -> backend.v1.RailRequest
+	58,  // 186: backend.v1.BackendService.AddToSpace:input_type -> backend.v1.AddToSpaceRequest
+	60,  // 187: backend.v1.BackendService.RemoveFromSpace:input_type -> backend.v1.RemoveFromSpaceRequest
+	62,  // 188: backend.v1.BackendService.FilingPlaces:input_type -> backend.v1.FilingPlacesRequest
+	65,  // 189: backend.v1.BackendService.FileRoom:input_type -> backend.v1.FileRoomRequest
+	69,  // 190: backend.v1.BackendService.SetRoomName:input_type -> backend.v1.SetRoomNameRequest
+	74,  // 191: backend.v1.BackendService.People:input_type -> backend.v1.PeopleRequest
+	78,  // 192: backend.v1.BackendService.PersonCard:input_type -> backend.v1.PersonCardRequest
+	80,  // 193: backend.v1.BackendService.SetPersonField:input_type -> backend.v1.SetPersonFieldRequest
+	82,  // 194: backend.v1.BackendService.PersonKeys:input_type -> backend.v1.PersonKeysRequest
+	84,  // 195: backend.v1.BackendService.CachedTimeline:input_type -> backend.v1.CachedTimelineRequest
+	86,  // 196: backend.v1.BackendService.Timeline:input_type -> backend.v1.TimelineRequest
+	105, // 197: backend.v1.BackendService.MessageHistory:input_type -> backend.v1.MessageHistoryRequest
+	98,  // 198: backend.v1.BackendService.FetchEvent:input_type -> backend.v1.FetchEventRequest
+	100, // 199: backend.v1.BackendService.FetchEventSource:input_type -> backend.v1.FetchEventSourceRequest
+	88,  // 200: backend.v1.BackendService.Send:input_type -> backend.v1.SendRequest
+	164, // 201: backend.v1.BackendService.Redact:input_type -> backend.v1.RedactRequest
+	90,  // 202: backend.v1.BackendService.StartUpload:input_type -> backend.v1.StartUploadRequest
+	92,  // 203: backend.v1.BackendService.PutUpload:input_type -> backend.v1.PutUploadRequest
+	94,  // 204: backend.v1.BackendService.SendFile:input_type -> backend.v1.SendFileRequest
+	96,  // 205: backend.v1.BackendService.SendTyping:input_type -> backend.v1.SendTypingRequest
+	108, // 206: backend.v1.BackendService.CachedUnread:input_type -> backend.v1.CachedUnreadRequest
+	110, // 207: backend.v1.BackendService.UnreadStream:input_type -> backend.v1.UnreadStreamRequest
+	112, // 208: backend.v1.BackendService.ListThreads:input_type -> backend.v1.ListThreadsRequest
+	116, // 209: backend.v1.BackendService.ThreadPage:input_type -> backend.v1.ThreadPageRequest
+	114, // 210: backend.v1.BackendService.MarkThreadRead:input_type -> backend.v1.MarkThreadReadRequest
+	118, // 211: backend.v1.BackendService.CachedReactions:input_type -> backend.v1.CachedReactionsRequest
+	120, // 212: backend.v1.BackendService.Reactions:input_type -> backend.v1.ReactionsRequest
+	122, // 213: backend.v1.BackendService.SendReaction:input_type -> backend.v1.SendReactionRequest
+	124, // 214: backend.v1.BackendService.VotePoll:input_type -> backend.v1.VotePollRequest
+	126, // 215: backend.v1.BackendService.PollVoters:input_type -> backend.v1.PollVotersRequest
+	128, // 216: backend.v1.BackendService.CreatePoll:input_type -> backend.v1.CreatePollRequest
+	131, // 217: backend.v1.BackendService.ReactionRefusals:input_type -> backend.v1.ReactionRefusalsRequest
+	133, // 218: backend.v1.BackendService.RecordReactionRefusal:input_type -> backend.v1.RecordReactionRefusalRequest
+	135, // 219: backend.v1.BackendService.RecordEmoji:input_type -> backend.v1.RecordEmojiRequest
+	137, // 220: backend.v1.BackendService.EmojiScores:input_type -> backend.v1.EmojiScoresRequest
+	139, // 221: backend.v1.BackendService.LoadImage:input_type -> backend.v1.LoadImageRequest
+	141, // 222: backend.v1.BackendService.LoadPicture:input_type -> backend.v1.LoadPictureRequest
+	148, // 223: backend.v1.BackendService.SavePicture:input_type -> backend.v1.SavePictureRequest
+	144, // 224: backend.v1.BackendService.Identities:input_type -> backend.v1.IdentitiesRequest
+	146, // 225: backend.v1.BackendService.SetIdentity:input_type -> backend.v1.SetIdentityRequest
+	150, // 226: backend.v1.BackendService.Members:input_type -> backend.v1.MembersRequest
+	152, // 227: backend.v1.BackendService.RefreshMembers:input_type -> backend.v1.RefreshMembersRequest
+	154, // 228: backend.v1.BackendService.MentionCandidates:input_type -> backend.v1.MentionCandidatesRequest
+	156, // 229: backend.v1.BackendService.SearchSenders:input_type -> backend.v1.SearchSendersRequest
+	158, // 230: backend.v1.BackendService.DirectCandidates:input_type -> backend.v1.DirectCandidatesRequest
+	167, // 231: backend.v1.BackendService.SenderSlots:input_type -> backend.v1.SenderSlotsRequest
+	169, // 232: backend.v1.BackendService.SaveSenderSlots:input_type -> backend.v1.SaveSenderSlotsRequest
+	171, // 233: backend.v1.BackendService.SenderPictures:input_type -> backend.v1.SenderPicturesRequest
+	173, // 234: backend.v1.BackendService.CachedInvites:input_type -> backend.v1.CachedInvitesRequest
+	175, // 235: backend.v1.BackendService.Invites:input_type -> backend.v1.InvitesRequest
+	177, // 236: backend.v1.BackendService.JoinRoom:input_type -> backend.v1.JoinRoomRequest
+	103, // 237: backend.v1.BackendService.PublicRooms:input_type -> backend.v1.PublicRoomsRequest
+	179, // 238: backend.v1.BackendService.KnockRoom:input_type -> backend.v1.KnockRoomRequest
+	181, // 239: backend.v1.BackendService.BlockPerson:input_type -> backend.v1.BlockPersonRequest
+	183, // 240: backend.v1.BackendService.UnblockPerson:input_type -> backend.v1.UnblockPersonRequest
+	185, // 241: backend.v1.BackendService.BlockedPeople:input_type -> backend.v1.BlockedPeopleRequest
+	188, // 242: backend.v1.BackendService.LeaveRoom:input_type -> backend.v1.LeaveRoomRequest
+	190, // 243: backend.v1.BackendService.DeleteChat:input_type -> backend.v1.DeleteChatRequest
+	192, // 244: backend.v1.BackendService.SignOut:input_type -> backend.v1.SignOutRequest
+	194, // 245: backend.v1.BackendService.CreateRoom:input_type -> backend.v1.CreateRoomRequest
+	196, // 246: backend.v1.BackendService.ChatOffers:input_type -> backend.v1.ChatOffersRequest
+	198, // 247: backend.v1.BackendService.Accounts:input_type -> backend.v1.AccountsRequest
+	201, // 248: backend.v1.BackendService.ResolveLink:input_type -> backend.v1.ResolveLinkRequest
+	203, // 249: backend.v1.BackendService.JoinLink:input_type -> backend.v1.JoinLinkRequest
+	206, // 250: backend.v1.BackendService.InviteUser:input_type -> backend.v1.InviteUserRequest
+	208, // 251: backend.v1.BackendService.KickUser:input_type -> backend.v1.KickUserRequest
+	210, // 252: backend.v1.BackendService.BanUser:input_type -> backend.v1.BanUserRequest
+	212, // 253: backend.v1.BackendService.UnbanUser:input_type -> backend.v1.UnbanUserRequest
+	214, // 254: backend.v1.BackendService.SearchMessages:input_type -> backend.v1.SearchMessagesRequest
+	252, // 255: backend.v1.BackendService.ModelTask:input_type -> backend.v1.ModelTaskRequest
+	233, // 256: backend.v1.BackendService.ReplaceDraft:input_type -> backend.v1.ReplaceDraftRequest
+	235, // 257: backend.v1.BackendService.Drafts:input_type -> backend.v1.DraftsRequest
+	263, // 258: backend.v1.BackendService.Present:input_type -> backend.v1.PresentRequest
+	241, // 259: backend.v1.BackendService.LoginNetworks:input_type -> backend.v1.LoginNetworksRequest
+	243, // 260: backend.v1.BackendService.BeginLogin:input_type -> backend.v1.BeginLoginRequest
+	245, // 261: backend.v1.BackendService.AnswerLogin:input_type -> backend.v1.AnswerLoginRequest
+	247, // 262: backend.v1.BackendService.CancelLogin:input_type -> backend.v1.CancelLoginRequest
+	249, // 263: backend.v1.BackendService.InsteadLogin:input_type -> backend.v1.InsteadLoginRequest
+	221, // 264: backend.v1.BackendService.RoomsWith:input_type -> backend.v1.RoomsWithRequest
+	219, // 265: backend.v1.BackendService.RoomEncryption:input_type -> backend.v1.RoomEncryptionRequest
+	223, // 266: backend.v1.BackendService.MessagesAround:input_type -> backend.v1.MessagesAroundRequest
+	225, // 267: backend.v1.BackendService.MessagesFrom:input_type -> backend.v1.MessagesFromRequest
+	227, // 268: backend.v1.BackendService.MessageCounts:input_type -> backend.v1.MessageCountsRequest
+	229, // 269: backend.v1.BackendService.KnownAs:input_type -> backend.v1.KnownAsRequest
+	216, // 270: backend.v1.BackendService.CompleteWord:input_type -> backend.v1.CompleteWordRequest
+	254, // 271: backend.v1.BackendService.Messages:input_type -> backend.v1.MessagesRequest
+	256, // 272: backend.v1.BackendService.ActivityStream:input_type -> backend.v1.ActivityStreamRequest
+	258, // 273: backend.v1.BackendService.Follow:input_type -> backend.v1.FollowRequest
+	262, // 274: backend.v1.BackendService.FollowStream:input_type -> backend.v1.FollowStreamRequest
+	260, // 275: backend.v1.BackendService.Changed:input_type -> backend.v1.ChangedRequest
+	267, // 276: backend.v1.BackendService.NotificationStream:input_type -> backend.v1.NotificationStreamRequest
+	270, // 277: backend.v1.BackendService.Verifications:input_type -> backend.v1.VerificationsRequest
+	272, // 278: backend.v1.BackendService.StartVerification:input_type -> backend.v1.StartVerificationRequest
+	274, // 279: backend.v1.BackendService.VerifyPerson:input_type -> backend.v1.VerifyPersonRequest
+	276, // 280: backend.v1.BackendService.AcceptVerification:input_type -> backend.v1.AcceptVerificationRequest
+	278, // 281: backend.v1.BackendService.ConfirmSAS:input_type -> backend.v1.ConfirmSASRequest
+	280, // 282: backend.v1.BackendService.CancelVerification:input_type -> backend.v1.CancelVerificationRequest
+	282, // 283: backend.v1.BackendService.Status:input_type -> backend.v1.StatusRequest
+	284, // 284: backend.v1.BackendService.Beat:input_type -> backend.v1.BeatRequest
+	287, // 285: backend.v1.BackendService.DismissBackupWarning:input_type -> backend.v1.DismissBackupWarningRequest
+	290, // 286: backend.v1.BackendService.Selves:input_type -> backend.v1.SelvesRequest
+	292, // 287: backend.v1.BackendService.Directory:input_type -> backend.v1.DirectoryRequest
+	294, // 288: backend.v1.BackendService.ClearCache:input_type -> backend.v1.ClearCacheRequest
+	296, // 289: backend.v1.BackendService.RestoreKeyBackup:input_type -> backend.v1.RestoreKeyBackupRequest
+	297, // 290: backend.v1.BackendService.ExportRoomKeys:input_type -> backend.v1.ExportRoomKeysRequest
+	299, // 291: backend.v1.BackendService.ImportRoomKeys:input_type -> backend.v1.ImportRoomKeysRequest
+	302, // 292: backend.v1.BackendService.BootstrapKeyBackup:input_type -> backend.v1.BootstrapKeyBackupRequest
+	305, // 293: backend.v1.BackendService.MatrixSessions:input_type -> backend.v1.MatrixSessionsRequest
+	307, // 294: backend.v1.BackendService.RenameMatrixSession:input_type -> backend.v1.RenameMatrixSessionRequest
+	309, // 295: backend.v1.BackendService.SignOutMatrixSessions:input_type -> backend.v1.SignOutMatrixSessionsRequest
+	327, // 296: backend.v1.BackendService.DetectLanguages:input_type -> backend.v1.DetectLanguagesRequest
+	318, // 297: backend.v1.BackendService.InstallDictionary:input_type -> backend.v1.InstallDictionaryRequest
+	320, // 298: backend.v1.BackendService.InstallFrequencies:input_type -> backend.v1.InstallFrequenciesRequest
+	324, // 299: backend.v1.BackendService.DetectModel:input_type -> backend.v1.DetectModelRequest
+	322, // 300: backend.v1.BackendService.InstallModel:input_type -> backend.v1.InstallModelRequest
+	311, // 301: backend.v1.BackendService.CheckSpelling:input_type -> backend.v1.CheckSpellingRequest
+	314, // 302: backend.v1.BackendService.LearnWord:input_type -> backend.v1.LearnWordRequest
+	316, // 303: backend.v1.BackendService.AllowRareWord:input_type -> backend.v1.AllowRareWordRequest
+	331, // 304: backend.v1.BackendService.SetDND:input_type -> backend.v1.SetDNDRequest
+	332, // 305: backend.v1.BackendService.ClearDND:input_type -> backend.v1.ClearDNDRequest
+	333, // 306: backend.v1.BackendService.DND:input_type -> backend.v1.DNDRequest
+	28,  // 307: backend.v1.BackendService.RescanFilters:input_type -> backend.v1.RescanFiltersRequest
+	36,  // 308: backend.v1.BackendService.RescanPeople:input_type -> backend.v1.RescanPeopleRequest
+	337, // 309: backend.v1.BackendService.ReloadConfig:input_type -> backend.v1.ReloadConfigRequest
+	339, // 310: backend.v1.BackendService.CheckConfig:input_type -> backend.v1.CheckConfigRequest
+	354, // 311: backend.v1.BackendService.GetConfig:input_type -> backend.v1.GetConfigRequest
+	342, // 312: backend.v1.BackendService.PreviewGroupings:input_type -> backend.v1.PreviewGroupingsRequest
+	344, // 313: backend.v1.BackendService.ApplyGroupings:input_type -> backend.v1.ApplyGroupingsRequest
+	346, // 314: backend.v1.BackendService.PreviewChatImport:input_type -> backend.v1.PreviewChatImportRequest
+	349, // 315: backend.v1.BackendService.ChatImportSenders:input_type -> backend.v1.ChatImportSendersRequest
+	352, // 316: backend.v1.BackendService.ApplyChatImport:input_type -> backend.v1.ApplyChatImportRequest
+	356, // 317: backend.v1.BackendService.UpdateConfig:input_type -> backend.v1.UpdateConfigRequest
+	358, // 318: backend.v1.BackendService.ConfigChanged:input_type -> backend.v1.ConfigChangedRequest
+	360, // 319: backend.v1.BackendService.ConfigSettings:input_type -> backend.v1.ConfigSettingsRequest
+	366, // 320: backend.v1.BackendService.SetConfigSetting:input_type -> backend.v1.SetConfigSettingRequest
+	400, // 321: backend.v1.BackendService.ConfigConflicts:input_type -> backend.v1.ConfigConflictsRequest
+	404, // 322: backend.v1.BackendService.KeepConfigValue:input_type -> backend.v1.KeepConfigValueRequest
+	369, // 323: backend.v1.BackendService.Schedule:input_type -> backend.v1.ScheduleRequest
+	371, // 324: backend.v1.BackendService.ScheduledMessages:input_type -> backend.v1.ScheduledMessagesRequest
+	373, // 325: backend.v1.BackendService.CancelScheduled:input_type -> backend.v1.CancelScheduledRequest
+	375, // 326: backend.v1.BackendService.RetryScheduled:input_type -> backend.v1.RetryScheduledRequest
+	378, // 327: backend.v1.BackendService.Devices:input_type -> backend.v1.DevicesRequest
+	380, // 328: backend.v1.BackendService.AddDevice:input_type -> backend.v1.AddDeviceRequest
+	382, // 329: backend.v1.BackendService.RemoveDevice:input_type -> backend.v1.RemoveDeviceRequest
+	384, // 330: backend.v1.BackendService.RotateDevice:input_type -> backend.v1.RotateDeviceRequest
+	386, // 331: backend.v1.BackendService.RotateBridge:input_type -> backend.v1.RotateBridgeRequest
+	388, // 332: backend.v1.BackendService.StartPairing:input_type -> backend.v1.StartPairingRequest
+	392, // 333: backend.v1.BackendService.ConfirmPairing:input_type -> backend.v1.ConfirmPairingRequest
+	394, // 334: backend.v1.BackendService.Pair:input_type -> backend.v1.PairRequest
+	396, // 335: backend.v1.BackendService.JoinMesh:input_type -> backend.v1.JoinMeshRequest
+	407, // 336: backend.v1.BackendService.MeshStatus:input_type -> backend.v1.MeshStatusRequest
+	411, // 337: backend.v1.BackendService.AddMailbox:input_type -> backend.v1.AddMailboxRequest
+	412, // 338: backend.v1.BackendService.MakeMeshRecoveryKey:input_type -> backend.v1.MakeMeshRecoveryKeyRequest
+	414, // 339: backend.v1.BackendService.RecoverMesh:input_type -> backend.v1.RecoverMeshRequest
+	9,   // 340: backend.v1.BackendService.Rooms:output_type -> backend.v1.RoomsResponse
+	11,  // 341: backend.v1.BackendService.RefreshRooms:output_type -> backend.v1.RefreshRoomsResponse
+	13,  // 342: backend.v1.BackendService.MarkRead:output_type -> backend.v1.MarkReadResponse
+	23,  // 343: backend.v1.BackendService.MarkRoomsRead:output_type -> backend.v1.MarkRoomsReadResponse
+	15,  // 344: backend.v1.BackendService.MarkRoomUnread:output_type -> backend.v1.MarkRoomUnreadResponse
+	17,  // 345: backend.v1.BackendService.SetRoomArchived:output_type -> backend.v1.SetRoomArchivedResponse
+	19,  // 346: backend.v1.BackendService.StarMessage:output_type -> backend.v1.StarMessageResponse
+	21,  // 347: backend.v1.BackendService.StarredIn:output_type -> backend.v1.StarredInResponse
+	49,  // 348: backend.v1.BackendService.CanonicalParent:output_type -> backend.v1.CanonicalParentResponse
+	161, // 349: backend.v1.BackendService.LastMessages:output_type -> backend.v1.LastMessagesResponse
+	163, // 350: backend.v1.BackendService.LatestMessages:output_type -> backend.v1.LatestMessagesResponse
+	26,  // 351: backend.v1.BackendService.TagVerdicts:output_type -> backend.v1.TagVerdictsResponse
+	31,  // 352: backend.v1.BackendService.MarkTag:output_type -> backend.v1.MarkTagResponse
+	47,  // 353: backend.v1.BackendService.RetagVerdicts:output_type -> backend.v1.RetagVerdictsResponse
+	34,  // 354: backend.v1.BackendService.PersonVerdicts:output_type -> backend.v1.PersonVerdictsResponse
+	39,  // 355: backend.v1.BackendService.MarkPerson:output_type -> backend.v1.MarkPersonResponse
+	41,  // 356: backend.v1.BackendService.Ignore:output_type -> backend.v1.IgnoreResponse
+	43,  // 357: backend.v1.BackendService.Unignore:output_type -> backend.v1.UnignoreResponse
+	45,  // 358: backend.v1.BackendService.Ignored:output_type -> backend.v1.IgnoredResponse
+	51,  // 359: backend.v1.BackendService.Spaces:output_type -> backend.v1.SpacesResponse
+	53,  // 360: backend.v1.BackendService.RefreshSpaces:output_type -> backend.v1.RefreshSpacesResponse
+	55,  // 361: backend.v1.BackendService.Rail:output_type -> backend.v1.RailResponse
+	59,  // 362: backend.v1.BackendService.AddToSpace:output_type -> backend.v1.AddToSpaceResponse
+	61,  // 363: backend.v1.BackendService.RemoveFromSpace:output_type -> backend.v1.RemoveFromSpaceResponse
+	63,  // 364: backend.v1.BackendService.FilingPlaces:output_type -> backend.v1.FilingPlacesResponse
+	68,  // 365: backend.v1.BackendService.FileRoom:output_type -> backend.v1.FileRoomResponse
+	70,  // 366: backend.v1.BackendService.SetRoomName:output_type -> backend.v1.SetRoomNameResponse
+	77,  // 367: backend.v1.BackendService.People:output_type -> backend.v1.PeopleResponse
+	79,  // 368: backend.v1.BackendService.PersonCard:output_type -> backend.v1.PersonCardResponse
+	81,  // 369: backend.v1.BackendService.SetPersonField:output_type -> backend.v1.SetPersonFieldResponse
+	83,  // 370: backend.v1.BackendService.PersonKeys:output_type -> backend.v1.PersonKeysResponse
+	85,  // 371: backend.v1.BackendService.CachedTimeline:output_type -> backend.v1.CachedTimelineResponse
+	87,  // 372: backend.v1.BackendService.Timeline:output_type -> backend.v1.TimelineResponse
+	106, // 373: backend.v1.BackendService.MessageHistory:output_type -> backend.v1.MessageHistoryResponse
+	99,  // 374: backend.v1.BackendService.FetchEvent:output_type -> backend.v1.FetchEventResponse
+	101, // 375: backend.v1.BackendService.FetchEventSource:output_type -> backend.v1.FetchEventSourceResponse
+	89,  // 376: backend.v1.BackendService.Send:output_type -> backend.v1.SendResponse
+	165, // 377: backend.v1.BackendService.Redact:output_type -> backend.v1.RedactResponse
+	91,  // 378: backend.v1.BackendService.StartUpload:output_type -> backend.v1.StartUploadResponse
+	93,  // 379: backend.v1.BackendService.PutUpload:output_type -> backend.v1.PutUploadResponse
+	95,  // 380: backend.v1.BackendService.SendFile:output_type -> backend.v1.SendFileResponse
+	97,  // 381: backend.v1.BackendService.SendTyping:output_type -> backend.v1.SendTypingResponse
+	109, // 382: backend.v1.BackendService.CachedUnread:output_type -> backend.v1.CachedUnreadResponse
+	111, // 383: backend.v1.BackendService.UnreadStream:output_type -> backend.v1.UnreadStreamResponse
+	113, // 384: backend.v1.BackendService.ListThreads:output_type -> backend.v1.ListThreadsResponse
+	117, // 385: backend.v1.BackendService.ThreadPage:output_type -> backend.v1.ThreadPageResponse
+	115, // 386: backend.v1.BackendService.MarkThreadRead:output_type -> backend.v1.MarkThreadReadResponse
+	119, // 387: backend.v1.BackendService.CachedReactions:output_type -> backend.v1.CachedReactionsResponse
+	121, // 388: backend.v1.BackendService.Reactions:output_type -> backend.v1.ReactionsResponse
+	123, // 389: backend.v1.BackendService.SendReaction:output_type -> backend.v1.SendReactionResponse
+	125, // 390: backend.v1.BackendService.VotePoll:output_type -> backend.v1.VotePollResponse
+	127, // 391: backend.v1.BackendService.PollVoters:output_type -> backend.v1.PollVotersResponse
+	129, // 392: backend.v1.BackendService.CreatePoll:output_type -> backend.v1.CreatePollResponse
+	132, // 393: backend.v1.BackendService.ReactionRefusals:output_type -> backend.v1.ReactionRefusalsResponse
+	134, // 394: backend.v1.BackendService.RecordReactionRefusal:output_type -> backend.v1.RecordReactionRefusalResponse
+	136, // 395: backend.v1.BackendService.RecordEmoji:output_type -> backend.v1.RecordEmojiResponse
+	138, // 396: backend.v1.BackendService.EmojiScores:output_type -> backend.v1.EmojiScoresResponse
+	140, // 397: backend.v1.BackendService.LoadImage:output_type -> backend.v1.LoadImageResponse
+	142, // 398: backend.v1.BackendService.LoadPicture:output_type -> backend.v1.LoadPictureResponse
+	149, // 399: backend.v1.BackendService.SavePicture:output_type -> backend.v1.SavePictureResponse
+	145, // 400: backend.v1.BackendService.Identities:output_type -> backend.v1.IdentitiesResponse
+	147, // 401: backend.v1.BackendService.SetIdentity:output_type -> backend.v1.SetIdentityResponse
+	151, // 402: backend.v1.BackendService.Members:output_type -> backend.v1.MembersResponse
+	153, // 403: backend.v1.BackendService.RefreshMembers:output_type -> backend.v1.RefreshMembersResponse
+	155, // 404: backend.v1.BackendService.MentionCandidates:output_type -> backend.v1.MentionCandidatesResponse
+	157, // 405: backend.v1.BackendService.SearchSenders:output_type -> backend.v1.SearchSendersResponse
+	159, // 406: backend.v1.BackendService.DirectCandidates:output_type -> backend.v1.DirectCandidatesResponse
+	168, // 407: backend.v1.BackendService.SenderSlots:output_type -> backend.v1.SenderSlotsResponse
+	170, // 408: backend.v1.BackendService.SaveSenderSlots:output_type -> backend.v1.SaveSenderSlotsResponse
+	172, // 409: backend.v1.BackendService.SenderPictures:output_type -> backend.v1.SenderPicturesResponse
+	174, // 410: backend.v1.BackendService.CachedInvites:output_type -> backend.v1.CachedInvitesResponse
+	176, // 411: backend.v1.BackendService.Invites:output_type -> backend.v1.InvitesResponse
+	178, // 412: backend.v1.BackendService.JoinRoom:output_type -> backend.v1.JoinRoomResponse
+	104, // 413: backend.v1.BackendService.PublicRooms:output_type -> backend.v1.PublicRoomsResponse
+	180, // 414: backend.v1.BackendService.KnockRoom:output_type -> backend.v1.KnockRoomResponse
+	182, // 415: backend.v1.BackendService.BlockPerson:output_type -> backend.v1.BlockPersonResponse
+	184, // 416: backend.v1.BackendService.UnblockPerson:output_type -> backend.v1.UnblockPersonResponse
+	187, // 417: backend.v1.BackendService.BlockedPeople:output_type -> backend.v1.BlockedPeopleResponse
+	189, // 418: backend.v1.BackendService.LeaveRoom:output_type -> backend.v1.LeaveRoomResponse
+	191, // 419: backend.v1.BackendService.DeleteChat:output_type -> backend.v1.DeleteChatResponse
+	193, // 420: backend.v1.BackendService.SignOut:output_type -> backend.v1.SignOutResponse
+	205, // 421: backend.v1.BackendService.CreateRoom:output_type -> backend.v1.CreateRoomResponse
+	200, // 422: backend.v1.BackendService.ChatOffers:output_type -> backend.v1.ChatOffersResponse
+	199, // 423: backend.v1.BackendService.Accounts:output_type -> backend.v1.AccountsResponse
+	202, // 424: backend.v1.BackendService.ResolveLink:output_type -> backend.v1.ResolveLinkResponse
+	204, // 425: backend.v1.BackendService.JoinLink:output_type -> backend.v1.JoinLinkResponse
+	207, // 426: backend.v1.BackendService.InviteUser:output_type -> backend.v1.InviteUserResponse
+	209, // 427: backend.v1.BackendService.KickUser:output_type -> backend.v1.KickUserResponse
+	211, // 428: backend.v1.BackendService.BanUser:output_type -> backend.v1.BanUserResponse
+	213, // 429: backend.v1.BackendService.UnbanUser:output_type -> backend.v1.UnbanUserResponse
+	215, // 430: backend.v1.BackendService.SearchMessages:output_type -> backend.v1.SearchMessagesResponse
+	253, // 431: backend.v1.BackendService.ModelTask:output_type -> backend.v1.ModelTaskResponse
+	234, // 432: backend.v1.BackendService.ReplaceDraft:output_type -> backend.v1.ReplaceDraftResponse
+	251, // 433: backend.v1.BackendService.Drafts:output_type -> backend.v1.DraftsResponse
+	264, // 434: backend.v1.BackendService.Present:output_type -> backend.v1.PresentResponse
+	242, // 435: backend.v1.BackendService.LoginNetworks:output_type -> backend.v1.LoginNetworksResponse
+	244, // 436: backend.v1.BackendService.BeginLogin:output_type -> backend.v1.BeginLoginResponse
+	246, // 437: backend.v1.BackendService.AnswerLogin:output_type -> backend.v1.AnswerLoginResponse
+	248, // 438: backend.v1.BackendService.CancelLogin:output_type -> backend.v1.CancelLoginResponse
+	250, // 439: backend.v1.BackendService.InsteadLogin:output_type -> backend.v1.InsteadLoginResponse
+	222, // 440: backend.v1.BackendService.RoomsWith:output_type -> backend.v1.RoomsWithResponse
+	220, // 441: backend.v1.BackendService.RoomEncryption:output_type -> backend.v1.RoomEncryptionResponse
+	224, // 442: backend.v1.BackendService.MessagesAround:output_type -> backend.v1.MessagesAroundResponse
+	231, // 443: backend.v1.BackendService.MessagesFrom:output_type -> backend.v1.MessagesFromResponse
+	228, // 444: backend.v1.BackendService.MessageCounts:output_type -> backend.v1.MessageCountsResponse
+	230, // 445: backend.v1.BackendService.KnownAs:output_type -> backend.v1.KnownAsResponse
+	218, // 446: backend.v1.BackendService.CompleteWord:output_type -> backend.v1.CompleteWordResponse
+	255, // 447: backend.v1.BackendService.Messages:output_type -> backend.v1.MessagesResponse
+	257, // 448: backend.v1.BackendService.ActivityStream:output_type -> backend.v1.ActivityStreamResponse
+	259, // 449: backend.v1.BackendService.Follow:output_type -> backend.v1.FollowResponse
+	265, // 450: backend.v1.BackendService.FollowStream:output_type -> backend.v1.FollowStreamResponse
+	261, // 451: backend.v1.BackendService.Changed:output_type -> backend.v1.ChangedResponse
+	269, // 452: backend.v1.BackendService.NotificationStream:output_type -> backend.v1.NotificationStreamResponse
+	271, // 453: backend.v1.BackendService.Verifications:output_type -> backend.v1.VerificationsResponse
+	273, // 454: backend.v1.BackendService.StartVerification:output_type -> backend.v1.StartVerificationResponse
+	275, // 455: backend.v1.BackendService.VerifyPerson:output_type -> backend.v1.VerifyPersonResponse
+	277, // 456: backend.v1.BackendService.AcceptVerification:output_type -> backend.v1.AcceptVerificationResponse
+	279, // 457: backend.v1.BackendService.ConfirmSAS:output_type -> backend.v1.ConfirmSASResponse
+	281, // 458: backend.v1.BackendService.CancelVerification:output_type -> backend.v1.CancelVerificationResponse
+	283, // 459: backend.v1.BackendService.Status:output_type -> backend.v1.StatusResponse
+	285, // 460: backend.v1.BackendService.Beat:output_type -> backend.v1.BeatResponse
+	288, // 461: backend.v1.BackendService.DismissBackupWarning:output_type -> backend.v1.DismissBackupWarningResponse
+	291, // 462: backend.v1.BackendService.Selves:output_type -> backend.v1.SelvesResponse
+	293, // 463: backend.v1.BackendService.Directory:output_type -> backend.v1.DirectoryResponse
+	295, // 464: backend.v1.BackendService.ClearCache:output_type -> backend.v1.ClearCacheResponse
+	301, // 465: backend.v1.BackendService.RestoreKeyBackup:output_type -> backend.v1.RestoreKeyBackupResponse
+	298, // 466: backend.v1.BackendService.ExportRoomKeys:output_type -> backend.v1.ExportRoomKeysResponse
+	300, // 467: backend.v1.BackendService.ImportRoomKeys:output_type -> backend.v1.ImportRoomKeysResponse
+	303, // 468: backend.v1.BackendService.BootstrapKeyBackup:output_type -> backend.v1.BootstrapKeyBackupResponse
+	306, // 469: backend.v1.BackendService.MatrixSessions:output_type -> backend.v1.MatrixSessionsResponse
+	308, // 470: backend.v1.BackendService.RenameMatrixSession:output_type -> backend.v1.RenameMatrixSessionResponse
+	310, // 471: backend.v1.BackendService.SignOutMatrixSessions:output_type -> backend.v1.SignOutMatrixSessionsResponse
+	329, // 472: backend.v1.BackendService.DetectLanguages:output_type -> backend.v1.DetectLanguagesResponse
+	319, // 473: backend.v1.BackendService.InstallDictionary:output_type -> backend.v1.InstallDictionaryResponse
+	321, // 474: backend.v1.BackendService.InstallFrequencies:output_type -> backend.v1.InstallFrequenciesResponse
+	326, // 475: backend.v1.BackendService.DetectModel:output_type -> backend.v1.DetectModelResponse
+	323, // 476: backend.v1.BackendService.InstallModel:output_type -> backend.v1.InstallModelResponse
+	313, // 477: backend.v1.BackendService.CheckSpelling:output_type -> backend.v1.CheckSpellingResponse
+	315, // 478: backend.v1.BackendService.LearnWord:output_type -> backend.v1.LearnWordResponse
+	317, // 479: backend.v1.BackendService.AllowRareWord:output_type -> backend.v1.AllowRareWordResponse
+	334, // 480: backend.v1.BackendService.SetDND:output_type -> backend.v1.SetDNDResponse
+	335, // 481: backend.v1.BackendService.ClearDND:output_type -> backend.v1.ClearDNDResponse
+	336, // 482: backend.v1.BackendService.DND:output_type -> backend.v1.DNDResponse
+	29,  // 483: backend.v1.BackendService.RescanFilters:output_type -> backend.v1.RescanFiltersResponse
+	37,  // 484: backend.v1.BackendService.RescanPeople:output_type -> backend.v1.RescanPeopleResponse
+	338, // 485: backend.v1.BackendService.ReloadConfig:output_type -> backend.v1.ReloadConfigResponse
+	340, // 486: backend.v1.BackendService.CheckConfig:output_type -> backend.v1.CheckConfigResponse
+	355, // 487: backend.v1.BackendService.GetConfig:output_type -> backend.v1.GetConfigResponse
+	343, // 488: backend.v1.BackendService.PreviewGroupings:output_type -> backend.v1.PreviewGroupingsResponse
+	345, // 489: backend.v1.BackendService.ApplyGroupings:output_type -> backend.v1.ApplyGroupingsResponse
+	347, // 490: backend.v1.BackendService.PreviewChatImport:output_type -> backend.v1.PreviewChatImportResponse
+	350, // 491: backend.v1.BackendService.ChatImportSenders:output_type -> backend.v1.ChatImportSendersResponse
+	353, // 492: backend.v1.BackendService.ApplyChatImport:output_type -> backend.v1.ApplyChatImportResponse
+	357, // 493: backend.v1.BackendService.UpdateConfig:output_type -> backend.v1.UpdateConfigResponse
+	359, // 494: backend.v1.BackendService.ConfigChanged:output_type -> backend.v1.ConfigChangedResponse
+	361, // 495: backend.v1.BackendService.ConfigSettings:output_type -> backend.v1.ConfigSettingsResponse
+	367, // 496: backend.v1.BackendService.SetConfigSetting:output_type -> backend.v1.SetConfigSettingResponse
+	401, // 497: backend.v1.BackendService.ConfigConflicts:output_type -> backend.v1.ConfigConflictsResponse
+	405, // 498: backend.v1.BackendService.KeepConfigValue:output_type -> backend.v1.KeepConfigValueResponse
+	370, // 499: backend.v1.BackendService.Schedule:output_type -> backend.v1.ScheduleResponse
+	372, // 500: backend.v1.BackendService.ScheduledMessages:output_type -> backend.v1.ScheduledMessagesResponse
+	374, // 501: backend.v1.BackendService.CancelScheduled:output_type -> backend.v1.CancelScheduledResponse
+	376, // 502: backend.v1.BackendService.RetryScheduled:output_type -> backend.v1.RetryScheduledResponse
+	379, // 503: backend.v1.BackendService.Devices:output_type -> backend.v1.DevicesResponse
+	381, // 504: backend.v1.BackendService.AddDevice:output_type -> backend.v1.AddDeviceResponse
+	383, // 505: backend.v1.BackendService.RemoveDevice:output_type -> backend.v1.RemoveDeviceResponse
+	385, // 506: backend.v1.BackendService.RotateDevice:output_type -> backend.v1.RotateDeviceResponse
+	387, // 507: backend.v1.BackendService.RotateBridge:output_type -> backend.v1.RotateBridgeResponse
+	391, // 508: backend.v1.BackendService.StartPairing:output_type -> backend.v1.StartPairingResponse
+	393, // 509: backend.v1.BackendService.ConfirmPairing:output_type -> backend.v1.ConfirmPairingResponse
+	395, // 510: backend.v1.BackendService.Pair:output_type -> backend.v1.PairResponse
+	397, // 511: backend.v1.BackendService.JoinMesh:output_type -> backend.v1.JoinMeshResponse
+	408, // 512: backend.v1.BackendService.MeshStatus:output_type -> backend.v1.MeshStatusResponse
+	416, // 513: backend.v1.BackendService.AddMailbox:output_type -> backend.v1.AddMailboxResponse
+	413, // 514: backend.v1.BackendService.MakeMeshRecoveryKey:output_type -> backend.v1.MakeMeshRecoveryKeyResponse
+	415, // 515: backend.v1.BackendService.RecoverMesh:output_type -> backend.v1.RecoverMeshResponse
+	340, // [340:516] is the sub-list for method output_type
+	164, // [164:340] is the sub-list for method input_type
+	164, // [164:164] is the sub-list for extension type_name
+	164, // [164:164] is the sub-list for extension extendee
+	0,   // [0:164] is the sub-list for field type_name
 }
 
 func init() { file_backend_v1_services_proto_init() }
@@ -24548,30 +24949,30 @@ func file_backend_v1_services_proto_init() {
 		return
 	}
 	file_backend_v1_types_proto_init()
-	file_backend_v1_services_proto_msgTypes[347].OneofWrappers = []any{}
-	file_backend_v1_services_proto_msgTypes[349].OneofWrappers = []any{
+	file_backend_v1_services_proto_msgTypes[354].OneofWrappers = []any{}
+	file_backend_v1_services_proto_msgTypes[356].OneofWrappers = []any{
 		(*ConfigValue_Flag)(nil),
 		(*ConfigValue_Number)(nil),
 		(*ConfigValue_Text)(nil),
 		(*ConfigValue_List)(nil),
 	}
-	file_backend_v1_services_proto_msgTypes[376].OneofWrappers = []any{
+	file_backend_v1_services_proto_msgTypes[383].OneofWrappers = []any{
 		(*StartPairingResponse_Ticket)(nil),
 		(*StartPairingResponse_Pending)(nil),
 		(*StartPairingResponse_Outcome)(nil),
 	}
-	file_backend_v1_services_proto_msgTypes[380].OneofWrappers = []any{
+	file_backend_v1_services_proto_msgTypes[387].OneofWrappers = []any{
 		(*PairResponse_Digits)(nil),
 		(*PairResponse_Outcome)(nil),
 	}
-	file_backend_v1_services_proto_msgTypes[382].OneofWrappers = []any{
+	file_backend_v1_services_proto_msgTypes[389].OneofWrappers = []any{
 		(*JoinMeshResponse_Bringing)(nil),
 		(*JoinMeshResponse_Digits)(nil),
 		(*JoinMeshResponse_Outcome)(nil),
 		(*JoinMeshResponse_Joined)(nil),
 		(*JoinMeshResponse_SetAside)(nil),
 	}
-	file_backend_v1_services_proto_msgTypes[401].OneofWrappers = []any{
+	file_backend_v1_services_proto_msgTypes[408].OneofWrappers = []any{
 		(*AddMailboxResponse_Digits)(nil),
 		(*AddMailboxResponse_Outcome)(nil),
 	}
@@ -24581,7 +24982,7 @@ func file_backend_v1_services_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_backend_v1_services_proto_rawDesc), len(file_backend_v1_services_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   412,
+			NumMessages:   419,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

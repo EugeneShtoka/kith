@@ -115,6 +115,12 @@ func (u *ui) focusedField(gtx C) any {
 	if l := u.people; l != nil {
 		fields = append(fields, &l.query)
 	}
+	if p := u.settings; p != nil {
+		fields = append(fields, &p.ruleMatch, &p.ruleSender, &p.code, &p.glyph, &p.paletteNew)
+		for _, r := range p.theme.rows {
+			fields = append(fields, &r.field)
+		}
+	}
 	if c := u.person; c != nil && c.editing != nil {
 		fields = append(fields, &c.editing.field)
 	}
@@ -182,6 +188,8 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 		return func(path string) bool { return u.chooseLink(ctx, gtx, path) }
 	case u.sameAs != nil && !gtx.Focused(&u.sameAs.named) && !gtx.Focused(&u.sameAs.color):
 		return u.sameKey
+	case u.settings != nil && u.focusedField(gtx) == nil:
+		return u.settingsKey
 	case u.person != nil && u.person.editing == nil && u.person.adding == nil:
 		return u.personKey
 	case u.person == nil && u.people != nil && !gtx.Focused(&u.people.query):

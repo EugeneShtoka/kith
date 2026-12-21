@@ -15,7 +15,8 @@ import (
 func TestTheSocketCannotReplaceTheSession(t *testing.T) {
 	t.Parallel()
 
-	allowed := map[string]bool{"LoginNetworks": true, "SignOut": true}
+	// SignOutMatrixSessions ends the account's other sessions and refuses kithd's own.
+	allowed := map[string]bool{"LoginNetworks": true, "SignOut": true, "SignOutMatrixSessions": true}
 	handler := reflect.TypeFor[backendv1connect.BackendServiceHandler]()
 	for method := range handler.Methods() {
 		name := method.Name

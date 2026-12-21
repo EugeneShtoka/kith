@@ -1032,6 +1032,21 @@ func (r *Remote) ImportRoomKeys(ctx context.Context, on domain.RoomOwner, passph
 	return int(resp.GetImported()), int(resp.GetTotal()), err
 }
 
+func (r *Remote) MatrixSessions(ctx context.Context, on domain.RoomOwner) ([]domain.MatrixSession, error) {
+	resp, err := call(ctx, "list sessions", r.c.MatrixSessions, &v1.MatrixSessionsRequest{On: string(on)})
+	return pc.ProtoToMatrixSessions(resp.GetSessions()), err
+}
+
+func (r *Remote) RenameMatrixSession(ctx context.Context, on domain.RoomOwner, id, name string) error {
+	_, err := call(ctx, "rename session", r.c.RenameMatrixSession, &v1.RenameMatrixSessionRequest{On: string(on), Id: id, Name: name})
+	return err
+}
+
+func (r *Remote) SignOutMatrixSessions(ctx context.Context, on domain.RoomOwner, ids []string, password string) error {
+	_, err := call(ctx, "sign sessions out", r.c.SignOutMatrixSessions, &v1.SignOutMatrixSessionsRequest{On: string(on), Ids: ids, Password: password})
+	return err
+}
+
 func (r *Remote) BootstrapKeyBackup(ctx context.Context, on domain.RoomOwner, password string) (domain.KeyBackup, error) {
 	resp, err := call(ctx, "bootstrap key backup", r.c.BootstrapKeyBackup, &v1.BootstrapKeyBackupRequest{Password: password, On: string(on)})
 	return pc.ProtoToKeyBackup(resp), err

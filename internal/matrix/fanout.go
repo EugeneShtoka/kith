@@ -401,6 +401,33 @@ func (m *Adapter) BootstrapKeyBackup(ctx context.Context, on domain.RoomOwner, p
 	return r.BootstrapKeyBackup(ctx, on, password)
 }
 
+// MatrixSessions lists account on's sessions.
+func (m *Adapter) MatrixSessions(ctx context.Context, on domain.RoomOwner) ([]domain.MatrixSession, error) {
+	r, err := m.runnerOn(on)
+	if err != nil {
+		return nil, err
+	}
+	return r.MatrixSessions(ctx, on)
+}
+
+// RenameMatrixSession renames one of account on's sessions.
+func (m *Adapter) RenameMatrixSession(ctx context.Context, on domain.RoomOwner, id, name string) error {
+	r, err := m.runnerOn(on)
+	if err != nil {
+		return err
+	}
+	return r.RenameMatrixSession(ctx, on, id, name)
+}
+
+// SignOutMatrixSessions ends sessions of account on.
+func (m *Adapter) SignOutMatrixSessions(ctx context.Context, on domain.RoomOwner, ids []string, password string) error {
+	r, err := m.runnerOn(on)
+	if err != nil {
+		return err
+	}
+	return r.SignOutMatrixSessions(ctx, on, ids, password)
+}
+
 // CreateRoom makes spec on the account it names.
 func (m *Adapter) CreateRoom(ctx context.Context, spec domain.NewRoom) (domain.RoomID, error) {
 	r, err := m.runnerOn(spec.On)
