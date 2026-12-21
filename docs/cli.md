@@ -21,6 +21,7 @@ kith ignore [--config path] mxid
 kith unignore [--config path] mxid
 kith ignored [--config path]
 kith devices [--config path] [add id [name] | remove id|name | id | recovery-key | rotate [--bridge]]
+kith sessions [--config path] [rename id name | sign-out id...]
 kith pair [--config path] [name]
 kith join [--config path] [--name name] [--bridge] uri
 kith mesh [--config path] [recovery-key | recover]
@@ -220,6 +221,24 @@ nothing to show. `rotate` gives this machine a new device key as a client of the
 it joined, and `rotate --bridge` gives kithd on this machine a new one and prints its new
 recovery key ([remote.md](remote.md#rotating-a-key)). An ID is taken in any case, with or
 without its dashes. Each but `id` and `recovery-key` starts kithd if it isn't running.
+
+### kith sessions
+
+```sh
+kith sessions [--config path]
+kith sessions [--config path] rename id name
+kith sessions [--config path] sign-out id...
+```
+
+The sessions logged in to the Matrix account: every device or client its homeserver
+lists, kith's own among them. With no argument it prints each one's ID, name, when and
+from which address it was last seen, most recent first, and marks kith's own. `rename`
+sets the name other clients show for one session (the rest of the line). `sign-out`
+asks for the account password and ends the sessions named, which revokes their access
+tokens: a lost laptop's session stops working at once. It refuses kith's own session,
+and a homeserver that signs sessions out only through its own account page (single
+sign-on). Each acts on the default Matrix account, and refuses when several are logged in and none is the default. Each
+starts kithd if it isn't running.
 
 ### kith pair
 

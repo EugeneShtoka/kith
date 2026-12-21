@@ -1870,6 +1870,44 @@ message BootstrapKeyBackupResponse {
   string incomplete = 4;
 }
 
+// MatrixSession is one session (device) logged in to a Matrix account, as its
+// homeserver lists it. current is the session kithd itself runs on.
+message MatrixSession {
+  string id = 1;
+  string name = 2;
+  string last_seen_ip = 3;
+  // last_seen is unset when the homeserver never saw it.
+  google.protobuf.Timestamp last_seen = 4;
+  bool current = 5;
+}
+
+message MatrixSessionsRequest {
+  // The Matrix account, as domain.AccountRooms writes it.
+  string on = 1;
+}
+
+message MatrixSessionsResponse {
+  repeated MatrixSession sessions = 1;
+}
+
+message RenameMatrixSessionRequest {
+  string on = 1;
+  string id = 2;
+  string name = 3;
+}
+
+message RenameMatrixSessionResponse {}
+
+// SignOutMatrixSessionsRequest ends other sessions of the account; password is the
+// account password the homeserver asks for (UIA).
+message SignOutMatrixSessionsRequest {
+  string on = 1;
+  repeated string ids = 2;
+  string password = 3;
+}
+
+message SignOutMatrixSessionsResponse {}
+
 message CheckSpellingRequest {
   // The draft as typed.
   string text = 1;
@@ -3007,6 +3045,13 @@ service BackendService {
   rpc ImportRoomKeys(ImportRoomKeysRequest) returns (ImportRoomKeysResponse);
   // BootstrapKeyBackup sets up cross-signing, secret storage and key backup.
   rpc BootstrapKeyBackup(BootstrapKeyBackupRequest) returns (BootstrapKeyBackupResponse);
+  // MatrixSessions lists the sessions logged in to a Matrix account, this one marked.
+  rpc MatrixSessions(MatrixSessionsRequest) returns (MatrixSessionsResponse);
+  // RenameMatrixSession sets the name other clients show for one session.
+  rpc RenameMatrixSession(RenameMatrixSessionRequest) returns (RenameMatrixSessionResponse);
+  // SignOutMatrixSessions ends other sessions, revoking their access tokens; never
+  // kithd's own.
+  rpc SignOutMatrixSessions(SignOutMatrixSessionsRequest) returns (SignOutMatrixSessionsResponse);
   // DetectLanguages counts the scripts in the cached corpus and returns the spelling
   // dictionaries worth installing for them.
   rpc DetectLanguages(DetectLanguagesRequest) returns (DetectLanguagesResponse);

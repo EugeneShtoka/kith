@@ -181,6 +181,21 @@ func (r *Router) ExportRoomKeys(ctx context.Context, on domain.RoomOwner, passph
 	return onRoom(r, domain.RoomID(on), "key export", func(c api.Keys) ([]byte, error) { return c.ExportRoomKeys(ctx, on, passphrase) })
 }
 
+// MatrixSessions lists the sessions of the account on names.
+func (r *Router) MatrixSessions(ctx context.Context, on domain.RoomOwner) ([]domain.MatrixSession, error) {
+	return onRoom(r, domain.RoomID(on), "sessions", func(c api.Sessions) ([]domain.MatrixSession, error) { return c.MatrixSessions(ctx, on) })
+}
+
+// RenameMatrixSession renames a session of the account on names.
+func (r *Router) RenameMatrixSession(ctx context.Context, on domain.RoomOwner, id, name string) error {
+	return doOnRoom(r, domain.RoomID(on), "session rename", func(c api.Sessions) error { return c.RenameMatrixSession(ctx, on, id, name) })
+}
+
+// SignOutMatrixSessions ends sessions of the account on names.
+func (r *Router) SignOutMatrixSessions(ctx context.Context, on domain.RoomOwner, ids []string, password string) error {
+	return doOnRoom(r, domain.RoomID(on), "session sign-out", func(c api.Sessions) error { return c.SignOutMatrixSessions(ctx, on, ids, password) })
+}
+
 // ImportRoomKeys imports a key export into the account on names.
 func (r *Router) ImportRoomKeys(ctx context.Context, on domain.RoomOwner, passphrase string, data []byte) (imported, total int, err error) {
 	type counts struct{ imported, total int }

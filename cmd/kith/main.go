@@ -49,6 +49,7 @@ var subcommands = map[string]func([]string) error{
 	"unignore": runUnignore,
 	"ignored":  runIgnored,
 	"devices":  runDevices,
+	"sessions": runSessions,
 	"pair":     runPair,
 	"join":     runJoin,
 	"mesh":     runMesh,

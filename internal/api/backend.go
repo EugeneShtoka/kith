@@ -34,6 +34,7 @@ type Backend interface {
 	Threads
 	Verification
 	Keys
+	Sessions
 	Assist
 	Maintenance
 	Identity
@@ -392,6 +393,17 @@ type Keys interface {
 	// ErrKeyBackupExists, ErrNoEncryption or ErrBadPassword. The recovery key
 	// returned is the only copy.
 	BootstrapKeyBackup(ctx context.Context, on domain.RoomOwner, password string) (domain.KeyBackup, error)
+}
+
+// Sessions is a Matrix account's sessions (its devices) on the homeserver.
+type Sessions interface {
+	// MatrixSessions lists the account's sessions, kithd's own marked Current.
+	MatrixSessions(ctx context.Context, on domain.RoomOwner) ([]domain.MatrixSession, error)
+	// RenameMatrixSession sets the name other clients show for session id.
+	RenameMatrixSession(ctx context.Context, on domain.RoomOwner, id, name string) error
+	// SignOutMatrixSessions ends sessions ids, revoking their access tokens. password
+	// is the account password (UIA). Returns ErrBadPassword; refuses kithd's own.
+	SignOutMatrixSessions(ctx context.Context, on domain.RoomOwner, ids []string, password string) error
 }
 
 // Assist is word completion, spelling and the language models, with the
