@@ -182,15 +182,17 @@ func changeDevice(path string, shown config.Device, revision string, s setting, 
 // settingsPage is the page while it is open: the file as last read and its revision
 // (loaded false until then), and while a change is written, busy.
 type settingsPage struct {
-	read   config.Device
-	rev    string
-	loaded bool
-	busy   bool
-	note   string
-	list   widget.List
-	done   widget.Clickable
-	find   widget.Clickable
-	btns   map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
+	read      config.Device
+	rev       string
+	loaded    bool
+	busy      bool
+	note      string
+	theme     themeView
+	themeNote string
+	list      widget.List
+	done      widget.Clickable
+	find      widget.Clickable
+	btns      map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
 
 	ruleSend    [][3]widget.Clickable
 	ruleDrop    []widget.Clickable
@@ -230,15 +232,18 @@ func sendFrom(i int) *bool {
 }
 
 // settingsButton is the toolbar's Settings: the page, or back from it.
-func (u *ui) settingsButton(gtx C) D {
-	if u.nav.settings.Clicked(gtx) {
-		if u.settings == nil {
-			u.openSettings()
-		} else {
-			u.settings = nil
+func (u *ui) settingsButton(ctx context.Context) layout.Widget {
+	return func(gtx C) D {
+		if u.nav.settings.Clicked(gtx) {
+			if u.settings == nil {
+				u.openSettings()
+				go u.readTheme(ctx, u.settings)
+			} else {
+				u.settings = nil
+			}
 		}
+		return u.button(gtx, &u.nav.settings, "Settings", true, u.settings != nil)
 	}
-	return u.button(gtx, &u.nav.settings, "Settings", true, u.settings != nil)
 }
 
 // openSettings opens the page, the device file read afresh.
@@ -319,6 +324,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 		}
 	}
 	u.listClicks(gtx, p)
+	u.themeClicks(ctx, gtx, p)
 }
 
 // listClicks acts on the read rules', the shortcodes' and the palette's rows and fields.
@@ -454,7 +460,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	rows = append(rows, u.codeRows(p)...)
 	rows = append(rows, u.settingRow(p, "reactions_scope"))
 	rows = append(rows, u.paletteRows(p)...)
-	return append(rows,
+	return append(append(rows,
 		head("Spelling"),
 		u.detail("Checked by kithd, with the dictionaries and your own words the terminal client uses."),
 		u.settingRow(p, "spell_underline"), u.settingRow(p, "rare_underline"), u.settingRow(p, "autocorrect"),
@@ -467,7 +473,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	)
+	), u.themeRows(p)...)
 }
 
 // detail is a line in the muted color.

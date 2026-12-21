@@ -204,6 +204,7 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	var tray *tray
 	var shown atomic.Pointer[ui] // the ui the streams' end is told to
 	var ended atomic.Bool
+	pal = themeFrom(pal.shared, pal.own, schemeFor(ctx, &shown))
 	streaming := false
 	var left *ui // the ui of the profile moved from
 	for {
