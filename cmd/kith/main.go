@@ -6,10 +6,12 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -19,6 +21,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 
@@ -621,19 +624,94 @@ func readSecret(prompt string) (string, error) {
 	return secret, err
 }
 
-// readSecretOrEmpty is readSecret accepting an empty answer.
+// readSecretOrEmpty is readSecret accepting an empty answer. The terminal is read raw,
+// with bracketed paste: a line-mode read stops at a paste's first line break (a "Copy
+// as cURL" has several) and stalls past 4095 bytes.
 func readSecretOrEmpty(prompt string) (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
 		return "", errors.New("stdin is not a terminal; run kith interactively to enter secrets")
 	}
 	fmt.Fprintf(os.Stderr, "%s: ", prompt)
-	raw, err := term.ReadPassword(fd)
+	old, err := term.MakeRaw(fd)
+	if err != nil {
+		return "", fmt.Errorf("read secret: %w", err)
+	}
+	fmt.Fprint(os.Stderr, "\x1b[?2004h")
+	secret, err := readHidden(os.Stdin)
+	fmt.Fprint(os.Stderr, "\x1b[?2004l")
+	if rerr := term.Restore(fd, old); rerr != nil && err == nil {
+		err = rerr
+	}
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
 		return "", fmt.Errorf("read secret: %w", err)
 	}
-	return strings.TrimRight(string(raw), "\r\n"), nil
+	return secret, nil
+}
+
+// errCanceled is Ctrl-C at a secret prompt: raw mode turns it into a key.
+var errCanceled = errors.New("canceled")
+
+// readHidden reads one answer from a raw terminal without echo: typed keys up to
+// Enter (Backspace and Ctrl-U edit them), and pastes whole, line breaks included.
+func readHidden(r io.Reader) (string, error) {
+	in := bufio.NewReader(r)
+	var got []byte
+	pasting := false
+	for {
+		b, err := in.ReadByte()
+		if err != nil {
+			return "", fmt.Errorf("read the terminal: %w", err)
+		}
+		switch {
+		case b == 0x1b:
+			switch escape(in) {
+			case "[200~":
+				pasting = true
+			case "[201~":
+				pasting = false
+			}
+		case pasting:
+			got = append(got, b)
+		case b == '\r' || b == '\n':
+			pasted := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(string(got))
+			return strings.TrimRight(pasted, "\n"), nil
+		case b == 0x03:
+			return "", errCanceled
+		case b == 0x04 && len(got) == 0:
+			return "", io.EOF
+		case b == 0x7f || b == 0x08:
+			if len(got) > 0 {
+				_, size := utf8.DecodeLastRune(got)
+				got = got[:len(got)-size]
+			}
+		case b == 0x15:
+			got = got[:0]
+		case b >= 0x20 || b == '\t':
+			got = append(got, b)
+		}
+	}
+}
+
+// escape reads the rest of an escape sequence after ESC: a CSI ("[200~", an arrow's
+// "[A") up to its final byte, or the one byte of any other.
+func escape(in *bufio.Reader) string {
+	first, err := in.ReadByte()
+	if err != nil || first != '[' {
+		return ""
+	}
+	seq := []byte{first}
+	for {
+		b, err := in.ReadByte()
+		if err != nil {
+			return ""
+		}
+		seq = append(seq, b)
+		if b >= 0x40 && b <= 0x7e {
+			return string(seq)
+		}
+	}
 }
 
 // exportRoomKeys writes this device's room keys, passphrase-encrypted, to path. The
