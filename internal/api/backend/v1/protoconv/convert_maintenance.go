@@ -27,6 +27,20 @@ func ProtoToKeyBackup(pb *v1.BootstrapKeyBackupResponse) domain.KeyBackup {
 	}
 }
 
+// MatrixSessionsToProto converts an account's sessions.
+func MatrixSessionsToProto(sessions []domain.MatrixSession) []*v1.MatrixSession {
+	return mapSlice(sessions, func(s domain.MatrixSession) *v1.MatrixSession {
+		return &v1.MatrixSession{Id: s.ID, Name: s.Name, LastSeenIp: s.LastSeenIP, LastSeen: toProtoTime(s.LastSeen), Current: s.Current}
+	})
+}
+
+// ProtoToMatrixSessions converts them back.
+func ProtoToMatrixSessions(pb []*v1.MatrixSession) []domain.MatrixSession {
+	return mapSlice(pb, func(s *v1.MatrixSession) domain.MatrixSession {
+		return domain.MatrixSession{ID: s.GetId(), Name: s.GetName(), LastSeenIP: s.GetLastSeenIp(), LastSeen: fromProtoTime(s.GetLastSeen()), Current: s.GetCurrent()}
+	})
+}
+
 // SpellSuggestionToProto converts the dictionary and frequency-list offer.
 func SpellSuggestionToProto(s domain.SpellSuggestion) *v1.DetectLanguagesResponse {
 	return &v1.DetectLanguagesResponse{
