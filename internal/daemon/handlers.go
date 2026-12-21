@@ -1065,6 +1065,21 @@ func (s *server) ImportRoomKeys(ctx context.Context, r *req[v1.ImportRoomKeysReq
 	return reply(&v1.ImportRoomKeysResponse{Imported: int64(imported), Total: int64(total)}, err)
 }
 
+func (s *server) MatrixSessions(ctx context.Context, r *req[v1.MatrixSessionsRequest]) (*resp[v1.MatrixSessionsResponse], error) {
+	sessions, err := s.Backend.MatrixSessions(ctx, domain.RoomOwner(r.Msg.GetOn()))
+	return reply(&v1.MatrixSessionsResponse{Sessions: pc.MatrixSessionsToProto(sessions)}, err)
+}
+
+func (s *server) RenameMatrixSession(ctx context.Context, r *req[v1.RenameMatrixSessionRequest]) (*resp[v1.RenameMatrixSessionResponse], error) {
+	err := s.Backend.RenameMatrixSession(ctx, domain.RoomOwner(r.Msg.GetOn()), r.Msg.GetId(), r.Msg.GetName())
+	return reply(&v1.RenameMatrixSessionResponse{}, err)
+}
+
+func (s *server) SignOutMatrixSessions(ctx context.Context, r *req[v1.SignOutMatrixSessionsRequest]) (*resp[v1.SignOutMatrixSessionsResponse], error) {
+	err := s.Backend.SignOutMatrixSessions(ctx, domain.RoomOwner(r.Msg.GetOn()), r.Msg.GetIds(), r.Msg.GetPassword())
+	return reply(&v1.SignOutMatrixSessionsResponse{}, err)
+}
+
 // BootstrapKeyBackup reports a failure after the recovery key exists in Incomplete,
 // not as an error, so the key is never lost.
 func (s *server) BootstrapKeyBackup(ctx context.Context, r *req[v1.BootstrapKeyBackupRequest]) (*resp[v1.BootstrapKeyBackupResponse], error) {

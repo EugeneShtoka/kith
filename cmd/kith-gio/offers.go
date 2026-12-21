@@ -118,14 +118,24 @@ func (u *ui) startOffers(ctx context.Context) {
 	u.offers.started = true
 	u.mu.Unlock()
 	if !started {
-		u.offerOwed(ctx)
+		u.offerLanguages(ctx, false)
 	}
 }
 
-// offerOwed makes the dictionary offer kithd owes, if it owes one.
-func (u *ui) offerOwed(ctx context.Context) {
-	langs, err := u.backend.OwedLanguages(ctx)
-	if err != nil {
+// offerLanguages makes the dictionary offer: the one kithd owes, if it owes one, or
+// (asked, the settings page's Find dictionaries) one for what you write read now, saying
+// so when there is nothing to offer.
+func (u *ui) offerLanguages(ctx context.Context, asked bool) {
+	detect := u.backend.OwedLanguages
+	if asked {
+		detect = u.backend.DetectLanguages
+	}
+	langs, err := detect(ctx)
+	switch {
+	case err != nil && asked:
+		u.say("Could not read what you write: " + firstLine(err.Error()))
+		return
+	case err != nil:
 		log.Printf("owed languages: %v", err) // unasked for, so not news
 		return
 	}
@@ -148,6 +158,12 @@ func (u *ui) offerOwed(ctx context.Context) {
 	u.mu.Unlock()
 	if len(rows) == 0 {
 		u.offerFrequencies(ctx)
+		u.mu.Lock()
+		none := u.offers.prompt == nil || u.offers.prompt.kind != offerFrequencies
+		u.mu.Unlock()
+		if asked && none {
+			u.say("No dictionaries or word counts to offer for what you write")
+		}
 		return
 	}
 	u.showOffer(offerDictionaries, rows)

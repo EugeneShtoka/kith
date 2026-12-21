@@ -190,6 +190,13 @@ func (Nop) MentionCandidates(context.Context, domain.RoomID, int) ([]domain.Memb
 }
 func (Nop) DirectCandidates(context.Context, int) ([]domain.Member, error)           { return nil, nil }
 func (Nop) ExportRoomKeys(context.Context, domain.RoomOwner, string) ([]byte, error) { return nil, nil }
+func (Nop) MatrixSessions(context.Context, domain.RoomOwner) ([]domain.MatrixSession, error) {
+	return nil, nil
+}
+func (Nop) RenameMatrixSession(context.Context, domain.RoomOwner, string, string) error { return nil }
+func (Nop) SignOutMatrixSessions(context.Context, domain.RoomOwner, []string, string) error {
+	return nil
+}
 func (Nop) ImportRoomKeys(context.Context, domain.RoomOwner, string, []byte) (int, int, error) {
 	return 0, 0, nil
 }

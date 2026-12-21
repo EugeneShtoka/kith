@@ -19,7 +19,21 @@ type palette struct {
 	lost, waiting                                                              color.NRGBA   // the banner's: kithd lost, kithd waiting
 	hues                                                                       []color.NRGBA // --hue-N, initials' faces
 	pictures                                                                   bool          // faces = "pictures"
+	// What it was resolved from: every device's [gui.theme], this device's, and the
+	// system's scheme ("system" mode's).
+	shared, own config.GUITheme
+	scheme      scheme
 }
+
+// scheme is the desktop's color scheme, as its portal says (org.freedesktop.appearance
+// color-scheme): unknown where none answers, which "system" mode draws as dark.
+type scheme int
+
+const (
+	schemeUnknown scheme = iota
+	schemeDark
+	schemeLight
+)
 
 // builtIn is styles.css's dark and light values, by role.
 var builtIn = map[string]map[string]string{
@@ -44,19 +58,29 @@ var builtInHues = map[string][]string{
 	"light": {"#1d4ed8", "#047857", "#b45309", "#7c3aed", "#be185d", "#0e7490", "#4d7c0f", "#a21caf"},
 }
 
-// themeOf resolves the palette. shortcut: "system" mode is dark, since Gio does not
-// say what the desktop's scheme is; read the portal's color-scheme to follow it.
+// themeOf resolves the palette, "system" mode as dark until the portal says otherwise.
 func themeOf(cfg config.Config, dev config.Device) palette {
+	return themeFrom(cfg.GUI.Theme, dev.GUI.Theme, schemeUnknown)
+}
+
+// themeFrom resolves the palette from every device's theme and this device's (each key
+// this device's over every device's), "system" mode (or a theme file's name, which the
+// window does not draw) as the system's scheme says, dark where it says nothing.
+// shortcut: a theme file named as the mode is drawn as the system's mode, not its colors.
+func themeFrom(shared, own config.GUITheme, s scheme) palette {
 	get := func(path string) string {
-		if v, ok := dev.GUI.Theme.Get(path); ok && v != "" {
+		if v, ok := own.Get(path); ok && v != "" {
 			return v
 		}
-		v, _ := cfg.GUI.Theme.Get(path)
+		v, _ := shared.Get(path)
 		return v
 	}
 	mode := get("mode")
-	if mode != "light" {
+	if mode != "light" && mode != "dark" {
 		mode = "dark"
+		if s == schemeLight {
+			mode = "light"
+		}
 	}
 	role := func(name string) color.NRGBA {
 		if c, ok := hexColor(get(mode + "." + name)); ok {
@@ -72,6 +96,7 @@ func themeOf(cfg config.Config, dev config.Device) palette {
 		border: role("border"), unreadText: role("unread_text"), mentionText: role("mention_text"),
 		focus: role("focus"), focusText: role("focus_text"), lost: role("lost"), waiting: role("waiting"),
 		pictures: get("faces") != "initials",
+		shared:   shared, own: own, scheme: s,
 	}
 	for _, h := range builtInHues[mode] {
 		c, _ := hexColor(h)
