@@ -164,6 +164,7 @@ type ui struct {
 	link        string               // a link kithd handed over before the rooms were read
 	devicePath  string               // the device file, where folds are kept
 	tray        *tray                // the tray icon, nil without a session bus
+	scale       *scaleStore          // the window's zoom and text size, nil as the defaults
 	keyConf     config.Keys          // the device's [keys], as /shortcut last wrote them
 	device      config.Device        // the device's settings: its [[command]] blocks, [commands]
 	cmds        commandsAt           // the commands folder
@@ -693,8 +694,12 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 			u.profiles.names = append(u.profiles.names, p.Name)
 		}
 	}
+	page := u.settings
 	u.mu.Unlock()
 	u.w.Invalidate()
+	if page != nil {
+		go u.readBridge(ctx, page)
+	}
 	u.rereadRooms(ctx)
 }
 
@@ -845,6 +850,7 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.frame++
+	gtx = u.scale.get().apply(gtx)
 	paint.Fill(gtx.Ops, u.pal.background)
 	if u.blur {
 		gtx.Execute(key.FocusCmd{})

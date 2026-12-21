@@ -120,6 +120,9 @@ func (u *ui) focusedField(gtx C) any {
 		for _, r := range p.theme.rows {
 			fields = append(fields, &r.field)
 		}
+		for _, r := range p.bridge.rows {
+			fields = append(fields, &r.entry)
+		}
 	}
 	if c := u.person; c != nil && c.editing != nil {
 		fields = append(fields, &c.editing.field)
@@ -152,6 +155,10 @@ func (u *ui) press(ctx context.Context, gtx C, name string, typing bool) {
 		return
 	}
 	defer gtx.Execute(op.InvalidateCmd{})
+	if how := zoomKey(name); how != "" {
+		u.scale.set(func(s *windowScale) { s.Zoom = zoomed(s.Zoom, how) })
+		return
+	}
 	if card := u.card(ctx, gtx); card != nil {
 		for _, path := range u.keymap.press(name, false) {
 			if card(path) {
