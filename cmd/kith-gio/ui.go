@@ -93,7 +93,7 @@ type ui struct {
 	railShown    bool
 	history      []domain.RoomID // rooms opened, for back and forward
 	at           int             // where in history the open room is
-	nav          struct{ rail, back, forward, goTo, search, scope, people widget.Clickable }
+	nav          struct{ rail, back, forward, goTo, search, scope, people, settings widget.Clickable }
 	search       widget.Editor
 	attachBtn    widget.Clickable
 	sendBtn      widget.Clickable
@@ -156,6 +156,7 @@ type ui struct {
 	pasteText   *widget.Editor       // the field to paste the clipboard's text into next frame
 	filing      *filingView          // the filing card, nil when closed
 	people      *peopleList          // the People list, nil when closed
+	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
 	person      *personCard          // a person's card, over the list; nil when closed
 	searching   *searchView          // a search's hits, listed in the room list's place; nil for none
 	searchScope searchScope          // where the next search looks
@@ -655,7 +656,7 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 		// where nothing typed here is unsaved (loadDrafts).
 		go u.loadDrafts(ctx)
 	case domain.ChangeLanguages:
-		go u.offerOwed(ctx)
+		go u.offerLanguages(ctx, false)
 	case domain.ChangeBackupWarning:
 		go u.readBackupWarning(ctx)
 	default: // read and dropped: the window does not follow the others yet
@@ -881,7 +882,12 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 				u.topHeight += banner.Size.Y
 				return banner
 			}),
-			layout.Flexed(1, func(gtx C) D { return layout.Flex{}.Layout(gtx, panes...) }),
+			layout.Flexed(1, func(gtx C) D {
+				if u.settings != nil {
+					return u.layoutSettings(ctx, gtx)
+				}
+				return layout.Flex{}.Layout(gtx, panes...)
+			}),
 		)
 	}
 	u.layoutCards(ctx, gtx)
@@ -987,8 +993,7 @@ func (u *ui) title() {
 }
 
 // layoutToolbar is the desktop's top bar: the rail's toggle, back and forward through
-// the rooms opened, search and its scope, and the pages. Settings is the desktop's alone
-// for now, drawn muted.
+// the rooms opened, search and its scope, and the pages.
 func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 	if u.nav.rail.Clicked(gtx) {
 		u.railShown = !u.railShown
@@ -1040,7 +1045,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.search, "Search", true, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.goTo, "Go to", true, false) }), gap,
 			layout.Rigid(u.layoutProfileButton), layout.Rigid(u.peopleButton(ctx)), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, new(widget.Clickable), "Settings", false, false) }),
+			layout.Rigid(u.settingsButton),
 		)
 	})
 	call := m.Stop()

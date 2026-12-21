@@ -410,16 +410,22 @@ func put(ctx context.Context, tx *sql.Tx, room string, msgs []Message, keep int6
 	if err != nil {
 		return err
 	}
+	// Compiled once a page: with the search index's triggers, compiling is most of an insert.
+	insert, err := tx.PrepareContext(ctx, `INSERT INTO messages (room, event, at, ord, seq, message,
+			body, sender, sender_name, mentioned, file, redacted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (room, event) DO UPDATE SET at = excluded.at, ord = excluded.ord, seq = excluded.seq,
+			message = excluded.message, body = excluded.body, sender = excluded.sender,
+			sender_name = excluded.sender_name, mentioned = excluded.mentioned, file = excluded.file,
+			redacted = excluded.redacted
+		WHERE messages.seq <= ?`)
+	if err != nil {
+		return fmt.Errorf("clientstore: keep messages: %w", err)
+	}
+	defer func() { _ = insert.Close() }() // closed with the transaction anyway
 	for i := range msgs {
 		m := &msgs[i]
 		next++
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages (room, event, at, ord, seq, message,
-				body, sender, sender_name, mentioned, file, redacted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (room, event) DO UPDATE SET at = excluded.at, ord = excluded.ord, seq = excluded.seq,
-				message = excluded.message, body = excluded.body, sender = excluded.sender,
-				sender_name = excluded.sender_name, mentioned = excluded.mentioned, file = excluded.file,
-				redacted = excluded.redacted
-			WHERE messages.seq <= ?`, id, m.Event, m.At.UnixMilli(), m.Order, next, m.Message,
+		if _, err := insert.ExecContext(ctx, id, m.Event, m.At.UnixMilli(), m.Order, next, m.Message,
 			m.Body, m.Sender, m.SenderName, m.Mentioned, m.File, m.Redacted, keep); err != nil {
 			return fmt.Errorf("clientstore: keep message %s: %w", m.Event, err)
 		}

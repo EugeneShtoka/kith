@@ -142,7 +142,14 @@ A config change, however made (Settings in another window, the TUI, by hand), is
 without a restart, as the desktop does: the device file is read again with it, and the
 theme, the device's keys, `[display]`, `[composer]` and spelling and completion settings,
 the unread counts, the profiles listed and the rooms are taken as the two files now say. An
-edit of the device file alone shows with the next config change, as on the desktop. Settings is drawn but does nothing; "system" theme mode is dark.
+edit of the device file alone shows with the next config change, as on the desktop. The
+toolbar's Settings opens this device's settings (device.toml) in the panes' place, as the
+desktop's page: read receipts and read rules, the unread line, Markdown, SMS and typing,
+emoji (skin tone, set, your own shortcodes, the reaction palette and its ranking),
+spelling (with Find dictionaries for what I write) and completion; each change is written
+at once, over the file as the page read it (another writer's change to the same setting
+meanwhile is kept, and the page says so). Theme, window scale and the bridge's settings are
+the desktop's alone for now; "system" theme mode is dark.
 
 ## Build and run
 
