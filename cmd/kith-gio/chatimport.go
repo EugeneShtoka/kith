@@ -364,10 +364,10 @@ func (u *ui) chatRows() []layout.Widget {
 // chatRow is a chat's row: its name, a detail, and its button.
 func (u *ui) chatRow(name, detail string, btn *widget.Clickable, label string) layout.Widget {
 	return func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(material.Body1(u.th, name+"  ").Layout),
-			layout.Flexed(1, u.detail(detail)),
-			layout.Rigid(func(gtx C) D { return u.button(gtx, btn, label, true, false) }),
+		return u.row(gtx,
+			rigid(material.Body1(u.th, name+"  ").Layout),
+			grow(1, u.detail(detail)),
+			rigid(func(gtx C) D { return u.button(gtx, btn, label, true, false) }),
 		)
 	}
 }
@@ -382,19 +382,20 @@ func (u *ui) senderRows() []layout.Widget {
 		v.as[i] = sized(v.as[i], len(choices))
 		btns := v.as[i]
 		rows = append(rows, func(gtx C) D {
-			children := []layout.FlexChild{layout.Rigid(material.Body1(u.th, s.Name+"  ").Layout),
-				layout.Rigid(u.detail(plural(s.Messages, "message") + "  "))}
+			cells := []cell{rigid(material.Body1(u.th, s.Name+"  ").Layout),
+				rigid(u.detail(plural(s.Messages, "message") + "  "))}
 			for j, m := range choices {
 				label := cmp.Or(m.Name(), "as written, no one's")
-				children = append(children, layout.Rigid(func(gtx C) D {
+				cells = append(cells, rigid(func(gtx C) D {
 					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[j], label, true, v.who[s.Name] == m.UserID) })
 				}))
 			}
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(160), gtx.Dp(160)
 				return u.field(gtx, u.editor(&v.others[i], "someone else").Layout)
 			}))
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			return u.row(gtx, cells...)
+
 		})
 	}
 	return rows

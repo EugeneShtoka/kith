@@ -330,13 +330,13 @@ func (u *ui) themeRows(p *settingsPage) []layout.Widget {
 }
 
 // themeTail is a row's "only this device" and, where its file sets the key, Reset.
-func (u *ui) themeTail(p *settingsPage, t themeLayers, key string, r *themeRow) []layout.FlexChild {
+func (u *ui) themeTail(p *settingsPage, t themeLayers, key string, r *themeRow) []cell {
 	own := t.ownsKey(key)
 	mark := "☐ only this device"
 	if own {
 		mark = "☑ only this device"
 	}
-	out := []layout.FlexChild{layout.Rigid(func(gtx C) D {
+	out := []cell{rigid(func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.only, mark, !p.busy, false) })
 	})}
 	if t.layer(key, own) != "" {
@@ -344,7 +344,7 @@ func (u *ui) themeTail(p *settingsPage, t themeLayers, key string, r *themeRow) 
 		if own {
 			label = "Reset here"
 		}
-		out = append(out, layout.Rigid(func(gtx C) D {
+		out = append(out, rigid(func(gtx C) D {
 			return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.reset, label, !p.busy, false) })
 		}))
 	}
@@ -360,13 +360,13 @@ func (u *ui) themeChoiceRow(p *settingsPage, t themeLayers, key, label string) l
 	}
 	value := cmp.Or(t.value(key), words[0])
 	return func(gtx C) D {
-		children := []layout.FlexChild{layout.Rigid(material.Body1(u.th, label+"  ").Layout)}
+		cells := []cell{rigid(material.Body1(u.th, label+"  ").Layout)}
 		for i, w := range words {
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.choices[i], w, !p.busy, w == value) })
 			}))
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(children, u.themeTail(p, t, key, r)...)...)
+		return u.row(gtx, append(cells, u.themeTail(p, t, key, r)...)...)
 	}
 }
 
@@ -381,21 +381,26 @@ func (u *ui) colorRow(p *settingsPage, t themeLayers, key, label string) layout.
 	}
 	drawn := cmp.Or(value, builtInValue(key))
 	return func(gtx C) D {
-		children := []layout.FlexChild{
-			layout.Rigid(func(gtx C) D {
-				size := image.Pt(gtx.Dp(22), gtx.Dp(22))
-				if c, ok := hexColor(drawn); ok {
-					paint.FillShape(gtx.Ops, c, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Op(gtx.Ops))
-				}
-				return D{Size: size}
+		cells := []cell{
+			grow(1, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						size := image.Pt(gtx.Dp(22), gtx.Dp(22))
+						if c, ok := hexColor(drawn); ok {
+							paint.FillShape(gtx.Ops, c, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Op(gtx.Ops))
+						}
+						return D{Size: size}
+					}),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+					layout.Flexed(1, material.Body1(u.th, label).Layout),
+				)
 			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-			layout.Flexed(1, material.Body1(u.th, label).Layout),
-			layout.Rigid(func(gtx C) D {
+			rigid(func(gtx C) D {
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(120), gtx.Dp(120)
 				return u.field(gtx, u.editor(&r.field, cmp.Or(builtInValue(key), "#rrggbb")).Layout)
 			}),
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(children, u.themeTail(p, t, key, r)...)...)
+		return u.row(gtx, append(cells, u.themeTail(p, t, key, r)...)...)
+
 	}
 }

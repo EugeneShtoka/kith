@@ -5,17 +5,20 @@ package main
 import (
 	"context"
 	"image"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/EugeneShtoka/kith/internal/api/backend/v1/backendv1connect"
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
@@ -88,5 +91,61 @@ func TestAPlaceTappedIsNamedAtOnce(t *testing.T) {
 	}
 	if !slices.Contains(labels, "Friends") || slices.Contains(labels, "Work") {
 		t.Errorf("after tapping Friends the frame names %q", labels)
+	}
+}
+
+// The list bar's gear opens Settings in the list's place, laid out for the phone, and
+// Android's back closes it again.
+func TestThePhoneReachesSettingsAndBackLeavesThem(t *testing.T) {
+	u := kithdUI(t, backendv1connect.UnimplementedBackendServiceHandler{})
+	u.devicePath = filepath.Join(t.TempDir(), "device.toml")
+	u.pal, u.narrow = themeOf(config.Config{}, config.Device{}), true
+	var r input.Router
+	frame := func() []string {
+		t.Helper()
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(360, 800)), Source: r.Source()}
+		u.layoutPhone(t.Context(), gtx)
+		r.Frame(gtx.Ops)
+		var labels []string
+		for _, n := range r.AppendSemantics(nil) {
+			labels = append(labels, n.Desc.Label+n.Desc.Description)
+		}
+		return labels
+	}
+	if labels := frame(); !slices.Contains(labels, "Settings") {
+		t.Fatalf("the list bar offers no Settings: %q", labels)
+	}
+	u.mu.Lock()
+	u.phone.settings.Click()
+	u.mu.Unlock()
+	frame()
+	if labels := frame(); u.settings == nil || !slices.Contains(labels, "Done") {
+		t.Fatalf("the gear did not show the page: %q", labels)
+	}
+	r.Queue(key.Event{Name: key.NameBack, State: key.Press})
+	frame()
+	if u.settings != nil {
+		t.Error("back left the page open")
+	}
+}
+
+// On a phone a row's parts wrap onto the lines they fit, 4 dp apart, and one that
+// shares the room left takes a line of its own; a wide window keeps them on one line.
+func TestARowWrapsOnAPhone(t *testing.T) {
+	box := func(w, h int) layout.Widget {
+		return func(gtx C) D { return D{Size: gtx.Constraints.Constrain(image.Pt(w, h))} }
+	}
+	cells := []cell{rigid(box(40, 10)), rigid(box(40, 20)), rigid(box(40, 10)), grow(1, box(10, 5)), rigid(box(30, 10))}
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1}, Constraints: layout.Constraints{Max: image.Pt(100, 1000)}}
+	u := &ui{narrow: true}
+	if got, want := u.row(gtx, cells...).Size, image.Pt(100, 20+4+10+4+5+4+10); got != want {
+		t.Errorf("wrapped to %v, want %v", got, want)
+	}
+	u.narrow = false
+	if got, want := u.row(gtx, cells...).Size, image.Pt(100, 20); got != want {
+		t.Errorf("wide row is %v, want %v", got, want)
 	}
 }
