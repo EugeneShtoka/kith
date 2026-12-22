@@ -158,11 +158,13 @@ type ui struct {
 	people      *peopleList          // the People list, nil when closed
 	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
 	accounts    accountsView         // the settings page's Accounts, and the login under way
+	devices     devicesView          // the settings page's Devices, the pairing and the join under way
 	person      *personCard          // a person's card, over the list; nil when closed
 	searching   *searchView          // a search's hits, listed in the room list's place; nil for none
 	searchScope searchScope          // where the next search looks
 	helpRows    []helpRow            // what it lists
 	link        string               // a link kithd handed over before the rooms were read
+	configPath  string               // the config file kith-gio was started with, for joining a bridge
 	devicePath  string               // the device file, where folds are kept
 	tray        *tray                // the tray icon, nil without a session bus
 	scale       *scaleStore          // the window's zoom and text size, nil as the defaults

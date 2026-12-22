@@ -242,6 +242,7 @@ func (u *ui) settingsButton(ctx context.Context) layout.Widget {
 				go u.readTheme(ctx, u.settings)
 				go u.readBridge(ctx, u.settings)
 				go u.readNetworks(ctx)
+				go u.readDevices(ctx)
 			} else {
 				u.settings = nil
 			}
@@ -336,6 +337,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	u.themeClicks(ctx, gtx, p)
 	u.bridgeClicks(ctx, gtx, p)
 	u.accountsClicks(ctx, gtx)
+	u.devicesClicks(ctx, gtx)
 }
 
 // listClicks acts on the read rules', the shortcodes' and the palette's rows and fields.
@@ -484,7 +486,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), slices.Concat(u.windowRows(p), u.themeRows(p), u.bridgeRows(p), u.accountsRows())...)
+	), slices.Concat(u.windowRows(p), u.themeRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
 }
 
 // detail is a line in the muted color.
