@@ -15,6 +15,10 @@ import (
 	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 )
 
+// filled is how long a bounded world's whole deep history may take to fill: under the
+// race detector, beside the package's other parallel tests, CI's runners take past settle.
+const filled = 4 * settle
+
 // boundedWorld is startWorld with !a deep too, its proxy over a store held to bound
 // bytes.
 func boundedWorld(t *testing.T, bound int64) *world {
@@ -56,7 +60,7 @@ func TestTheBoundKeepsTheNewestHistoryAndTheFillRests(t *testing.T) {
 	w := boundedWorld(t, bound)
 	w.sp = serveProxyOf(t, w.r, w.store, w.path, true)
 	ctx := t.Context()
-	eventually(t, settle, "the fill came to rest", func() error {
+	eventually(t, filled, "the fill came to rest", func() error {
 		if rooms, err := w.store.Unfilled(ctx); err != nil || len(rooms) > 0 {
 			return fmt.Errorf("rooms still to fill: %v %w", rooms, err)
 		}
@@ -130,7 +134,7 @@ func TestEveryRoomOpensBeforeAnyIsFilledBack(t *testing.T) {
 		}
 	}
 	w.sp = serveProxyOf(t, w.r, w.store, w.path, true)
-	eventually(t, settle, "the fill came to rest", func() error {
+	eventually(t, filled, "the fill came to rest", func() error {
 		room, _, behind, err := w.store.Behind(t.Context())
 		if behind {
 			err = errors.Join(err, fmt.Errorf("%s's history still to fill back", room))
