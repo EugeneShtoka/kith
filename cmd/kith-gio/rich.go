@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"image"
 	"image/color"
 	"io"
 	"log"
@@ -37,6 +38,11 @@ type msgState struct {
 	poll    pollState
 	history widget.Clickable // its "(edited)"
 	copy    int
+
+	// textAt and textSize are where its text was drawn last in the message, and how big;
+	// rowsY, bodyY and bodyAt count where each part goes while it is laid out.
+	textAt, textSize, bodyAt image.Point
+	rowsY, bodyY             int
 }
 
 var bareURL = regexp.MustCompile(`https?://[^\s<>"]+`)

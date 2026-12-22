@@ -229,8 +229,12 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   this was found upstream. `seltext/` is styledtext's layout (Unlicense OR MIT) keeping
   each grapheme cluster's bytes and box: drag to select (across lines and styles),
   Ctrl+C / Ctrl+A, clickable links, backgrounds, underline, strikethrough, bitmap emoji.
-  Every message draws with it; written so it could go upstream to gio-x. Selection is
-  per message still, and right-to-left text selects by cluster boxes, not yet visually.
+  Every message draws with it; written so it could go upstream to gio-x. A drag from one
+  message's text into another's selects across them (`span.go`): Gio gives a drag only
+  to what was under the press, so the timeline takes it and finds the text under the
+  pointer by where each was drawn; Ctrl+C copies it all, a line between messages. Only in
+  the main timeline, and a drag past its edge does not scroll it. Right-to-left text
+  selects by cluster boxes, not yet visually.
 - **Slack shortcodes** are converted here for now; kithd's Slack adapter is to do it for
   every client, after which `shortcodes()` goes.
 - **Gio does not report the desktop's color scheme**, so the window asks the desktop portal
