@@ -5,8 +5,10 @@ package main
 import (
 	"context"
 	"log"
+	"slices"
 
 	"gioui.org/io/system"
+	"gioui.org/widget"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
@@ -57,13 +59,53 @@ func (u *ui) followLink(ctx context.Context, uri string) {
 	chats := domain.LinkedRooms(uri, u.rooms)
 	u.mu.Unlock()
 	defer u.w.Perform(system.ActionRaise)
-	if len(chats) == 0 {
+	switch len(chats) {
+	case 0:
 		u.say("That link names no chat in this profile")
+	case 1:
+		u.openLinked(ctx, uri, chats[0].ID)
+	default:
+		u.pickLinked(ctx, uri, chats)
+	}
+}
+
+// pickLinked opens the chat a link names, there under several accounts, as the one
+// domain.PickAccount picks (the network's default among them), else asks which (the
+// TUI's followLinkTo). Accounts kithd does not name as in it leave the first chat.
+func (u *ui) pickLinked(ctx context.Context, uri string, chats []domain.Room) {
+	accounts, err := u.backend.Accounts(ctx)
+	if err != nil {
+		u.say("Could not tell which account to use: " + err.Error())
 		return
 	}
-	// shortcut: the first chat, as the desktop takes; the TUI asks which account when
-	// several are in it.
-	room, event := chats[0].ID, domain.LinkedMessage(uri, chats[0].ID)
+	var owners []domain.RoomOwner
+	for i := range chats {
+		owners = append(owners, domain.OwnerOf(chats[i].ID))
+	}
+	network := domain.NetworkOf(string(chats[0].ID))
+	picked, ask := domain.PickAccount(accounts, network, owners)
+	as := func(on domain.RoomOwner) int {
+		return slices.IndexFunc(chats, func(r domain.Room) bool { return domain.OwnerOf(r.ID) == on })
+	}
+	if len(ask) == 0 {
+		u.openLinked(ctx, uri, chats[max(as(picked.On), 0)].ID)
+		return
+	}
+	names := make([]string, len(ask))
+	for i, a := range ask {
+		names[i] = a.Name
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	defer u.w.Invalidate()
+	u.linking = &linkChoice{title: network.String() + ": which account?", links: names, btns: make([]widget.Clickable, len(names)), take: func(name string) {
+		go u.openLinked(ctx, uri, chats[max(as(ask[slices.Index(names, name)].On), 0)].ID)
+	}}
+}
+
+// openLinked opens room, at the message the link uri names in it, if any.
+func (u *ui) openLinked(ctx context.Context, uri string, room domain.RoomID) {
+	event := domain.LinkedMessage(uri, room)
 	u.mu.Lock()
 	open := u.current != room || event != ""
 	u.mu.Unlock()

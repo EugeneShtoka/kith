@@ -130,7 +130,7 @@ func (u *ui) bindShortcut(to domain.JumpTarget, keys string) {
 			say(fmt.Sprintf("%q is not a key name", keys))
 			return
 		}
-		if why := shortcutConflict(others, seq); why != "" {
+		if why := shortcutConflict(others, u.device.UserCommands, seq); why != "" {
 			say(seq + ": " + why)
 			return
 		}
@@ -149,6 +149,7 @@ func (u *ui) bindShortcut(to domain.JumpTarget, keys string) {
 	u.keyConf.Jump = written.Keys.Jump
 	u.jumps = written.Keys.Jump
 	u.keymap = newKeymap(u.keyConf, actions)
+	u.keymap.bindCommands(u.device.UserCommands)
 	if seq == "" {
 		say("Unbound " + name)
 	} else {
@@ -156,15 +157,17 @@ func (u *ui) bindShortcut(to domain.JumpTarget, keys string) {
 	}
 }
 
-// shortcutConflict is why seq cannot be a jump among keys' bindings, "" when it can: it
-// is bound, the start of a binding, or a binding starts it (the TUI's jumpConflict).
-func shortcutConflict(keys config.Keys, seq string) string {
+// shortcutConflict is why seq cannot be a jump among keys' bindings and commands', ""
+// when it can: it is bound, the start of a binding, or a binding starts it (the TUI's
+// jumpConflict).
+func shortcutConflict(keys config.Keys, commands []config.Command, seq string) string {
 	paths := slices.Sorted(maps.Keys(keys.Bindings))
 	all := make([]action, len(paths))
 	for i, path := range paths {
 		all[i] = action{path: path}
 	}
 	k := newKeymap(keys, all)
+	k.bindCommands(commands)
 	for _, t := range keys.Tag {
 		k.bind(t.Chord, action{path: "tag." + t.Tag})
 	}
@@ -175,6 +178,9 @@ func shortcutConflict(keys config.Keys, seq string) string {
 		}
 		if strings.HasPrefix(path, "jump.") {
 			return "a jump ([[keys.jump]])"
+		}
+		if name, ok := strings.CutPrefix(path, "command."); ok {
+			return "running /" + name + " ([[command]] keys)"
 		}
 		return path
 	}

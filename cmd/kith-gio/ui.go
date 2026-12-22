@@ -73,6 +73,7 @@ type ui struct {
 	placeBtns []widget.Clickable // the switcher's rail rows, by row
 	filter    widget.Editor
 	rail      rail
+	known     map[domain.RoomID][]domain.Thread // ListThreads' last answer per room, each asked once (in_room_list = "all")
 	unread    map[domain.RoomID]domain.Unread
 	local     bool // badges count cached messages, not the server's notifications
 	focused   bool
@@ -253,6 +254,7 @@ func (u *ui) useSettings(pal palette, dev config.Device) {
 	keys := dev.Keys
 	u.pal, u.device, u.keyConf, u.display = pal, dev, keys, dev.Display
 	u.keymap, u.jumps, u.helpRows = newKeymap(keys, actions), keys.Jump, helpRows(keys)
+	u.keymap.bindCommands(dev.UserCommands)
 	u.markdown, u.spellConf, u.completeConf = dev.Composer.MarkdownEnabled(), dev.Spell, dev.Complete
 	u.spellKeys = pressesOf(keys, spellPaths)
 	u.ghostKeys = pressesOf(keys, []string{"insert.complete", "insert.complete_all"})
@@ -539,6 +541,7 @@ func (u *ui) loadThreads(ctx context.Context, room domain.RoomID) {
 	if u.timeline.room == room {
 		u.timeline.threads = by
 	}
+	u.knowThreads(room, threads)
 	u.mu.Unlock()
 	u.w.Invalidate()
 }
@@ -1127,6 +1130,7 @@ func (u *ui) layoutRooms(ctx context.Context, gtx C) D {
 	if len(u.placeBtns) != len(u.rail.rows) {
 		u.placeBtns = make([]widget.Clickable, len(u.rail.rows))
 	}
+	u.askThreads(ctx, shown)
 	rows := u.listRows(shown)
 	cursor := u.cursorRow(rows)
 	// The open thread's row, when listed, is the one selected; else the open room's.

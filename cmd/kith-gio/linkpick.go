@@ -25,6 +25,7 @@ import (
 // linkChoice is the chooser over the window: the key that asked, the links, the one
 // under the cursor.
 type linkChoice struct {
+	title string // what it asks, when not which link
 	copy  bool
 	take  func(link string) // what takes the link, a command's; nil copies or opens it
 	links []string
@@ -109,6 +110,17 @@ func (u *ui) pickLink(ctx context.Context, gtx C, l *linkChoice, link string) {
 	u.useLink(ctx, gtx, l.copy, link)
 }
 
+// heading is what the chooser asks.
+func (l *linkChoice) heading() string {
+	switch {
+	case l.title != "":
+		return l.title
+	case l.copy:
+		return "Copy which link?"
+	}
+	return "Open which link?"
+}
+
 // layoutLinking draws the chooser as a card over the window.
 func (u *ui) layoutLinking(ctx context.Context, gtx C) {
 	l := u.linking
@@ -123,10 +135,7 @@ func (u *ui) layoutLinking(ctx context.Context, gtx C) {
 			return
 		}
 	}
-	title := "Open which link?"
-	if l.copy {
-		title = "Copy which link?"
-	}
+	title := l.heading()
 	shade := u.pal.background
 	shade.A = 0x99
 	paint.FillShape(gtx.Ops, shade, clip.Rect{Max: gtx.Constraints.Max}.Op())

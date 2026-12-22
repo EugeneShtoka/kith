@@ -3,6 +3,8 @@
 package main
 
 import (
+	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -106,6 +108,25 @@ func newKeymap(keys config.Keys, actions []action) *keymap {
 		k.bind(j.Chord, action{path: "jump." + strconv.Itoa(i)})
 	}
 	return k
+}
+
+// bindCommands binds each [[command]] block's keys to run it (command.<name>), not
+// while a field takes typing, as the TUI's bindScripts: a sequence no key makes, or one
+// another command took first, is left unbound and logged.
+func (k *keymap) bindCommands(commands []config.Command) {
+	for _, c := range commands {
+		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
+		for _, seq := range config.SplitKeys(c.Keys) {
+			switch taken := slices.IndexFunc(k.bound[seq], func(a action) bool { return strings.HasPrefix(a.path, "command.") }); {
+			case !config.SequenceValid(seq):
+				log.Printf("command %q: %q is not a key name; ignored", name, seq)
+			case taken >= 0:
+				log.Printf("command %q: %q already runs /%s", name, seq, strings.TrimPrefix(k.bound[seq][taken].path, "command."))
+			default:
+				k.bind(seq, action{path: "command." + name})
+			}
+		}
+	}
 }
 
 // bind makes seq complete a, and every press of it before the last a prefix.
