@@ -475,10 +475,10 @@ func (u *ui) networkRows() []layout.Widget {
 		}
 		for j, acc := range n.Accounts {
 			rows = append(rows, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(material.Body1(u.th, acc.Name+"  ").Layout),
-					layout.Flexed(1, u.detail(acc.Detail)),
-					layout.Rigid(func(gtx C) D { return u.button(gtx, &btns[j], "Sign in", true, false) }),
+				return u.row(gtx,
+					rigid(material.Body1(u.th, acc.Name+"  ").Layout),
+					grow(1, u.detail(acc.Detail)),
+					rigid(func(gtx C) D { return u.button(gtx, &btns[j], "Sign in", true, false) }),
 				)
 			})
 		}
@@ -507,9 +507,9 @@ func (u *ui) runRows(r *loginRun) []layout.Widget {
 			)
 		})
 	}
-	actions := []layout.FlexChild{}
+	actions := []cell{}
 	action := func(btn *widget.Clickable, label string, enabled bool) {
-		actions = append(actions, layout.Rigid(func(gtx C) D {
+		actions = append(actions, rigid(func(gtx C) D {
 			return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.button(gtx, btn, label, enabled, false) })
 		}))
 	}
@@ -530,7 +530,8 @@ func (u *ui) runRows(r *loginRun) []layout.Widget {
 		}
 	}
 	action(&r.stop, "Cancel", true)
-	return append(rows, func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, actions...) })
+	return append(rows, func(gtx C) D { return u.row(gtx, actions...) })
+
 }
 
 // askRows are the step's fields, each with its label and help, under why one was

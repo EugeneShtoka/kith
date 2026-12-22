@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto"
 
 	"gioui.org/app"
@@ -25,9 +26,15 @@ func clientKey(storage domain.Storage, allowFile bool) (crypto.Signer, error) {
 // sans-serif fallback does not name, or emoji are tofu.
 const faces = "sans-serif, emoji"
 
+// picksFiles: a desktop chooses a file through internal/filedialog.
+const picksFiles = true
+
 // joinFirst asks nothing on a desktop: `kith join`, or the desktop window's Join a
 // bridge, joins one.
 func joinFirst(*app.Window, string) error { return nil }
 
 // askedToOpen is a link the desktop is asked to open, which it registers no scheme for.
 func askedToOpen(string) {}
+
+// followScheme follows the desktop portal's color-scheme.
+func followScheme(ctx context.Context) (scheme, <-chan scheme) { return followPortal(ctx) }

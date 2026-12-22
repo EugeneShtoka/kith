@@ -476,10 +476,10 @@ func (u *ui) deviceListRows() []layout.Widget {
 			label = "Unpairing"
 		}
 		rows = append(rows, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(material.Body1(u.th, cmp.Or(d.Name, "unnamed")+"  ").Layout),
-				layout.Flexed(1, u.detail(what+"  "+d.ID)),
-				layout.Rigid(func(gtx C) D { return u.button(gtx, &v.unpair[i], label, v.unpairing == "", false) }),
+			return u.row(gtx,
+				rigid(material.Body1(u.th, cmp.Or(d.Name, "unnamed")+"  ").Layout),
+				grow(1, u.detail(what+"  "+d.ID)),
+				rigid(func(gtx C) D { return u.button(gtx, &v.unpair[i], label, v.unpairing == "", false) }),
 			)
 		})
 	}
@@ -567,13 +567,14 @@ func (u *ui) joinRows() []layout.Widget {
 			rows = append(rows, material.Body1(u.th, "Not joined: "+j.failed).Layout)
 		}
 		return append(rows, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(2, func(gtx C) D { return u.field(gtx, u.editor(&v.joinURI, "kith://pair…").Layout) }),
-				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-				layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&v.joinName, "list this device as (optional)").Layout) }),
-				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-				layout.Rigid(func(gtx C) D { return u.button(gtx, &v.joinStart, "Join", true, false) }),
+			return u.row(gtx,
+				grow(2, func(gtx C) D { return u.field(gtx, u.editor(&v.joinURI, "kith://pair…").Layout) }),
+				rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+				grow(1, func(gtx C) D { return u.field(gtx, u.editor(&v.joinName, "list this device as (optional)").Layout) }),
+				rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+				rigid(func(gtx C) D { return u.button(gtx, &v.joinStart, "Join", true, false) }),
 			)
+
 		})
 	case j.joined != "":
 		return append(rows, material.Body1(u.th, "Joined the bridge "+j.joined+". Start the window again to reach it.").Layout,

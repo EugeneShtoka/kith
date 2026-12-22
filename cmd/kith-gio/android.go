@@ -30,6 +30,11 @@ import (
 // Symbols is the only one with the reply arrow ↳ and the drop button's ✕.
 const faces = "Roboto, Noto Sans Hebrew, Noto Sans Symbols, sans-serif, emoji"
 
+// picksFiles: Android has no XDG portal to choose a file through, so Settings leaves out
+// Import a chat.
+// shortcut: no chat import on the phone; offer it once the Kotlin frame has a file picker.
+const picksFiles = false
+
 // child is the video window, which Android does not have: a video plays as audio.
 type child struct{}
 
@@ -40,7 +45,13 @@ func (*child) id() uint64           { return 0 }
 func (*child) move(image.Rectangle) {}
 func (*child) close()               {}
 
-func (*ui) takeView(event.Event) {}
+// takeView reads the phone's night mode again with each view Android hands over: a
+// switch of it rebuilds the activity, and the view with it.
+func (u *ui) takeView(e event.Event) {
+	if _, ok := e.(app.AndroidViewEvent); ok {
+		u.useScheme(phoneScheme())
+	}
+}
 
 // links carries a kith:// link the app was asked to open to the join screen, which
 // joining wakes to read it.

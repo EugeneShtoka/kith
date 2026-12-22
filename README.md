@@ -1,19 +1,20 @@
 # kith
 
-**A keyboard-driven chat client for the terminal — Matrix, WhatsApp, Telegram, Slack,
-Messenger and LinkedIn side by side, with a daemon that keeps working when the terminal is closed.**
+**One keyboard-driven chat client for WhatsApp, Telegram, Slack, Messenger, LinkedIn and
+Matrix side by side — in the terminal, a desktop window or on Android, with a daemon that
+keeps working when they are closed.**
 
 [![CI](https://github.com/EugeneShtoka/kith/actions/workflows/ci.yml/badge.svg)](https://github.com/EugeneShtoka/kith/actions/workflows/ci.yml)
 [![Signal](https://github.com/EugeneShtoka/kith/actions/workflows/signal.yml/badge.svg)](https://github.com/EugeneShtoka/kith/actions/workflows/signal.yml)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go)](go.mod)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 
-kith is a daily-driver chat client for the terminal. It is a full
-[Matrix](https://matrix.org) client — end-to-end encryption, spaces, threads,
-reactions, media and voice notes — and it links **WhatsApp**, **Telegram**,
-**Slack**, **Messenger** and **LinkedIn** directly, as a client of each network, with no bridge in between. Matrix
-is optional: use any of them alone or all together, in one three-pane terminal UI
-(spaces rail · room list · timeline). What sets it apart is what happens around the
+kith is a daily-driver chat client. It links **WhatsApp**, **Telegram**, **Slack**,
+**Messenger**, **LinkedIn** and [**Matrix**](https://matrix.org) directly, as a client of
+each network, with no bridge in between: use any of them alone or all together, with
+end-to-end encryption, spaces, threads, reactions, media and voice notes, in one
+three-pane view (spaces rail · room list · timeline) in the terminal, the desktop window
+or the Android app. What sets it apart is what happens around the
 chat window — an always-on daemon, an offline index of everything you have received
 on every network, and a local rules engine that decides what deserves your attention.
 

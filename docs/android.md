@@ -6,7 +6,10 @@ kithd on another machine, joined the way `kith join` joins a laptop
 ([planning/design-android.md](../planning/design-android.md)):
 
 - **One pane at a time**: the room list, under the place's name with the places along
-  the bottom, or the open room, which back leaves. No new chat, no menu yet.
+  the bottom, or the open room, which back leaves. No new chat yet.
+- **Settings** open from the gear on the list's bar, one column wide; back closes them.
+  Everything the desktop window's page has is there but Import a chat, which needs a file
+  picker the phone does not have yet.
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
 - **The device key is in Android Keystore** (in StrongBox where the phone has one) and
