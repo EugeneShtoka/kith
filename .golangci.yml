@@ -970,6 +970,8 @@ linters:
             - "golang.org/x/image"
             # The phone layout's icons, which Gio's own examples draw from.
             - "golang.org/x/exp/shiny/materialdesign/icons"
+            # A login's QR code, encoded as the TUI's (qrtext) and the relay's are.
+            - "rsc.io/qr"
 
         daemon-main-wiring:
           files:
