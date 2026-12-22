@@ -5,11 +5,16 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"connectrpc.com/connect"
 	"gioui.org/app"
 	"gioui.org/widget"
 
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
+	"github.com/EugeneShtoka/kith/internal/api/backend/v1/backendv1connect"
+	pc "github.com/EugeneShtoka/kith/internal/api/backend/v1/protoconv"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
@@ -48,4 +53,49 @@ func TestAHandedLinkOpensItsChat(t *testing.T) {
 		t.Errorf("a link to no chat here: in %q, said %q", u.current, u.note)
 	}
 	u.mu.Unlock()
+}
+
+// accountsKithd names the connected accounts.
+type accountsKithd struct {
+	backendv1connect.UnimplementedBackendServiceHandler
+	accounts []domain.Account
+}
+
+func (k *accountsKithd) Accounts(context.Context, *connect.Request[v1.AccountsRequest]) (*connect.Response[v1.AccountsResponse], error) {
+	return connect.NewResponse(&v1.AccountsResponse{Accounts: pc.AccountsToProto(k.accounts)}), nil
+}
+
+// A link to a chat two accounts are in opens it as the network's default account, else
+// asks which, and opens it as the one picked.
+func TestAHandedLinkInSeveralAccountsAsksWhich(t *testing.T) {
+	const ann, bob domain.RoomID = "matrix:4f1c9e2a7b3d5c60/!general:example.org", "matrix:0a1b2c3d4e5f6071/!general:example.org"
+	accounts := []domain.Account{
+		{Network: domain.ProtocolMatrix, On: domain.OwnerOf(ann), Name: "@ann:example.org"},
+		{Network: domain.ProtocolMatrix, On: domain.OwnerOf(bob), Name: "@bob:example.org"},
+	}
+	window := func(accounts []domain.Account) *ui {
+		u := kithdUI(t, &accountsKithd{accounts: accounts})
+		u.drafts, u.mentions, u.presents = newDrafts(), map[*widget.Editor][]domain.Mention{}, make(chan domain.RoomID, 1)
+		u.rooms = []domain.Room{{ID: ann}, {ID: bob}}
+		return u
+	}
+	const link = "matrix:roomid/general:example.org"
+
+	u := window(accounts)
+	u.followLink(t.Context(), link)
+	u.mu.Lock()
+	l := u.linking
+	if l == nil || u.current != "" || l.title != "Matrix: which account?" || !slices.Equal(l.links, []string{"@ann:example.org", "@bob:example.org"}) {
+		t.Fatalf("opened %q, asked %+v", u.current, l)
+	}
+	l.take(l.links[1])
+	u.mu.Unlock()
+	settled(t, u, "bob's chat open", func() bool { return u.current == bob })
+
+	accounts[1].Default = true
+	u = window(accounts)
+	u.followLink(t.Context(), link)
+	if u.linking != nil || u.current != bob {
+		t.Errorf("with bob's the default: opened %q, asked %v", u.current, u.linking != nil)
+	}
 }

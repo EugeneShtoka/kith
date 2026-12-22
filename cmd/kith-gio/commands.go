@@ -127,6 +127,28 @@ func (u *ui) userCommand(ctx context.Context, ed *widget.Editor, name, arg strin
 	return true
 }
 
+// commandKey runs the folder's command name, which a [[command]] block's keys bind, in
+// the open room, its output going to the composer (the TUI's scriptKey). No file of that
+// name, or no room open, is said; outside its `in` places its key does nothing.
+func (u *ui) commandKey(ctx context.Context, name string) bool {
+	path, ok := commandPath(u.cmds.dir, name)
+	block, _ := u.device.CommandFor(name)
+	switch {
+	case !ok:
+		u.note = "/" + name + ": no command of that name in the commands folder"
+	case u.current == "":
+		u.note = "/" + name + " needs a room open"
+	case !u.appliesIn(block, u.current):
+		return true
+	case u.running != "":
+		u.note = u.running + " is still running"
+	default:
+		u.prepareCommand(ctx, &commandRun{name: name, path: path, ed: &u.composer, room: u.current, block: block})
+	}
+	u.noteAt = time.Now()
+	return true
+}
+
 // prepareCommand gathers the context c's block declares, as the TUI's scriptJSON does:
 // the message (the one replied to, else the room's newest), its link (the only one, or
 // the one picked from several), the room's last messages; then runs it.

@@ -61,14 +61,70 @@ func (u *ui) listRows(shown []int) []listRow {
 }
 
 // threadsUnder is room's threads with unread replies, newest first, then in the open
-// room the thread open beside the timeline, which keeps its row once read.
-// shortcut: in_room_list = "all" lists these too, as kithd's ListThreads is not read
-// per room here; read it when this window is to list every thread.
+// room the thread open beside the timeline, which keeps its row once read, then with
+// in_room_list = "all" the rest of ListThreads' answer (the TUI's threadsUnder).
 func (u *ui) threadsUnder(room domain.RoomID) []domain.ThreadUnread {
 	out := slices.Clone(u.unread[room].Threads)
+	var known []domain.Thread
+	if u.display.Threads.Mode() == config.ThreadsAll {
+		known = u.known[room]
+	}
+	has := func(root domain.EventID) bool {
+		return slices.ContainsFunc(out, func(th domain.ThreadUnread) bool { return th.Root == root })
+	}
+	if open, ok := u.openThreadRow(room); ok && !has(open.Root) && !slices.ContainsFunc(known, func(th domain.Thread) bool { return th.Root == open.Root }) {
+		out = append(out, open)
+	}
+	for i := range known {
+		if th := &known[i]; !has(th.Root) {
+			out = append(out, domain.ThreadUnread{Root: th.Root, Latest: th.Latest, LatestAt: th.LatestAt, Title: th.Title})
+		}
+	}
+	return out
+}
+
+// askThreads asks kithd, once per room shown, for every thread in it, while
+// in_room_list is "all"; an invite has none to ask for. Opening a room asks again
+// (loadThreads).
+func (u *ui) askThreads(ctx context.Context, shown []int) {
+	if u.display.Threads.Mode() != config.ThreadsAll {
+		return
+	}
+	for _, i := range shown {
+		room := u.rooms[i]
+		if _, asked := u.known[room.ID]; asked || room.IsInvite() {
+			continue
+		}
+		u.knowThreads(room.ID, nil)
+		go func() {
+			threads, err := u.backend.ListThreads(ctx, room.ID)
+			if err != nil {
+				log.Printf("threads of %s: %v", room.ID, err)
+				return // a network without threads (Telegram) says so here
+			}
+			u.mu.Lock()
+			u.knowThreads(room.ID, threads)
+			u.mu.Unlock()
+			u.w.Invalidate()
+		}()
+	}
+}
+
+// knowThreads keeps threads as room's, as ListThreads answered.
+func (u *ui) knowThreads(room domain.RoomID, threads []domain.Thread) {
+	if u.known == nil {
+		u.known = map[domain.RoomID][]domain.Thread{}
+	}
+	u.known[room] = threads
+}
+
+// openThreadRow is the row of the thread open beside room's timeline, built from the
+// messages held; false when none is open there or no reply is held yet (the TUI's
+// pinnedThreadRow).
+func (u *ui) openThreadRow(room domain.RoomID) (domain.ThreadUnread, bool) {
 	t := &u.timeline
-	if t.room != room || t.thread == "" || slices.ContainsFunc(out, func(th domain.ThreadUnread) bool { return th.Root == t.thread }) {
-		return out
+	if t.room != room || t.thread == "" {
+		return domain.ThreadUnread{}, false
 	}
 	open := domain.ThreadUnread{Root: t.thread}
 	for i := len(t.msgs) - 1; i >= 0; i-- {
@@ -79,10 +135,7 @@ func (u *ui) threadsUnder(room domain.RoomID) []domain.ThreadUnread {
 			open.Latest, open.LatestAt = m.ID, m.Timestamp
 		}
 	}
-	if open.Latest == "" {
-		return out // no reply held yet: no row, as the TUI's pinnedThreadRow
-	}
-	return append(out, open)
+	return open, open.Latest != ""
 }
 
 // threadCap is how many of room's threads are listed under it: the narrowest
