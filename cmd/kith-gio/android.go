@@ -31,9 +31,10 @@ import (
 // through Keystore over JNI in design-android.md step 2.
 const keyringless = true
 
-// faces puts the bundled Go fonts first: Android's sans-serif resolves to Noto Sans CJK,
-// whose Cyrillic is Russian only, so і ї є ґ fell to another font mid-word.
-const faces = "Go, sans-serif, emoji"
+// faces names Android's own fonts: the theme's shaper holds only system fonts, and go-text
+// knows neither Roboto nor a Hebrew font, so sans-serif alone is Noto Sans CJK, which
+// lacks і є ґ and Hebrew, and a rune its families lack is tofu, not a fallback.
+const faces = "Roboto, Noto Sans Hebrew, sans-serif, emoji"
 
 // child is the video window, which Android does not have: a video plays as audio.
 type child struct{}
