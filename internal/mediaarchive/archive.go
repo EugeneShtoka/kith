@@ -1,7 +1,8 @@
 // Package mediaarchive keeps a copy of every attachment kithd caches, so one a network
 // later removes (WhatsApp drops old media for good) still opens. It never deletes a
 // copy: past a size it warns instead. Where a room's are to be encrypted, its copies
-// are sealed (seal.go), those already there too.
+// are sealed (seal.go), those already there too. Plain copies of the same bytes share
+// one file, each its message's name linked to it.
 package mediaarchive
 
 import (
@@ -15,6 +16,7 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +47,13 @@ const tmpPattern = ".tmp-*"
 // skip it, as every dot file: a restored archive asks for each once more.
 const goneList = ".gone"
 
+// contentList names the file listing, "<sha256 of the bytes> <copy's name>" a line, the
+// copy first written with each content: a later attachment of the same bytes (a video
+// reposted in many messages) is a hard link to it, not a second copy. A later line for
+// a content replaces an earlier one. Backups skip it, as every dot file: after a
+// restore, sharing starts again from the next copy written.
+const contentList = ".content"
+
 // Archive is the folder of copies and the worker filling it.
 type Archive struct {
 	dir    string
@@ -67,6 +76,7 @@ type Archive struct {
 	warned bool
 	rooms  map[domain.RoomID]time.Time // arrivals not yet fetched, by the oldest message
 	gone   map[string]bool             // goneList's hashes
+	shared map[string]string           // contentList: a content's sha256 → its copy's name
 	wake   chan struct{}
 }
 
@@ -82,6 +92,7 @@ func New(dir string, cache Cache, fetch Fetch, sealer *Sealer, log *slog.Logger)
 		warn:      func(string) {},
 		rooms:     map[domain.RoomID]time.Time{},
 		gone:      map[string]bool{},
+		shared:    map[string]string{},
 		wake:      make(chan struct{}, 1),
 	}
 }
@@ -150,12 +161,7 @@ func (a *Archive) open() error {
 	if err != nil {
 		return fmt.Errorf("mediaarchive: %w", err)
 	}
-	var used int64
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
-			used += info.Size()
-		}
-	}
+	used := copiesSize(entries)
 	gone := map[string]bool{}
 	if f, err := os.Open(filepath.Join(a.dir, goneList)); err == nil {
 		lines := bufio.NewScanner(f)
@@ -164,11 +170,45 @@ func (a *Archive) open() error {
 		}
 		_ = f.Close() // read only
 	}
+	shared := map[string]string{}
+	if f, err := os.Open(filepath.Join(a.dir, contentList)); err == nil {
+		lines := bufio.NewScanner(f)
+		for lines.Scan() {
+			// A line a crash cut short names no copy; share finds that out.
+			// The list is the folder's own, yet only a hint: a name that is no copy here
+			// (a path out of the folder) is never linked to.
+			sum, name, ok := strings.Cut(lines.Text(), " ")
+			if ok && len(sum) == sha256.Size*2 && name == filepath.Base(name) && !strings.HasPrefix(name, ".") {
+				shared[sum] = name
+			}
+		}
+		_ = f.Close() // read only
+	}
 	a.mu.Lock()
-	a.used, a.gone = used, gone
+	a.used, a.gone, a.shared = used, gone, shared
 	a.mu.Unlock()
 	a.checkSize()
 	return nil
+}
+
+// copiesSize is the bytes the copies among entries take, a file under several names
+// (shared) once. Dot files are the archive's own lists, not copies.
+func copiesSize(entries []os.DirEntry) int64 {
+	var used int64
+	bySize := map[int64][]os.FileInfo{}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		same := bySize[info.Size()]
+		if slices.ContainsFunc(same, func(o os.FileInfo) bool { return os.SameFile(o, info) }) {
+			continue
+		}
+		bySize[info.Size()] = append(same, info)
+		used += info.Size()
+	}
+	return used
 }
 
 // isGone is whether ref's network said it no longer has it.
@@ -350,9 +390,21 @@ func (a *Archive) sealPlain(ref domain.AttachmentRef) error {
 }
 
 // place writes body as dest unless ref is archived already (sealing: sealed already),
-// written whole first, so a crash leaves no part. Sealing then removes the plain copy,
+// written whole first, so a crash leaves no part. A plain copy whose bytes a copy kept
+// already holds is a link to that one instead. Sealing then removes the plain copy,
 // only once the sealed one is there, so a Load meanwhile finds one or the other.
 func (a *Archive) place(ref domain.AttachmentRef, body []byte, dest string, sealing bool) error {
+	plain, content := !strings.HasSuffix(dest, SealedExt), ""
+	if plain {
+		sum := sha256.Sum256(body)
+		content = hex.EncodeToString(sum[:])
+		a.mu.Lock()
+		done := a.has(ref) || a.share(content, len(body), dest)
+		a.mu.Unlock()
+		if done {
+			return nil
+		}
+	}
 	tmp, err := os.CreateTemp(a.dir, tmpPattern)
 	if err != nil {
 		return fmt.Errorf("mediaarchive: write %s: %w", ref.Event, err)
@@ -378,13 +430,50 @@ func (a *Archive) place(ref domain.AttachmentRef, body []byte, dest string, seal
 			return fmt.Errorf("mediaarchive: write %s: %w", ref.Event, err)
 		}
 		a.used += int64(len(body))
+		if plain {
+			a.listContent(content, filepath.Base(dest))
+		}
 	}
+	// A plain copy another name shares frees no space when it is sealed away.
 	if plain := a.path(ref); sealing {
-		if info, err := os.Lstat(plain); err == nil && os.Remove(plain) == nil {
+		if info, err := os.Lstat(plain); err == nil && os.Remove(plain) == nil && !sharedFile(info) {
 			a.used -= info.Size()
 		}
 	}
 	return nil
+}
+
+// share makes dest a link to the copy holding content, size bytes, if there is one.
+// false (none, or it is gone: removed by hand, or sealed) leaves dest to be written,
+// and to be the copy listed for content. Call with a.mu held.
+func (a *Archive) share(content string, size int, dest string) bool {
+	name, ok := a.shared[content]
+	if !ok {
+		return false
+	}
+	src := filepath.Join(a.dir, name)
+	if info, err := os.Lstat(src); err != nil || !info.Mode().IsRegular() || info.Size() != int64(size) {
+		delete(a.shared, content)
+		return false
+	}
+	// A filesystem without hard links refuses: the copy is written whole.
+	return os.Link(src, dest) == nil
+}
+
+// listContent records name as the copy holding content; one not written only goes
+// unshared. Call with a.mu held.
+func (a *Archive) listContent(content, name string) {
+	a.shared[content] = name
+	f, err := os.OpenFile(filepath.Join(a.dir, contentList), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, err = f.WriteString(content + " " + name + "\n")
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		a.log.Warn("list an archived copy's content failed", "dir", a.dir, "err", err)
+	}
 }
 
 // checkSize warns once the folder passes the size to warn at, and again only after it

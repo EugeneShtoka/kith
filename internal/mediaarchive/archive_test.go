@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -63,13 +64,15 @@ type network struct {
 	cache   *cache
 	during  func(event domain.EventID) // runs mid-download
 	fail    bool
-	gone    map[domain.EventID]bool // what the network no longer has
+	gone    map[domain.EventID]bool   // what the network no longer has
+	body    map[domain.EventID]string // bytes served instead (the same video in many messages)
 }
 
 func (n *network) fetch(_ context.Context, room domain.RoomID, event domain.EventID) ([]byte, error) {
 	n.mu.Lock()
 	n.fetched[event]++
 	fail, during, gone := n.fail, n.during, n.gone[event]
+	body, alike := n.body[event]
 	n.mu.Unlock()
 	if gone {
 		return nil, fmt.Errorf("410 Gone: %w", domain.ErrMediaGone)
@@ -80,6 +83,9 @@ func (n *network) fetch(_ context.Context, room domain.RoomID, event domain.Even
 	ref, _, _ := n.cache.Attachment(context.Background(), room, event)
 	if during != nil {
 		during(event)
+	}
+	if alike {
+		return []byte(body), nil
 	}
 	return []byte("bytes of " + string(event) + "@" + string(ref.Revision)), nil
 }
@@ -127,7 +133,7 @@ func fixture(t *testing.T, refs ...domain.AttachmentRef) (*Archive, *cache, *net
 	return a, c, n, &warned
 }
 
-// files is the archive folder's names.
+// files is the archive folder's copies: its names but the dot files, its own lists.
 func files(t *testing.T, a *Archive) []string {
 	t.Helper()
 	entries, err := os.ReadDir(a.dir)
@@ -136,7 +142,9 @@ func files(t *testing.T, a *Archive) []string {
 	}
 	var out []string
 	for _, e := range entries {
-		out = append(out, e.Name())
+		if !strings.HasPrefix(e.Name(), ".") {
+			out = append(out, e.Name())
+		}
 	}
 	return out
 }
@@ -382,16 +390,21 @@ func TestAStartRemovesWhatACrashLeft(t *testing.T) {
 	}
 }
 
-// usedMatches fails unless the count of bytes is what the folder holds.
+// usedMatches fails unless the count of bytes is what the folder holds, a file under
+// several names once.
 func usedMatches(t *testing.T, a *Archive) {
 	t.Helper()
 	var size int64
+	var seen []os.FileInfo
 	for _, name := range files(t, a) {
 		info, err := os.Stat(filepath.Join(a.dir, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		size += info.Size()
+		if !slices.ContainsFunc(seen, func(o os.FileInfo) bool { return os.SameFile(o, info) }) {
+			seen = append(seen, info)
+			size += info.Size()
+		}
 	}
 	if a.used != size {
 		t.Errorf("counted %d bytes, the folder holds %d", a.used, size)
@@ -503,4 +516,215 @@ func TestConcurrentSealingCountsEachCopyOnce(t *testing.T) {
 		}
 	}
 	usedMatches(t, a)
+}
+
+// sharing is a fixture whose kept room's $1…$n all carry one video, and $other bytes
+// of its own.
+func sharing(t *testing.T, n int) (*Archive, *cache, *network, []domain.AttachmentRef) {
+	t.Helper()
+	var refs []domain.AttachmentRef
+	body := map[domain.EventID]string{}
+	for i := 1; i <= n; i++ {
+		e := domain.EventID(fmt.Sprintf("$%d", i))
+		refs = append(refs, ref(kept, e, ""))
+		body[e] = "the reposted video"
+	}
+	refs = append(refs, ref(kept, "$other", ""))
+	a, c, net, _ := fixture(t, refs...)
+	net.body = body
+	return a, c, net, refs
+}
+
+// sameFile is whether one's and two's copies are one file.
+func sameFile(t *testing.T, a *Archive, one, two domain.AttachmentRef) bool {
+	t.Helper()
+	x, err := os.Stat(a.path(one))
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, err := os.Stat(a.path(two))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.SameFile(x, y)
+}
+
+// opens fails unless ref's copy opens, the network down, as want.
+func opens(t *testing.T, a *Archive, n *network, r domain.AttachmentRef, want string) {
+	t.Helper()
+	n.mu.Lock()
+	n.fail = true
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		n.fail = false
+		n.mu.Unlock()
+	}()
+	if data, err := a.Load(context.Background(), r.Room, r.Event); err != nil || string(data) != want {
+		t.Errorf("Load %s = %q, %v; want %q from the archive", r.Event, data, err, want)
+	}
+}
+
+// The same bytes in many messages are one file, each message's name linked to it,
+// counted once, before and after a start; a copy kept after the start links too.
+func TestTheSameBytesAreKeptOnce(t *testing.T) {
+	t.Parallel()
+	a, c, n, refs := sharing(t, 4)
+	a.keepSince(context.Background(), "", time.Time{})
+	if got := files(t, a); len(got) != len(refs) {
+		t.Fatalf("files = %v, want a name per attachment", got)
+	}
+	for _, r := range refs[1:4] {
+		if !sameFile(t, a, refs[0], r) {
+			t.Errorf("%s is a copy of its own, want a link to $1's", r.Event)
+		}
+	}
+	if sameFile(t, a, refs[0], refs[4]) {
+		t.Error("other bytes share the video's file")
+	}
+	usedMatches(t, a)
+	if err := a.open(); err != nil { // the next start
+		t.Fatal(err)
+	}
+	usedMatches(t, a)
+	late := ref(kept, "$late", "")
+	c.set(late.Event, late, true)
+	n.body[late.Event] = "the reposted video"
+	a.keepSince(context.Background(), "", time.Time{})
+	if !sameFile(t, a, refs[0], late) {
+		t.Error("a copy kept after a start is a file of its own")
+	}
+	usedMatches(t, a)
+	for _, r := range append(refs[:4:4], late) {
+		opens(t, a, n, r, "the reposted video")
+	}
+}
+
+// A shared copy that is gone (removed by hand, or sealed with its room) is not linked
+// to: the next copy of its bytes is written whole and shared from then on; the names
+// still linked to the old file keep opening.
+func TestASharedCopyThatIsGoneIsNotLinkedTo(t *testing.T) {
+	t.Parallel()
+	for _, gone := range []string{"removed", "sealed", "removed, then a start"} {
+		t.Run(gone, func(t *testing.T) {
+			t.Parallel()
+			a, c, n, refs := sharing(t, 2)
+			sealedRoom := domain.RoomID("whatsapp:me/sealed")
+			first := ref(sealedRoom, "$first", "")
+			c.set(first.Event, first, true)
+			n.body[first.Event] = "the reposted video"
+			a.Use(func(domain.RoomID) bool { return true }, never, never, func() int64 { return -1 }, func(string) {})
+			if err := a.keep(context.Background(), first, []byte("the reposted video")); err != nil {
+				t.Fatal(err)
+			}
+			a.keepSince(context.Background(), kept, time.Time{}) // $1, $2 link to $first
+			switch gone {
+			case "sealed":
+				a.Use(func(domain.RoomID) bool { return true }, func(r domain.RoomID) bool { return r == sealedRoom }, never, func() int64 { return -1 }, func(string) {})
+				a.keepSince(context.Background(), sealedRoom, time.Time{})
+			default:
+				if err := os.Remove(a.path(first)); err != nil {
+					t.Fatal(err)
+				}
+				if gone != "removed" {
+					if err := a.open(); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if exists(a.path(first)) {
+				t.Fatal("the first copy is still there")
+			}
+			next, after := ref(kept, "$next", ""), ref(kept, "$after", "")
+			for _, r := range []domain.AttachmentRef{next, after} {
+				c.set(r.Event, r, true)
+				n.body[r.Event] = "the reposted video"
+			}
+			a.keepSince(context.Background(), kept, time.Time{})
+			if !exists(a.path(next)) || !sameFile(t, a, next, after) {
+				t.Error("the next copies are not one file")
+			}
+			for _, r := range []domain.AttachmentRef{refs[0], refs[1], next, after} {
+				opens(t, a, n, r, "the reposted video")
+			}
+			usedMatches(t, a)
+		})
+	}
+}
+
+// The content list is only a hint: a line a crash cut short, or one naming a file
+// whose bytes are no longer those, links nothing; the copy is written whole.
+func TestTheContentListIsOnlyAHint(t *testing.T) {
+	t.Parallel()
+	for _, damage := range []string{"cut", "replaced", "foreign"} {
+		t.Run(damage, func(t *testing.T) {
+			t.Parallel()
+			a, c, n, refs := sharing(t, 1)
+			a.keepSince(context.Background(), "", time.Time{})
+			list := filepath.Join(a.dir, contentList)
+			switch damage {
+			case "cut":
+				body, err := os.ReadFile(list) // #nosec G304 -- the test's own file
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(list, body[:20], 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "replaced":
+				if err := os.WriteFile(a.path(refs[0]), []byte("someone else's bytes, longer"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "foreign":
+				sum := sha256.Sum256([]byte("the reposted video"))
+				line := fmt.Sprintf("%x ../../outside.jpg\n", sum)
+				if err := os.WriteFile(list, []byte(line), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(a.dir, "..", "..", "outside.jpg"), []byte("the reposted video"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := a.open(); err != nil {
+				t.Fatal(err)
+			}
+			again := ref(kept, "$again", "")
+			c.set(again.Event, again, true)
+			n.body[again.Event] = "the reposted video"
+			a.keepSince(context.Background(), "", time.Time{})
+			if damage != "cut" && sameFile(t, a, refs[0], again) {
+				t.Error("linked to a file whose bytes are not the video's")
+			}
+			opens(t, a, n, again, "the reposted video")
+			usedMatches(t, a)
+		})
+	}
+}
+
+// Requests and the worker keeping copies of one video and of their own bytes, all at
+// once, leave a name per attachment opening as its own bytes, counted as the folder
+// holds them.
+func TestConcurrentKeepsOfTheSameBytes(t *testing.T) {
+	t.Parallel()
+	a, _, n, refs := sharing(t, 6)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() { a.keepSince(context.Background(), "", time.Time{}) })
+		wg.Go(func() {
+			for _, r := range refs {
+				if _, err := a.Load(context.Background(), r.Room, r.Event); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if got := files(t, a); len(got) != len(refs) {
+		t.Errorf("files = %v, want a name per attachment", got)
+	}
+	usedMatches(t, a)
+	for _, r := range refs[:6] {
+		opens(t, a, n, r, "the reposted video")
+	}
+	opens(t, a, n, refs[6], "bytes of $other@")
 }
