@@ -10,7 +10,9 @@ kithd on another machine, joined the way `kith join` joins a laptop
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
 - **The device key is a file** in the app's private storage, not held by Keystore.
-- **Videos play as audio** or not at all; nothing else from the desktop's mpv works.
+- **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays
+  and Close stops; with no keyboard there is no pause, skip or speed, which [keys.player]
+  gives only from a keyboard attached to the phone.
 
 ## Build it
 
