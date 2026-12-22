@@ -19,7 +19,7 @@ buildGoModule (finalAttrs: {
   # The NAR hash of `go mod vendor` for go.mod/go.sum. It changes whenever they do:
   # after a dependency bump, build once, and nix prints the right value as `got:`.
   # See docs/packaging.md, "Nix".
-  vendorHash = "sha256-vHecQTpoCou/OpYg48LCvvmBaXkG9enGgAzSnL+BUIc=";
+  vendorHash = "sha256-H6kL8c9enigKzDBY1hv4AY8xTqcqFfYl6BLQcdmXDQU=";
 
   subPackages = [
     "cmd/kith"
