@@ -159,6 +159,7 @@ type ui struct {
 	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
 	accounts    accountsView         // the settings page's Accounts, and the login under way
 	devices     devicesView          // the settings page's Devices, the pairing and the join under way
+	imports     importView           // the settings page's chat import under way
 	person      *personCard          // a person's card, over the list; nil when closed
 	searching   *searchView          // a search's hits, listed in the room list's place; nil for none
 	searchScope searchScope          // where the next search looks
