@@ -33,8 +33,9 @@ const keyringless = true
 
 // faces names Android's own fonts: the theme's shaper holds only system fonts, and go-text
 // knows neither Roboto nor a Hebrew font, so sans-serif alone is Noto Sans CJK, which
-// lacks і є ґ and Hebrew, and a rune its families lack is tofu, not a fallback.
-const faces = "Roboto, Noto Sans Hebrew, sans-serif, emoji"
+// lacks і є ґ and Hebrew, and a rune its families lack is tofu, not a fallback. Noto Sans
+// Symbols is the only one with the reply arrow ↳ and the drop button's ✕.
+const faces = "Roboto, Noto Sans Hebrew, Noto Sans Symbols, sans-serif, emoji"
 
 // child is the video window, which Android does not have: a video plays as audio.
 type child struct{}
