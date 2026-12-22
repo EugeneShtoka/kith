@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -81,13 +82,19 @@ func (r *restore) readMedia(ctx context.Context, f io.Reader) error {
 		}
 		name, isCopy := strings.CutPrefix(hdr.Name, archivePrefix)
 		switch {
-		case hdr.Typeflag != tar.TypeReg || !isCopy || !plainName(name) || strings.HasPrefix(name, "."):
+		case hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeLink || !isCopy || !plainName(name) || strings.HasPrefix(name, "."):
 			return damaged(fmt.Errorf("it holds %q, which a media backup never does", hdr.Name))
 		case had[hdr.Name]:
 			return damaged(fmt.Errorf("it holds %q twice", hdr.Name))
 		}
 		had[hdr.Name] = true
 		seen = append(seen, hdr.Name)
+		if hdr.Typeflag == tar.TypeLink {
+			if linkErr := r.stageLink(&r.archive, name, hdr.Linkname, had); linkErr != nil {
+				return linkErr
+			}
+			continue
+		}
 		body := io.Reader(tr)
 		if strings.HasSuffix(name, mediaarchive.SealedExt) {
 			resealed, resealErr := r.reseal(name, sealedUnder, tr)
@@ -107,6 +114,22 @@ func (r *restore) readMedia(ctx context.Context, f io.Reader) error {
 	if !slices.Equal(seen, listed) {
 		return damaged(fmt.Errorf("it holds %d copies; its list says %d", len(seen), len(listed)))
 	}
+	return nil
+}
+
+// stageLink stages name as a second name of the copy staged as target (a backup entry
+// name), which must be a plain copy staged before it: the archive shares one file
+// among copies of the same bytes.
+func (r *restore) stageLink(f *folder, name, target string, had map[string]bool) error {
+	first, _ := strings.CutPrefix(target, archivePrefix)
+	if !had[target] || target == archivePrefix+name ||
+		strings.HasSuffix(name, mediaarchive.SealedExt) || strings.HasSuffix(first, mediaarchive.SealedExt) {
+		return damaged(fmt.Errorf("%q links to %q, which a media backup never does", archivePrefix+name, target))
+	}
+	if err := os.Link(filepath.Join(f.staged, first), filepath.Join(f.staged, name)); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	f.names = append(f.names, name)
 	return nil
 }
 

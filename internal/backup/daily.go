@@ -254,8 +254,11 @@ func roomForDaily(src Source, dir string) error {
 func roomForMedia(archiveDir, dir string) error {
 	var size int64
 	if files, err := mediaFiles(archiveDir, archivePrefix); err == nil {
+		linkShared(files)
 		for _, f := range files {
-			size += fileSize(f.path)
+			if f.link == "" {
+				size += fileSize(f.path)
+			}
 		}
 	}
 	if err := db.RoomFor(map[string]int64{dir: size}); err != nil {
