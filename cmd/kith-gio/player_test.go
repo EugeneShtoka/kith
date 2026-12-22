@@ -64,8 +64,8 @@ func sent(t *testing.T, got chan string) string {
 }
 
 // The player keys go to mpv while something plays: a skip by the step, the speed by its
-// step within the bounds and back, and play/pause, from the start once it has ended;
-// with nothing playing they pass the key on.
+// step within the bounds and back, and play/pause, from the start once it has ended, which
+// the player keeps for the dock's button; with nothing playing they pass the key on.
 func TestThePlayerKeysGoToMPV(t *testing.T) {
 	path, got := fakeMPV(t, false)
 	u := &ui{w: new(app.Window), player: &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}}
@@ -89,12 +89,16 @@ func TestThePlayerKeysGoToMPV(t *testing.T) {
 		t.Errorf("normal: %q", c)
 	}
 	u.playerKey("player.play_pause")
-	if c := sent(t, got) + "; " + sent(t, got); c != "get_property eof-reached; cycle pause" {
+	if c := sent(t, got) + "; " + sent(t, got) + "; " + sent(t, got); c != "get_property eof-reached; get_property pause; set_property pause true" {
 		t.Errorf("play/pause: %q", c)
+	}
+	if !pausedAfter(u.player) {
+		t.Error("play/pause while playing: the player does not say paused")
 	}
 
 	path, got = fakeMPV(t, true)
 	u.player = &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}
+	u.player.paused.Store(true) // as --keep-open leaves it at the end
 	u.playerKey("player.play_pause")
 	var asked []string
 	for range 3 {
@@ -103,9 +107,20 @@ func TestThePlayerKeysGoToMPV(t *testing.T) {
 	if c := strings.Join(asked, "; "); c != "get_property eof-reached; seek 0 absolute; set_property pause false" {
 		t.Errorf("play/pause at the end: %q", c)
 	}
+	if pausedAfter(u.player) {
+		t.Error("play/pause at the end: the player still says paused")
+	}
 
 	u.player = nil
 	if u.playerKey("player.play_pause") {
 		t.Error("taken with nothing playing")
 	}
+}
+
+// pausedAfter is what p says once the exchange mpv was last sent ends: control holds talk
+// until then.
+func pausedAfter(p *player) bool {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	return p.paused.Load()
 }
