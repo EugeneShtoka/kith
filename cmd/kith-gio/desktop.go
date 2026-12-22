@@ -11,6 +11,7 @@ import (
 	"gioui.org/app"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/filedialog"
 	"github.com/EugeneShtoka/kith/internal/keystore"
 )
 
@@ -33,6 +34,9 @@ const picksFiles = true
 
 // notifyHere posts nothing on a desktop: kith-notify shows its notifications.
 func (*ui) notifyHere(context.Context) {}
+
+// chooseFile asks the desktop portal for a file.
+var chooseFile = filedialog.File
 
 // joinFirst asks nothing on a desktop: `kith join`, or the desktop window's Join a
 // bridge, joins one.

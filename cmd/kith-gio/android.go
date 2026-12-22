@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 
 	"gioui.org/app"
@@ -16,10 +19,12 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"gioui.org/x/explorer"
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/devicekey"
+	"github.com/EugeneShtoka/kith/internal/filedialog"
 	"github.com/EugeneShtoka/kith/internal/pairing"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
@@ -49,9 +54,68 @@ func (*child) close()               {}
 // switch of it rebuilds the activity, and the view with it.
 func (u *ui) takeView(e event.Event) {
 	keepView(e)
+	pickerSees(u.w, e)
 	if _, ok := e.(app.AndroidViewEvent); ok {
 		u.useScheme(phoneScheme())
 	}
+}
+
+// docPicker is Android's document picker for the one window, made on its first event.
+var docPicker atomic.Pointer[explorer.Explorer]
+
+// pickerSees hands the picker each of w's events: it opens over the view Android hands
+// over, which may come while the join screen shows.
+func pickerSees(w *app.Window, e event.Event) {
+	if docPicker.Load() == nil {
+		docPicker.Store(explorer.NewExplorer(w))
+	}
+	docPicker.Load().ListenEvents(e)
+}
+
+// chooseFile asks Android's document picker for a file and copies it under the app's
+// cache, by its own name: the picker hands over a content:// stream, not a path.
+// shortcut: copies stay until Android clears the app's cache; an unsent one is sent
+// again from its copy.
+func chooseFile(context.Context, string) (string, error) {
+	r, err := docPicker.Load().ChooseFile()
+	if errors.Is(err, explorer.ErrUserDecline) {
+		return "", filedialog.ErrCanceled
+	}
+	if err != nil {
+		return "", fmt.Errorf("the phone's file picker: %w", err)
+	}
+	defer func() { _ = r.Close() }() // read only
+	name := "file"
+	if f, ok := r.(*explorer.File); ok {
+		if base := filepath.Base(f.Name()); base != "." && base != ".." && base != "/" {
+			name = base // the providing app names it: no folder of its own
+		}
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("no cache directory: %w", err)
+	}
+	parent := filepath.Join(cache, "kith", "picked")
+	if err = os.MkdirAll(parent, 0o700); err != nil {
+		return "", fmt.Errorf("keeping the file: %w", err)
+	}
+	dir, err := os.MkdirTemp(parent, "") // two picks of one name each keep theirs
+	if err != nil {
+		return "", fmt.Errorf("keeping the file: %w", err)
+	}
+	path := filepath.Join(dir, name)
+	out, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("keeping the file: %w", err)
+	}
+	_, err = io.Copy(out, r)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", fmt.Errorf("keeping the file: %w", err)
+	}
+	return path, nil
 }
 
 // links carries a kith:// link the app was asked to open to the join screen, which
@@ -92,6 +156,7 @@ func joinFirst(w *app.Window, path string) error {
 	for {
 		ev := w.Event()
 		keepView(ev)
+		pickerSees(w, ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			if e.Err != nil {
