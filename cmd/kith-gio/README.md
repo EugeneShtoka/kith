@@ -63,7 +63,7 @@ person's card: a field's row writes it in place (commas make a list, nothing cle
 card another writer changed meanwhile is read again and kept when that field was theirs),
 Add a field, Everything they said, and Your conversation. Ctrl+V in a composer asks the clipboard (xclip, or wl-paste
 under Wayland) first: copied files or an image are offered to send here (y sends), text
-pastes as before; a file dropped on the window is not taken (Gio receives no drops).
+pastes as before. Files dropped on the composer are offered the same way.
 kithd checks a composer's spelling after a pause, marked under the words (`[spell]`
 underline and rare_underline; none on the word being typed); `[keys.spell] open_insert`
 walks the marks (a number takes a suggestion, `a` adds, `i` ignores, `s` skips). The word
