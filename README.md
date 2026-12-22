@@ -22,7 +22,7 @@ on every network, and a local rules engine that decides what deserves your atten
 | --- | --- | --- |
 | [![The terminal client: the rail, the room list and a group chat](docs/images/terminal.png)](docs/images/terminal.png) | [![The desktop window: the same rooms and chat, with faces, reactions and replies](docs/images/desktop.png)](docs/images/desktop.png) | [![The Android app: the room list with previews and places along the bottom](docs/images/android-rooms.png)](docs/images/android-rooms.png) |
 
-<sub>Every chat, name and number in these screenshots is made up.</sub>
+*Every chat, name and number in these screenshots is made up.*
 
 > **Status: early, usable.** kith is used every day, but it is pre-1.0: expect rough
 > edges and configuration changes between releases. Linux is the primary platform;
