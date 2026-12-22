@@ -42,7 +42,8 @@ func (c *Cache) roomsWith(ctx context.Context, membership string) ([]domain.Room
 		        COALESCE(t.topic, ''), COALESCE(u.replacement, ''), a.room_id IS NOT NULL,
 		        f.room_id IS NOT NULL, COALESCE(n.network, ''), m.room_id IS NOT NULL,
 		        o.room_id IS NOT NULL, COALESCE(h.handle, ''), COALESCE(p.picture_id, ''),
-		        (SELECT json_group_array(room_id ORDER BY room_id) FROM room_aliases WHERE into_id = r.id)
+		        (SELECT json_group_array(room_id ORDER BY room_id) FROM room_aliases WHERE into_id = r.id),
+		        COALESCE(c.members, 0)
 		   FROM rooms r
 		   LEFT JOIN room_topics   t ON t.room_id = r.id
 		   LEFT JOIN room_upgrades u ON u.room_id = r.id
@@ -53,14 +54,15 @@ func (c *Cache) roomsWith(ctx context.Context, membership string) ([]domain.Room
 		   LEFT JOIN room_read_only o ON o.room_id = r.id
 		   LEFT JOIN room_handles  h ON h.room_id = r.id
 		   LEFT JOIN room_pictures p ON p.room_id = r.id
+		   LEFT JOIN room_member_counts c ON c.room_id = r.id
 		  WHERE r.membership = ?`,
 		func(rows *sql.Rows) (domain.Room, error) {
 			var (
 				id, name, invitedBy, heroes, topic, replacement, network, handle, picture, merged string
-				isDirect                                                                          int
+				isDirect, memberCount                                                             int
 				archived, forum, sms, readOnly                                                    bool
 			)
-			if err := rows.Scan(&id, &name, &isDirect, &invitedBy, &heroes, &topic, &replacement, &archived, &forum, &network, &sms, &readOnly, &handle, &picture, &merged); err != nil {
+			if err := rows.Scan(&id, &name, &isDirect, &invitedBy, &heroes, &topic, &replacement, &archived, &forum, &network, &sms, &readOnly, &handle, &picture, &merged, &memberCount); err != nil {
 				return domain.Room{}, err
 			}
 			room := domain.Room{
@@ -78,6 +80,7 @@ func (c *Cache) roomsWith(ctx context.Context, membership string) ([]domain.Room
 				ReadOnly:    readOnly,
 				Handle:      handle,
 				Picture:     picture,
+				MemberCount: memberCount,
 			}
 			if heroes != "" {
 				if err := json.Unmarshal([]byte(heroes), &room.Members); err != nil {
@@ -425,7 +428,31 @@ func upsertRooms(ctx context.Context, tx *sql.Tx, rooms []domain.Room, membershi
 			return fmt.Errorf("db: upsert room %s: %w", room.ID, err)
 		}
 	}
-	return upsertTopics(ctx, tx, rooms)
+	if err := upsertTopics(ctx, tx, rooms); err != nil {
+		return err
+	}
+	return upsertMemberCounts(ctx, tx, rooms)
+}
+
+// upsertMemberCounts writes each room's member count its network gave, leaving the
+// last one where it gave none.
+func upsertMemberCounts(ctx context.Context, tx *sql.Tx, rooms []domain.Room) error {
+	set, err := tx.PrepareContext(ctx, `
+		INSERT INTO room_member_counts(room_id, members) VALUES(?, ?)
+		ON CONFLICT(room_id) DO UPDATE SET members=excluded.members`)
+	if err != nil {
+		return fmt.Errorf("db: prepare member count upsert: %w", err)
+	}
+	defer func() { _ = set.Close() }()
+	for i := range rooms {
+		if rooms[i].MemberCount <= 0 {
+			continue
+		}
+		if _, err := set.ExecContext(ctx, string(rooms[i].ID), rooms[i].MemberCount); err != nil {
+			return fmt.Errorf("db: write the member count of %s: %w", rooms[i].ID, err)
+		}
+	}
+	return nil
 }
 
 // upsertTopics writes each room's topic, deleting the row when it has none.

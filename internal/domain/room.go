@@ -69,6 +69,9 @@ type Room struct {
 	// direct chat): the network's ID for it, so it changes with the picture. Empty while
 	// there is none.
 	Picture string
+	// MemberCount is how many people are in it, us included, as its network counts
+	// them; 0 when the network gave no count.
+	MemberCount int
 }
 
 // ChatDeleting is how a chat that cannot be left is deleted instead.

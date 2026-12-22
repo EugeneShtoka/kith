@@ -19,6 +19,7 @@ var migrationFingerprints = []struct {
 	{version: 3, what: "draft_threads dropped: a thread's draft is in thread_drafts", sha: "7d42464d0dc7"},
 	{version: 4, what: "room_mark_times: when each room's unread mark was set", sha: "cc32ed039168"},
 	{version: 5, what: "message_change_times: when each message's latest change was committed", sha: "d32f2b0aebb1"},
+	{version: 6, what: "room_member_counts: how many people each room has", sha: "868ea43c6882"},
 }
 
 func fingerprint(stmt string) string {

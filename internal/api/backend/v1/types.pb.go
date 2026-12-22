@@ -351,8 +351,11 @@ type Room struct {
 	// (domain.Room.InvitedByKnownAs).
 	InvitedByKnownAs string `protobuf:"bytes,19,opt,name=invited_by_known_as,json=invitedByKnownAs,proto3" json:"invited_by_known_as,omitempty"`
 	InvitedByShownAs string `protobuf:"bytes,20,opt,name=invited_by_shown_as,json=invitedByShownAs,proto3" json:"invited_by_shown_as,omitempty"` // invited_by_known_as as the room's name rule shows it
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// How many people are in it, us included, as its network counts them
+	// (domain.Room.MemberCount); 0 when the network gave no count.
+	MemberCount   int32 `protobuf:"varint,21,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Room) Reset() {
@@ -523,6 +526,13 @@ func (x *Room) GetInvitedByShownAs() string {
 		return x.InvitedByShownAs
 	}
 	return ""
+}
+
+func (x *Room) GetMemberCount() int32 {
+	if x != nil {
+		return x.MemberCount
+	}
+	return 0
 }
 
 // Mention is one @-mention within a message (domain.Mention).
@@ -1736,7 +1746,9 @@ type RoomFacts struct {
 	// archive.
 	ArchivedIn string `protobuf:"bytes,8,opt,name=archived_in,json=archivedIn,proto3" json:"archived_in,omitempty"`
 	// caught is the tags a filter moved it into, released ones left out.
-	Caught        []string `protobuf:"bytes,9,rep,name=caught,proto3" json:"caught,omitempty"`
+	Caught []string `protobuf:"bytes,9,rep,name=caught,proto3" json:"caught,omitempty"`
+	// members is how many people are in it (Room.member_count); 0 when unknown.
+	Members       int32 `protobuf:"varint,10,opt,name=members,proto3" json:"members,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1832,6 +1844,13 @@ func (x *RoomFacts) GetCaught() []string {
 		return x.Caught
 	}
 	return nil
+}
+
+func (x *RoomFacts) GetMembers() int32 {
+	if x != nil {
+		return x.Members
+	}
+	return 0
 }
 
 // Unread is one room's unread state (domain.Unread).
@@ -3063,7 +3082,7 @@ var File_backend_v1_types_proto protoreflect.FileDescriptor
 const file_backend_v1_types_proto_rawDesc = "" +
 	"\n" +
 	"\x16backend/v1/types.proto\x12\n" +
-	"backend.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd1\x04\n" +
+	"backend.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf4\x04\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -3090,7 +3109,8 @@ const file_backend_v1_types_proto_rawDesc = "" +
 	"\x06merged\x18\x11 \x03(\tR\x06merged\x12\x18\n" +
 	"\apicture\x18\x12 \x01(\tR\apicture\x12-\n" +
 	"\x13invited_by_known_as\x18\x13 \x01(\tR\x10invitedByKnownAs\x12-\n" +
-	"\x13invited_by_shown_as\x18\x14 \x01(\tR\x10invitedByShownAs\"\x9b\x01\n" +
+	"\x13invited_by_shown_as\x18\x14 \x01(\tR\x10invitedByShownAs\x12!\n" +
+	"\fmember_count\x18\x15 \x01(\x05R\vmemberCount\"\x9b\x01\n" +
 	"\aMention\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
@@ -3198,7 +3218,7 @@ const file_backend_v1_types_proto_rawDesc = "" +
 	"\boriginal\x18\x05 \x01(\bR\boriginal\x12\x16\n" +
 	"\x06keeper\x18\x06 \x01(\tR\x06keeper\x12\x19\n" +
 	"\bleave_by\x18\a \x01(\tR\aleaveBy\x122\n" +
-	"\aleaving\x18\b \x01(\x0e2\x18.backend.v1.SpaceLeavingR\aleaving\"\xeb\x01\n" +
+	"\aleaving\x18\b \x01(\x0e2\x18.backend.v1.SpaceLeavingR\aleaving\"\x85\x02\n" +
 	"\tRoomFacts\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -3209,7 +3229,9 @@ const file_backend_v1_types_proto_rawDesc = "" +
 	"\x04tags\x18\a \x03(\tR\x04tags\x12\x1f\n" +
 	"\varchived_in\x18\b \x01(\tR\n" +
 	"archivedIn\x12\x16\n" +
-	"\x06caught\x18\t \x03(\tR\x06caught\"\xa4\x02\n" +
+	"\x06caught\x18\t \x03(\tR\x06caught\x12\x18\n" +
+	"\amembers\x18\n" +
+	" \x01(\x05R\amembers\"\xa4\x02\n" +
 	"\x06Unread\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12$\n" +
 	"\rnotifications\x18\x02 \x01(\x03R\rnotifications\x12\x1e\n" +

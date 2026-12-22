@@ -27,9 +27,11 @@ type ArchiveRule struct {
 }
 
 // MediaArchived is whether room's attachments are archived: the narrowest rule naming
-// it (one room over a set; among equals, the last), else base.
-func MediaArchived(base bool, rules []ArchiveRule, room RoomFacts) bool {
-	archived, best := base, EntryInvalid
+// it (one room over a set; among equals, the last), else base, which is off in a room
+// of more than maxMembers people (0 or less: no limit). A room whose count is unknown
+// is under the limit.
+func MediaArchived(base bool, maxMembers int, rules []ArchiveRule, room RoomFacts) bool {
+	archived, best := base && (maxMembers <= 0 || room.Members <= maxMembers), EntryInvalid
 	for _, r := range rules {
 		if kind, ok := room.Match(r.Match); ok && kind >= best {
 			archived, best = r.Archive, kind

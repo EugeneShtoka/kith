@@ -365,8 +365,44 @@ func TestARoomArchivesItsMediaAsItsNarrowestRuleSays(t *testing.T) {
 		{[]ArchiveRule{{"room:Dana", true}, {"protocol:telegram", false}}, true}, // one room over a set
 		{[]ArchiveRule{{"tag:Work", false}, {mx + "!other:x", false}}, true},     // none name it
 	} {
-		if got := MediaArchived(true, c.rules, room); got != c.want {
+		if got := MediaArchived(true, 0, c.rules, room); got != c.want {
 			t.Errorf("rules %v: archived %v, want %v", c.rules, got, c.want)
+		}
+	}
+}
+
+// Above archive_media_max_members a room keeps no media unless its narrowest rule says
+// so: over every base, limit (none, negative, set), count (unknown, at it, above it) and
+// rule (none, the room or a set of rooms, on or off), the room's own rule wins, then a
+// set's, then the base the limit turned off.
+func TestABigRoomKeepsNoMediaUnlessARuleNamesIt(t *testing.T) {
+	t.Parallel()
+	rules := map[string][]ArchiveRule{
+		"none":         nil,
+		"room on":      {{"telegram:42/-7", true}},
+		"room off":     {{"telegram:42/-7", false}},
+		"set on":       {{"protocol:telegram", true}},
+		"set off":      {{"protocol:telegram", false}},
+		"set off, on":  {{"protocol:telegram", false}, {"room:Bazaar", true}},
+		"room on, off": {{"room:Bazaar", true}, {"protocol:telegram", false}},
+	}
+	for _, base := range []bool{true, false} {
+		for _, limit := range []int{0, -1, 100} {
+			for _, members := range []int{0, 100, 101} {
+				for name, rs := range rules {
+					room := RoomFacts{ID: "telegram:42/-7", Name: "Bazaar", Protocol: ProtocolTelegram, Members: members}
+					want := base && (limit <= 0 || members <= limit)
+					switch name {
+					case "room on", "set on", "set off, on", "room on, off":
+						want = true
+					case "room off", "set off":
+						want = false
+					}
+					if got := MediaArchived(base, limit, rs, room); got != want {
+						t.Errorf("base %v, limit %d, %d members, rules %s: archived %v, want %v", base, limit, members, name, got, want)
+					}
+				}
+			}
 		}
 	}
 }

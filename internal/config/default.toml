@@ -1087,6 +1087,11 @@ messages_per_room = -1
 # instead. A rule's archive_media sets one place's.
 archive_media   = true
 archive_warn_mb = 0
+# Above archive_media_max_members people (as the network counts them, you included),
+# a chat keeps no copies unless a rule names it with archive_media = true: a big public
+# group's media is mostly what others repost. 0 is no limit. Telegram, WhatsApp and
+# Signal give a count; a chat whose network gives none is under the limit.
+archive_media_max_members = 0
 # The copies are kept encrypted where encrypt_media is on, under a key the cache's key
 # (in the keyring) makes, so they open in kith only; a rule's encrypt_media sets one
 # place's. Turned on, the copies already there are encrypted too. A media backup puts
