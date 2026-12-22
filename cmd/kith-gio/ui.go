@@ -1291,8 +1291,11 @@ func (u *ui) layoutListRow(ctx context.Context, gtx C, row listRow, open, cursor
 			u.rowBtns[row.key()] = btn
 		}
 	}
-	if btn.Clicked(gtx) {
+	if u.tapped(gtx, btn) {
 		u.enterRow(ctx, row)
+	}
+	if u.narrow && row.key() == (rowKey{}) && u.held(gtx, btn) {
+		u.roomSheet(u.rooms[row.room])
 	}
 	m := op.Record(gtx.Ops)
 	var dims D
@@ -1765,13 +1768,18 @@ func (u *ui) layoutMessageRow(ctx context.Context, gtx C, t *timeline, st *msgSt
 			layout.Flexed(1, func(gtx C) D {
 				// The column starts past the inset, the face and the gap: the body's origin.
 				st.bodyAt, st.bodyY = image.Pt(gtx.Dp(14)+faceW+gtx.Dp(10), rowTop+gtx.Dp(top)), 0
-				return u.copyable(gtx, &st.copy, text(m), func(gtx C) D {
+				held := func() {}
+				if u.narrow && !inThread {
+					held = func() { u.messageSheet(m) }
+				}
+				return u.copyable(gtx, &st.touch, text(m), func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, body...)
 				}, func() {
 					if !inThread {
 						t.sel, u.pane = m.ID, paneTimeline
 					}
-				})
+				}, held)
+
 			}),
 		)
 	})

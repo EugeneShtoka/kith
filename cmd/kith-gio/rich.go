@@ -11,8 +11,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/font"
+
 	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -35,7 +37,7 @@ type msgState struct {
 	reply   widget.Clickable
 	poll    pollState
 	history widget.Clickable // its "(edited)"
-	copy    int
+	touch   press
 
 	// textAt and textSize are where its text was drawn last in the message, and how big;
 	// rowsY, bodyY and bodyAt count where each part goes while it is laid out.
@@ -148,24 +150,33 @@ func webOrMail(href string) bool {
 }
 
 // copyable lays w out under an area that copies txt on a right-click and calls pressed
-// on a left one: an ancestor of w's own areas, so a selectable label or a link beneath
-// still gets its clicks.
-func (u *ui) copyable(gtx C, tag *int, txt string, w layout.Widget, pressed func()) D {
+// on a left one, and held once a finger has rested holdTime (a finger's press is often a
+// scroll's start, so it selects nothing): an ancestor of w's own areas, so a selectable
+// label or a link beneath still gets its clicks.
+func (u *ui) copyable(gtx C, tag *press, txt string, w layout.Widget, pressed, held func()) D {
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
+		ev, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Release | pointer.Cancel})
 		if !ok {
 			break
 		}
 		e, ok := ev.(pointer.Event)
 		switch {
 		case !ok:
+		case e.Kind != pointer.Press:
+			tag.at = time.Time{} // lifted, or taken by a scroll
 		case e.Buttons.Contain(pointer.ButtonSecondary) && txt != "":
 			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(txt))})
 			u.note = "Copied the message"
+		case e.Source == pointer.Touch:
+			tag.at = gtx.Now
 		case e.Buttons.Contain(pointer.ButtonPrimary):
 			pressed()
 		}
 	}
+	if rested(gtx, tag) {
+		held()
+	}
+
 	m := op.Record(gtx.Ops)
 	dims := w(gtx)
 	call := m.Stop()
