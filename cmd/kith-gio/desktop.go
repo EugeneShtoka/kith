@@ -16,6 +16,9 @@ const keyringless = false
 // sans-serif fallback does not name, or emoji are tofu.
 const faces = "sans-serif, emoji"
 
+// picksFiles: a desktop chooses a file through internal/filedialog.
+const picksFiles = true
+
 // joinFirst asks nothing on a desktop: `kith join`, or the desktop window's Join a
 // bridge, joins one.
 func joinFirst(*app.Window, string) error { return nil }
