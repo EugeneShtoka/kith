@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"net/url"
 	"os"
@@ -16,7 +17,9 @@ import (
 	"time"
 
 	"gioui.org/io/clipboard"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/transfer"
 	"gioui.org/widget"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
@@ -26,9 +29,8 @@ import (
 // a paste in a composer first asks the system clipboard what it holds (xclip, or wl-paste
 // under Wayland). Files copied in a file manager (text/uri-list), or an image (copied
 // from a browser or a screenshot tool), are offered to send to the room, y sending them;
-// anything else pastes as text, as the field would have.
-// shortcut: a file dropped on the window is not taken: Gio 0.10 receives no drops from
-// other apps on X11 or Wayland. Take them when Gio does, or by patching its data offers.
+// anything else pastes as text, as the field would have. Files dropped on the composer
+// are offered the same way.
 // shortcut: what is pasted is sent as it is asked, not held in the composer to go with
 // the words as the desktop holds it.
 
@@ -130,15 +132,47 @@ func (u *ui) paste(ctx context.Context, ed *widget.Editor, room domain.RoomID) {
 	case mime == "":
 		u.pasteText = ed
 	case files != nil:
-		what := filepath.Base(files[0])
-		if len(files) > 1 {
-			what = fmt.Sprintf("%d files", len(files))
-		}
-		u.toPane(paneTimeline) // the answer is the next key, which the field would take
-		u.ask("Send "+what+" here?", func() { go u.sendPasted(ctx, room, files, nil, "") })
+		u.offerFiles(ctx, room, files)
 	default:
 		u.toPane(paneTimeline)
 		u.ask("Send the pasted image here?", func() { go u.sendPasted(ctx, room, nil, data, mime) })
+	}
+}
+
+// offerFiles asks whether to send files to room, and sends them if so. mu is held.
+func (u *ui) offerFiles(ctx context.Context, room domain.RoomID, files []string) {
+	what := filepath.Base(files[0])
+	if len(files) > 1 {
+		what = fmt.Sprintf("%d files", len(files))
+	}
+	u.toPane(paneTimeline) // the answer is the next key, which the field would take
+	u.ask("Send "+what+" here?", func() { go u.sendPasted(ctx, room, files, nil, "") })
+}
+
+// takeDrops offers the local files dropped on tag's area to send to the open room, as
+// pasted files are; a drop naming anything else is not taken. mu is held.
+func (u *ui) takeDrops(ctx context.Context, gtx C, tag event.Tag) {
+	for {
+		ev, ok := gtx.Event(transfer.TargetFilter{Target: tag, Type: "text/uri-list"})
+		if !ok {
+			return
+		}
+		drop, ok := ev.(transfer.DataEvent)
+		if !ok {
+			continue // the drag's start and end: nothing is drawn for them
+		}
+		r := drop.Open()
+		list, err := io.ReadAll(r)
+		if cerr := r.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			log.Printf("drop: %v", err)
+			continue
+		}
+		if files := localFiles(string(list)); len(files) > 0 {
+			u.offerFiles(ctx, u.current, files)
+		}
 	}
 }
 
