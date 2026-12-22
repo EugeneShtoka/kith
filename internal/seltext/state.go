@@ -27,16 +27,43 @@ type State struct {
 	moved         bool
 	pressAt       f32.Point
 	clicked       []string
+	// span is this text's part of a selection running across several texts, drawn in
+	// place of its own while spanning; spanCopy is what Ctrl+C copies then.
+	span     [2]int
+	spanning bool
+	spanCopy string
 
 	text     string
 	clusters []cluster
 	placed   []placedShape
 }
 
-// Selection is the selected bytes of the text, from <= to; from == to for none.
+// Selection is the selected bytes of the text, from <= to; from == to for none. While
+// the text is part of a span, it is the span's part.
 func (s *State) Selection() (from, to int) {
+	if s.spanning {
+		return min(s.span[0], len(s.text)), min(s.span[1], len(s.text))
+	}
 	return min(s.anchor, s.caret), max(s.anchor, s.caret)
 }
+
+// SetSpan makes from..to of the text its part of a selection running across several
+// texts, drawn as its own selection is; copy, given to the text the selection started
+// in, is what Ctrl+C copies while it has the focus. Losing the focus ends it, as it
+// ends a selection.
+func (s *State) SetSpan(from, to int, copy string) {
+	s.span, s.spanning, s.spanCopy = [2]int{min(from, to), max(from, to)}, true, copy
+}
+
+// EndSpan takes the text out of a span; its own selection is back.
+func (s *State) EndSpan() { s.span, s.spanning, s.spanCopy = [2]int{}, false, "" }
+
+// Spanning is whether the text is part of a span.
+func (s *State) Spanning() bool { return s.spanning }
+
+// OffsetAt is the byte of the text nearest p, in the text's coordinates, as a press
+// there would take it.
+func (s *State) OffsetAt(p f32.Point) int { return s.offsetAt(p) }
 
 // SelectedText is the selected text.
 func (s *State) SelectedText() string {
@@ -82,6 +109,7 @@ func (s *State) update(gtx layout.Context) {
 		case key.FocusEvent:
 			if !e.Focus {
 				s.anchor = s.caret
+				s.EndSpan()
 			}
 		case key.Event:
 			if e.State != key.Press {
@@ -89,10 +117,15 @@ func (s *State) update(gtx layout.Context) {
 			}
 			switch e.Name {
 			case "C":
-				if t := s.SelectedText(); t != "" {
+				t := s.SelectedText()
+				if s.spanCopy != "" {
+					t = s.spanCopy
+				}
+				if t != "" {
 					gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(t))})
 				}
 			case "A":
+				s.EndSpan()
 				s.anchor, s.caret = 0, len(s.text)
 			default: // the filter asks for C and A only
 			}
