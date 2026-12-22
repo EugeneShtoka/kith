@@ -18,6 +18,12 @@ or the Android app. What sets it apart is what happens around the
 chat window — an always-on daemon, an offline index of everything you have received
 on every network, and a local rules engine that decides what deserves your attention.
 
+| In the terminal | In the desktop window | On Android |
+| --- | --- | --- |
+| [![The terminal client: the rail, the room list and a group chat](docs/images/terminal.png)](docs/images/terminal.png) | [![The desktop window: the same rooms and chat, with faces, reactions and replies](docs/images/desktop.png)](docs/images/desktop.png) | [![The Android app: the room list with previews and places along the bottom](docs/images/android-rooms.png)](docs/images/android-rooms.png) |
+
+<sub>Every chat, name and number in these screenshots is made up.</sub>
+
 > **Status: early, usable.** kith is used every day, but it is pre-1.0: expect rough
 > edges and configuration changes between releases. Linux is the primary platform;
 > macOS builds are produced but less exercised.
@@ -175,7 +181,7 @@ Full walkthrough, per platform, with several accounts and encryption setup:
 
 | Topic | Pages |
 | --- | --- |
-| **Using kith** | [Getting started](docs/getting-started.md) · [Using the client](docs/usage.md) · [Keybindings](docs/keybindings.md) · [Search](docs/search.md) |
+| **Using kith** | [Getting started](docs/getting-started.md) · [Using the client](docs/usage.md) · [Keybindings](docs/keybindings.md) · [Search](docs/search.md) · [The desktop window](cmd/kith-gio/README.md) · [Android](docs/android.md) |
 | **Networks** | [WhatsApp](docs/whatsapp.md) · [Telegram](docs/telegram.md) · [Slack](docs/slack.md) · [Matrix encryption](docs/encryption.md) |
 | **Features** | [Notifications](docs/notifications.md) · [Filters](docs/filters.md) · [Composer](docs/composer.md) · [Assist (LLM)](docs/assist.md) · [Commands](docs/commands.md) · [MCP server](docs/mcp.md) · [Encryption](docs/encryption.md) |
 | **Reference** | [Configuration](docs/configuration.md) · [Command line](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md) |

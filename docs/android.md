@@ -1,5 +1,9 @@
 # Trying kith on Android
 
+<img src="images/android-rooms.png" alt="The room list: each room's newest message, unread counts, and the places along the bottom" width="300"> <img src="images/android-room.png" alt="A group chat open: replies, reactions and a right-to-left message" width="300">
+
+<sub>Every chat and name here is made up.</sub>
+
 An early build of the Gio window (`kith-gio`) runs on an Android phone as a client of a
 kithd on another machine, joined the way `kith join` joins a laptop
 ([remote.md](remote.md)). It is a try-out, not the Android app
