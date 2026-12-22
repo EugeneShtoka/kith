@@ -3,7 +3,7 @@
 	test lint fmt fmt-check fix vuln secrets pin-check unit-check arch-check mod-check release-check \
 	proto-check docs-check nix-check hooks check coverage coverage-check tools pins-outdated \
 	compile cross ci-parity ensure-tools vet script-check quick test-quick test-model arch-quick \
-	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check build-gio gio-check apk desktop-check
+	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check build-gio gio-check apk android-check desktop-check
 
 # goolm = mautrix's pure-Go E2EE (no libolm/cgo). Also set in .golangci.yml,
 # .goreleaser.yaml and the CI env. With cgo on (the race detector), mautrix's
@@ -124,20 +124,38 @@ gio-check:
 	CGO_ENABLED=1 $(TEST_ENV) go test -race -count=1 -timeout 30m $(GIO_TAGS) ./cmd/kith-gio/...
 	CGO_ENABLED=1 $(GOLANGCI) run --allow-serial-runners --build-tags=goolm,gio ./cmd/kith-gio/...
 
-# The Gio window as an Android app, to try on a phone (docs/android.md): a JDK 17 in
-# JAVA_HOME and the Android SDK with an NDK in ANDROID_HOME. gogio reads which
-# permissions to ask for from the window's imports with GOFLAGS' tags, not its own -tags.
-# It signs with APK_SIGNKEY, made on first use, so a new build updates an installed one.
+# The Android app (docs/android.md): a JDK 17 in JAVA_HOME and the Android SDK with an NDK
+# in ANDROID_HOME. gogio builds the Gio window and kith's Go client into an AAR, which the
+# Gradle shell in android/ packages with its manifest and the launcher icon. gogio reads
+# which permissions to ask for from the window's imports with GOFLAGS' tags, not its own
+# -tags. It signs with APK_SIGNKEY, made on first use, so a new build updates an installed one.
 GOGIO      := go run gioui.org/cmd/gogio@v0.10.3
 APK_SIGNKEY ?= $(HOME)/.local/share/kith-android/debug.keystore
+GRADLE     := cd android && ./gradlew --no-daemon -q -Pkith.signkey=$(APK_SIGNKEY)
 
 apk:
 	@test -f $(APK_SIGNKEY) || { mkdir -p $(dir $(APK_SIGNKEY)) && \
 	  "$(JAVA_HOME)/bin/keytool" -genkeypair -keystore $(APK_SIGNKEY) -storepass android -keypass android \
 	    -alias kith -keyalg EC -groupname secp256r1 -validity 10000 -dname 'CN=kith debug'; }
-	GOFLAGS=$(GIO_TAGS) $(GOGIO) -target android -arch arm64,amd64 -minsdk 29 -targetsdk 35 \
-	  -appid org.kith.android -name kith -schemes kith -signkey $(APK_SIGNKEY) -signpass android \
-	  -tags goolm,gio -ldflags '-X=github.com/ncruces/go-sqlite3/driver.driverName=' -o kith.apk ./cmd/kith-gio/
+	mkdir -p android/app/libs android/app/build/icon/mipmap-nodpi
+	GOFLAGS=$(GIO_TAGS) $(GOGIO) -target android -buildmode archive -arch arm64,amd64 -minsdk 29 \
+	  -appid org.kith.android -tags goolm,gio -ldflags '-X=github.com/ncruces/go-sqlite3/driver.driverName=' \
+	  -o android/app/libs/kith.aar ./cmd/kith-gio/
+	cp cmd/kith-gio/appicon.png android/app/build/icon/mipmap-nodpi/ic_launcher_adaptive.png
+	$(GRADLE) assembleRelease
+	cp android/app/build/outputs/apk/release/app-release.apk kith.apk
+
+# The app builds and Android's lint finds no error in the shell. Without a JDK and the
+# Android SDK it is skipped with a warning, as nix-check is without nix; CI sets
+# REQUIRE_ANDROID.
+android-check:
+	@if [ -n "$${JAVA_HOME:-}" ] && [ -n "$${ANDROID_HOME:-}" ]; then \
+	  $(MAKE) apk && $(GRADLE) lintRelease; \
+	elif [ -n "$${REQUIRE_ANDROID:-}" ]; then \
+	  echo "android-check: JAVA_HOME and ANDROID_HOME are required here (REQUIRE_ANDROID is set)" >&2; exit 1; \
+	else \
+	  echo "android-check: SKIPPED — no JAVA_HOME or ANDROID_HOME; CI builds the app"; \
+	fi
 
 # ── Run from source ──────────────────────────────────────────────────────────
 # Spawns a detached daemon if none runs — the *installed* one, if present.
@@ -411,7 +429,7 @@ quick: mod-check compile test-quick lint fmt-check secrets pin-check unit-check 
 # Every CI gate, with CI's tools (ci-parity-check.sh holds the two lists equal).
 # Non-mutating. CHECK_STRICT=1 also fails what would be skipped here.
 check: mod-check compile test test-model coverage-gate cross lint fmt-check vuln secrets pin-check unit-check \
-	arch-check ci-parity script-check release-check proto-check docs-check desktop-check nix-check gio-check
+	arch-check ci-parity script-check release-check proto-check docs-check desktop-check nix-check gio-check android-check
 
 # ── Deploy ───────────────────────────────────────────────────────────────────
 # Default install is per-user ($HOME/.local/bin); `make deploy PREFIX=/usr/local`

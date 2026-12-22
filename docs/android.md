@@ -23,8 +23,14 @@ export JAVA_HOME=~/.local/opt/jdk-17 ANDROID_HOME=~/.local/opt/android-sdk
 make apk            # kith.apk, for arm64 phones and x86_64 emulators
 ```
 
+`gogio` builds the window and kith's Go client into `android/app/libs/kith.aar`, and the
+Gradle project in `android/` packages it with the app's manifest and the launcher icon
+(`cmd/kith-gio/appicon.png`). The Gradle wrapper fetches Gradle and the Android Gradle
+plugin on the first build.
+
 The first build makes a signing key in `~/.local/share/kith-android/debug.keystore`;
-later builds sign with it, so installing one updates the app in place.
+later builds sign with it, so installing one updates the app in place, an APK `gogio`
+built before the Gradle shell included.
 
 ## Install it
 

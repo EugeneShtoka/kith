@@ -261,6 +261,31 @@ jobs:
       - name: Test and lint the window with the gio tag
         run: make gio-check
 
+  # The Android app: gogio's AAR of the Gio window in the Gradle shell, and Android's lint.
+  # The runner image has the Android SDK with an NDK in ANDROID_HOME.
+  android:
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build the app and lint its shell
+        env:
+          REQUIRE_ANDROID: "1"
+        run: make android-check
+
   # govulncheck is a go.mod tool; npm audit covers markdownlint's lock and the desktop's
   # runtime tree.
   vuln:
@@ -391,7 +416,7 @@ jobs:
     # release-builds are not here: they run on tags alone, and a release needs this
     # whole workflow to pass.
     if: always()
-    needs: [changes, build-and-test, test, coverage, repo-checks, release-config, lint, gio, vuln, secrets, proto, docs, desktop]
+    needs: [changes, build-and-test, test, coverage, repo-checks, release-config, lint, gio, android, vuln, secrets, proto, docs, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
