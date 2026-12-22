@@ -12,9 +12,9 @@ kithd on another machine, joined the way `kith join` joins a laptop
 - **The device key is in Android Keystore** (in StrongBox where the phone has one) and
   never leaves it. A phone that paired with an earlier build keeps the file key it paired
   with, in the app's private storage, until its data is cleared and it pairs again.
-- **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays
-  and Close stops; with no keyboard there is no pause, skip or speed, which [keys.player]
-  gives only from a keyboard attached to the phone.
+- **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays,
+  the dock's Pause and Play pause and go on, and Close stops; skip and speed are
+  [keys.player], so only from a keyboard attached to the phone.
 
 ## Build it
 

@@ -67,12 +67,14 @@ release:
 	return err;
 }
 
-// mpToggle pauses mp, or plays it, from the start again once it has played to the end.
-static char *mpToggle(JNIEnv *env, jobject mp) {
+// mpToggle pauses mp, or plays it, from the start again once it has played to the end;
+// *paused is which.
+static char *mpToggle(JNIEnv *env, jobject mp, jboolean *paused) {
 	jboolean playing = (*env)->CallBooleanMethod(env, mp, method(env, "isPlaying", "()Z"));
 	char *err = failed(env);
 	if (err != NULL) return err;
 	(*env)->CallVoidMethod(env, mp, method(env, playing ? "pause" : "start", "()V"));
+	*paused = playing;
 	return failed(env);
 }
 
@@ -139,8 +141,8 @@ func (p *player) start(string) error {
 	return nil
 }
 
-// control does what playerKey asks, in mpv's words, or with none pauses or plays. A speed
-// asked while paused also plays (setPlaybackParams).
+// control does what playerKey asks, in mpv's words, or with none pauses or plays, and keeps
+// in paused whether it is. A speed asked while paused also plays (setPlaybackParams).
 func (p *player) control(asked [][]any) error {
 	p.talk.Lock()
 	defer p.talk.Unlock()
@@ -149,7 +151,12 @@ func (p *player) control(asked [][]any) error {
 	}
 	return jvm(func(env *C.JNIEnv) *C.char {
 		if asked == nil {
-			return C.mpToggle(env, p.mp)
+			var paused C.jboolean
+			err := C.mpToggle(env, p.mp, &paused)
+			if err == nil {
+				p.paused.Store(paused != 0)
+			}
+			return err
 		}
 		for _, c := range asked {
 			var err *C.char
@@ -157,7 +164,9 @@ func (p *player) control(asked [][]any) error {
 			case c[0] == "seek": // {"seek", seconds, "relative"}
 				err = C.mpSkip(env, p.mp, C.jint(c[1].(float64)*1000))
 			case c[0] == "set_property" && c[1] == "speed": // {"set_property", "speed", speed}
-				err = C.mpSpeed(env, p.mp, C.jfloat(c[2].(float64)))
+				if err = C.mpSpeed(env, p.mp, C.jfloat(c[2].(float64))); err == nil {
+					p.paused.Store(false)
+				}
 			default:
 				err = C.CString(fmt.Sprint(c, " is not one Android plays"))
 			}
