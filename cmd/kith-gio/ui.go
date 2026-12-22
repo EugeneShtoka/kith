@@ -156,6 +156,7 @@ type ui struct {
 	prompting   *prompt              // a name asked for, nil when not
 	sameAs      *sameAs              // "same person as", nil when closed
 	pasteText   *widget.Editor       // the field to paste the clipboard's text into next frame
+	dropTag     int                  // the main composer's drop target; its address is the tag
 	filing      *filingView          // the filing card, nil when closed
 	people      *peopleList          // the People list, nil when closed
 	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
@@ -2012,7 +2013,15 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 			}
 			return u.layoutUnsent(ctx, gtx)
 		}),
-		layout.Rigid(box))
+		layout.Rigid(func(gtx C) D {
+			dims := box(gtx)
+			if attach != nil { // files dropped on the main composer, as the desktop takes them
+				u.takeDrops(ctx, gtx, &u.dropTag)
+				defer clip.Rect{Max: dims.Size}.Push(gtx.Ops).Pop()
+				event.Op(gtx.Ops, &u.dropTag)
+			}
+			return dims
+		}))
 }
 
 // accentButton is the window's one call to action, in the accent.
