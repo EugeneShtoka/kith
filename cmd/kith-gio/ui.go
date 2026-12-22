@@ -116,6 +116,7 @@ type ui struct {
 	view      uintptr // the Gio window's X11 ID; 0 on Wayland
 	player    *player
 	closeBtn  widget.Clickable
+	pauseBtn  widget.Clickable
 	leftWidth int // the room list and its rule, where the room pane starts
 
 	keymap   *keymap
@@ -1904,8 +1905,8 @@ func fit(w, h, maxW, maxH int) (int, int) {
 	return max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
 }
 
-// layoutPlayer is the dock over the timeline: the attachment's name, a close button,
-// and for a video the 16:9 box its X window is kept over.
+// layoutPlayer is the dock over the timeline: the attachment's name, play/pause once it
+// plays, a close button, and for a video the 16:9 box its X window is kept over.
 func (u *ui) layoutPlayer(gtx C) D {
 	p := u.player
 	if p == nil {
@@ -1915,13 +1916,18 @@ func (u *ui) layoutPlayer(gtx C) D {
 		u.stopLocked()
 		return D{}
 	}
+	if u.pauseBtn.Clicked(gtx) {
+		u.playerKey("player.play_pause")
+	}
 	inset := gtx.Dp(8)
-	state := "Playing"
+	state, toggle := "Playing", "Pause"
 	switch {
 	case p.err != nil:
 		state = "Can't play: " + p.err.Error()
 	case p.file == "":
 		state = "Fetching"
+	case p.paused.Load():
+		state, toggle = "Paused", "Play"
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	var header int
@@ -1931,6 +1937,12 @@ func (u *ui) layoutPlayer(gtx C) D {
 				dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, material.Body2(u.th, fmt.Sprintf("%s %s: %s%s", state, p.msg.Media.Type, p.msg.Media.Name,
 						p.speedNote(u.device.Display.Media.Audio))).Layout),
+					layout.Rigid(func(gtx C) D {
+						if !p.running() || p.err != nil {
+							return D{}
+						}
+						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, material.Button(u.th, &u.pauseBtn, toggle).Layout)
+					}),
 					layout.Rigid(material.Button(u.th, &u.closeBtn, "Close").Layout),
 				)
 				header = dims.Size.Y

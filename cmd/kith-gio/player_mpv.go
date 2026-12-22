@@ -50,24 +50,34 @@ func (p *player) start(arg string) error {
 }
 
 // control sends mpv the commands asked, or with none toggles pause, from the start again
-// once it has played to the end (--keep-open holds the last frame).
+// once it has played to the end (--keep-open holds the last frame), and keeps in paused
+// what the toggle left.
 func (p *player) control(asked [][]any) error {
 	p.talk.Lock()
 	defer p.talk.Unlock()
-	if asked == nil {
+	toggle, paused := asked == nil, false
+	if toggle {
 		ended, err := p.ask([]any{"get_property", "eof-reached"})
 		if err != nil {
 			return err
 		}
-		asked = [][]any{{"cycle", "pause"}}
-		if ended == true {
-			asked = [][]any{{"seek", 0, "absolute"}, {"set_property", "pause", false}}
+		asked = [][]any{{"seek", 0, "absolute"}, {"set_property", "pause", false}}
+		if ended != true {
+			was, err := p.ask([]any{"get_property", "pause"})
+			if err != nil {
+				return err
+			}
+			paused = was != true
+			asked = [][]any{{"set_property", "pause", paused}}
 		}
 	}
 	for _, c := range asked {
 		if _, err := p.ask(c); err != nil {
 			return err
 		}
+	}
+	if toggle {
+		p.paused.Store(paused)
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"image"
 	"os"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
@@ -26,6 +27,9 @@ type player struct {
 	at    image.Rectangle
 	video bool
 	speed float64 // what it plays at, as the keys set it
+	// paused is what the last play/pause left, for the dock's button; it still says
+	// playing once a recording has played to its end, where the button plays it again.
+	paused atomic.Bool
 
 	engine // what plays it: mpv (player_mpv.go) or Android's MediaPlayer (player_android.go)
 }
@@ -155,6 +159,7 @@ func (u *ui) playerKey(path string) bool {
 		if err := p.control(asked); err != nil {
 			u.say("The player did not take it: " + err.Error())
 		}
+		u.w.Invalidate() // the dock's button shows what play/pause left
 	}()
 	return true
 }
