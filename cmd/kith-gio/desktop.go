@@ -2,7 +2,11 @@
 
 package main
 
-import "gioui.org/app"
+import (
+	"context"
+
+	"gioui.org/app"
+)
 
 // keyringless: a desktop keeps the device key in its keyring, or in a file only where
 // the config allows one (allow_token_file).
@@ -21,3 +25,6 @@ func joinFirst(*app.Window, string) error { return nil }
 
 // askedToOpen is a link the desktop is asked to open, which it registers no scheme for.
 func askedToOpen(string) {}
+
+// followScheme follows the desktop portal's color-scheme.
+func followScheme(ctx context.Context) (scheme, <-chan scheme) { return followPortal(ctx) }

@@ -60,9 +60,9 @@ func changedScheme(sig *dbus.Signal) (scheme, bool) {
 	return schemeOf(v), true
 }
 
-// followScheme reads the system's scheme, and sends each change of it until ctx ends;
-// no session bus or portal is schemeUnknown and no changes (a nil channel).
-func followScheme(ctx context.Context) (scheme, <-chan scheme) {
+// followPortal reads the desktop portal's scheme, and sends each change of it until ctx
+// ends; no session bus or portal is schemeUnknown and no changes (a nil channel).
+func followPortal(ctx context.Context) (scheme, <-chan scheme) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		log.Printf("color scheme: %v (\"system\" mode drawn dark)", err)
