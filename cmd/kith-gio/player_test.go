@@ -1,4 +1,4 @@
-//go:build gio
+//go:build gio && !android
 
 package main
 
@@ -68,7 +68,7 @@ func sent(t *testing.T, got chan string) string {
 // with nothing playing they pass the key on.
 func TestThePlayerKeysGoToMPV(t *testing.T) {
 	path, got := fakeMPV(t, false)
-	u := &ui{w: new(app.Window), player: &player{mpv: new(exec.Cmd), ipc: path, speed: 1}}
+	u := &ui{w: new(app.Window), player: &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}}
 	u.playerKey("player.back")
 	if c := sent(t, got); c != "seek -10 relative" {
 		t.Errorf("back: %q", c)
@@ -94,7 +94,7 @@ func TestThePlayerKeysGoToMPV(t *testing.T) {
 	}
 
 	path, got = fakeMPV(t, true)
-	u.player = &player{mpv: new(exec.Cmd), ipc: path, speed: 1}
+	u.player = &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}
 	u.playerKey("player.play_pause")
 	var asked []string
 	for range 3 {

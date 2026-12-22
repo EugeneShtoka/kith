@@ -1,0 +1,135 @@
+//go:build gio && !android
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/adrg/xdg"
+)
+
+// videoWindow: a desktop plays a video in a window of its own (player_x11.go).
+const videoWindow = true
+
+// mediaDir is where a playing attachment is kept: the runtime dir.
+func mediaDir() (string, error) { return xdg.RuntimeDir, nil }
+
+// engine is mpv, over its IPC socket.
+type engine struct {
+	mpv *exec.Cmd
+	ipc string // mpv's IPC socket
+
+	talk sync.Mutex // one exchange with mpv at a time
+	conn net.Conn
+	read *bufio.Reader
+}
+
+// running is whether mpv has started.
+func (p *player) running() bool { return p.mpv != nil }
+
+func (p *player) start(arg string) error {
+	p.ipc = p.file + ".sock"
+	// Not bound to a context: stopLocked kills it.
+	// #nosec G204 -- mpv with fixed flags, the window's own temp file and its socket beside it
+	p.mpv = exec.CommandContext(context.Background(), "mpv", "--no-terminal", "--keep-open=yes", "--input-ipc-server="+p.ipc,
+		"--speed="+strconv.FormatFloat(p.speed, 'f', -1, 64), arg, p.file)
+	if err := p.mpv.Start(); err != nil {
+		return fmt.Errorf("start mpv: %w", err)
+	}
+	return nil
+}
+
+// control sends mpv the commands asked, or with none toggles pause, from the start again
+// once it has played to the end (--keep-open holds the last frame).
+func (p *player) control(asked [][]any) error {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	if asked == nil {
+		ended, err := p.ask([]any{"get_property", "eof-reached"})
+		if err != nil {
+			return err
+		}
+		asked = [][]any{{"cycle", "pause"}}
+		if ended == true {
+			asked = [][]any{{"seek", 0, "absolute"}, {"set_property", "pause", false}}
+		}
+	}
+	for _, c := range asked {
+		if _, err := p.ask(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ask sends mpv one command and waits for its answer: its data, or its error. Events
+// mpv sends meanwhile are passed over.
+func (p *player) ask(command []any) (any, error) {
+	if p.conn == nil {
+		dialer := net.Dialer{Timeout: time.Second}
+		conn, err := dialer.DialContext(context.Background(), "unix", p.ipc)
+		if err != nil {
+			return nil, fmt.Errorf("mpv is not listening yet: %w", err)
+		}
+		p.conn, p.read = conn, bufio.NewReader(conn)
+	}
+	fail := func(err error) (any, error) {
+		_ = p.conn.Close()
+		p.conn = nil
+		return nil, err
+	}
+	line, err := json.Marshal(map[string]any{"command": command, "request_id": 1})
+	if err != nil {
+		return nil, fmt.Errorf("mpv command: %w", err)
+	}
+	_ = p.conn.SetDeadline(time.Now().Add(time.Second))
+	if _, err := p.conn.Write(append(line, '\n')); err != nil {
+		return fail(err)
+	}
+	for {
+		text, err := p.read.ReadBytes('\n')
+		if err != nil {
+			return fail(err)
+		}
+		var answer struct {
+			Error     string `json:"error"`
+			Data      any    `json:"data"`
+			RequestID *int   `json:"request_id"`
+		}
+		if json.Unmarshal(text, &answer) != nil || answer.RequestID == nil {
+			continue // an event
+		}
+		if answer.Error != "success" {
+			return nil, errors.New(answer.Error)
+		}
+		return answer.Data, nil
+	}
+}
+
+// end kills mpv and closes its socket.
+func (p *player) end() {
+	if p.mpv != nil && p.mpv.Process != nil {
+		_ = p.mpv.Process.Kill()
+		go func() { _ = p.mpv.Wait() }()
+	}
+	go func() {
+		p.talk.Lock() // after any exchange under way
+		defer p.talk.Unlock()
+		if p.conn != nil {
+			_ = p.conn.Close()
+		}
+		if p.ipc != "" {
+			_ = os.Remove(p.ipc)
+		}
+	}()
+}

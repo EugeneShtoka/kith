@@ -1,0 +1,205 @@
+//go:build gio && android
+
+package main
+
+/*
+#include <jni.h>
+#include <stdlib.h>
+#include <string.h>
+
+static jint getEnv(JavaVM *vm, JNIEnv **env) { return (*vm)->GetEnv(vm, (void **)env, JNI_VERSION_1_6); }
+static jint attach(JavaVM *vm, JNIEnv **env) { return (*vm)->AttachCurrentThread(vm, env, NULL); }
+static void detach(JavaVM *vm) { (*vm)->DetachCurrentThread(vm); }
+static void pushFrame(JNIEnv *env) { (*env)->PushLocalFrame(env, 16); }
+static void popFrame(JNIEnv *env) { (*env)->PopLocalFrame(env, NULL); }
+
+// failed clears the pending Java exception and returns its text, for the caller to free;
+// NULL when there is none.
+static char *failed(JNIEnv *env) {
+	jthrowable t = (*env)->ExceptionOccurred(env);
+	if (t == NULL) return NULL;
+	(*env)->ExceptionClear(env);
+	jclass c = (*env)->GetObjectClass(env, t);
+	jstring s = (jstring)(*env)->CallObjectMethod(env, t, (*env)->GetMethodID(env, c, "toString", "()Ljava/lang/String;"));
+	if ((*env)->ExceptionCheck(env) || s == NULL) {
+		(*env)->ExceptionClear(env);
+		return strdup("a Java exception");
+	}
+	const char *u = (*env)->GetStringUTFChars(env, s, NULL);
+	char *out = strdup(u);
+	(*env)->ReleaseStringUTFChars(env, s, u);
+	return out;
+}
+
+static jmethodID method(JNIEnv *env, const char *name, const char *sig) {
+	return (*env)->GetMethodID(env, (*env)->FindClass(env, "android/media/MediaPlayer"), name, sig);
+}
+
+// mpSpeed sets mp's speed, which also starts a prepared or paused player.
+static char *mpSpeed(JNIEnv *env, jobject mp, jfloat speed) {
+	jclass pc = (*env)->FindClass(env, "android/media/PlaybackParams");
+	jobject params = (*env)->NewObject(env, pc, (*env)->GetMethodID(env, pc, "<init>", "()V"));
+	params = (*env)->CallObjectMethod(env, params, (*env)->GetMethodID(env, pc, "setSpeed", "(F)Landroid/media/PlaybackParams;"), speed);
+	char *err = failed(env);
+	if (err != NULL) return err;
+	(*env)->CallVoidMethod(env, mp, method(env, "setPlaybackParams", "(Landroid/media/PlaybackParams;)V"), params);
+	return failed(env);
+}
+
+// mpOpen plays the file at path at speed in a new MediaPlayer, kept in *out as a global ref.
+static char *mpOpen(JNIEnv *env, const char *path, jfloat speed, jobject *out) {
+	jclass c = (*env)->FindClass(env, "android/media/MediaPlayer");
+	jobject mp = (*env)->NewObject(env, c, (*env)->GetMethodID(env, c, "<init>", "()V"));
+	char *err = failed(env);
+	if (err != NULL) return err;
+	(*env)->CallVoidMethod(env, mp, method(env, "setDataSource", "(Ljava/lang/String;)V"), (*env)->NewStringUTF(env, path));
+	if ((err = failed(env)) != NULL) goto release;
+	(*env)->CallVoidMethod(env, mp, method(env, "prepare", "()V"));
+	if ((err = failed(env)) != NULL) goto release;
+	if ((err = mpSpeed(env, mp, speed)) != NULL) goto release;
+	(*env)->CallVoidMethod(env, mp, method(env, "start", "()V"));
+	if ((err = failed(env)) != NULL) goto release;
+	*out = (*env)->NewGlobalRef(env, mp);
+	return NULL;
+release:
+	(*env)->CallVoidMethod(env, mp, method(env, "release", "()V"));
+	(*env)->ExceptionClear(env);
+	return err;
+}
+
+// mpToggle pauses mp, or plays it, from the start again once it has played to the end.
+static char *mpToggle(JNIEnv *env, jobject mp) {
+	jboolean playing = (*env)->CallBooleanMethod(env, mp, method(env, "isPlaying", "()Z"));
+	char *err = failed(env);
+	if (err != NULL) return err;
+	(*env)->CallVoidMethod(env, mp, method(env, playing ? "pause" : "start", "()V"));
+	return failed(env);
+}
+
+// mpSkip moves mp by ms, within the recording.
+static char *mpSkip(JNIEnv *env, jobject mp, jint ms) {
+	jint at = (*env)->CallIntMethod(env, mp, method(env, "getCurrentPosition", "()I"));
+	jint end = (*env)->CallIntMethod(env, mp, method(env, "getDuration", "()I"));
+	char *err = failed(env);
+	if (err != NULL) return err;
+	at += ms;
+	if (at > end) at = end;
+	if (at < 0) at = 0;
+	(*env)->CallVoidMethod(env, mp, method(env, "seekTo", "(I)V"), at);
+	return failed(env);
+}
+
+static void mpRelease(JNIEnv *env, jobject mp) {
+	(*env)->CallVoidMethod(env, mp, method(env, "release", "()V"));
+	(*env)->ExceptionClear(env);
+	(*env)->DeleteGlobalRef(env, mp);
+}
+*/
+import "C"
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"sync"
+	"unsafe"
+
+	"gioui.org/app"
+	"github.com/adrg/xdg"
+)
+
+// videoWindow: Android has no video window (child), so a video plays as sound.
+const videoWindow = false
+
+// mediaDir is where a playing attachment is kept: the app's own cache folder, which only
+// it can read. Android has no runtime dir.
+func mediaDir() (string, error) { return xdg.CacheHome, os.MkdirAll(xdg.CacheHome, 0o700) }
+
+// engine is Android's MediaPlayer, over JNI: a framework class, so no Java of our own.
+type engine struct {
+	talk sync.Mutex // one exchange with it at a time
+	mp   C.jobject  // a global ref; 0 before start and after end
+}
+
+// running is whether the MediaPlayer has started.
+func (p *player) running() bool { return p.mp != 0 }
+
+// start plays the file; the arg, mpv's, does not apply.
+// shortcut: prepare() reads the file's header on the frame loop; prepareAsync needs a
+// Java listener, so wait for the Kotlin shell (design-android.md step 2) if it stutters.
+func (p *player) start(string) error {
+	path := C.CString(p.file)
+	defer C.free(unsafe.Pointer(path))
+	var mp C.jobject
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.mpOpen(env, path, C.jfloat(p.speed), &mp) }); err != nil {
+		return fmt.Errorf("play: %w", err)
+	}
+	p.mp = mp
+	return nil
+}
+
+// control does what playerKey asks, in mpv's words, or with none pauses or plays. A speed
+// asked while paused also plays (setPlaybackParams).
+func (p *player) control(asked [][]any) error {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	if p.mp == 0 {
+		return errors.New("it has stopped")
+	}
+	return jvm(func(env *C.JNIEnv) *C.char {
+		if asked == nil {
+			return C.mpToggle(env, p.mp)
+		}
+		for _, c := range asked {
+			var err *C.char
+			switch {
+			case c[0] == "seek": // {"seek", seconds, "relative"}
+				err = C.mpSkip(env, p.mp, C.jint(c[1].(float64)*1000))
+			case c[0] == "set_property" && c[1] == "speed": // {"set_property", "speed", speed}
+				err = C.mpSpeed(env, p.mp, C.jfloat(c[2].(float64)))
+			default:
+				err = C.CString(fmt.Sprint(c, " is not one Android plays"))
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// end releases the MediaPlayer, after any exchange under way.
+func (p *player) end() {
+	go func() {
+		p.talk.Lock()
+		defer p.talk.Unlock()
+		if p.mp != 0 {
+			_ = jvm(func(env *C.JNIEnv) *C.char { C.mpRelease(env, p.mp); return nil })
+			p.mp = 0
+		}
+	}()
+}
+
+// jvm runs f on this thread attached to the JVM, in a local frame of its own; the text f
+// returns, freed here, is the error.
+func jvm(f func(env *C.JNIEnv) *C.char) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	vm := (*C.JavaVM)(unsafe.Pointer(app.JavaVM())) // #nosec G103 -- Gio hands the JavaVM over as a uintptr
+	var env *C.JNIEnv
+	if C.getEnv(vm, &env) != C.JNI_OK {
+		if C.attach(vm, &env) != C.JNI_OK {
+			return errors.New("attach to the JVM failed")
+		}
+		defer C.detach(vm)
+	}
+	C.pushFrame(env)
+	msg := f(env)
+	C.popFrame(env)
+	if msg == nil {
+		return nil
+	}
+	defer C.free(unsafe.Pointer(msg))
+	return errors.New(C.GoString(msg))
+}
