@@ -25,9 +25,9 @@ import (
 
 // The phone's bars draw icons where the desktop's buttons have words.
 var (
-	searchIcon   = mustIcon(icons.ActionSearch)
-	backIcon     = mustIcon(icons.NavigationArrowBack)
-	settingsIcon = mustIcon(icons.ActionSettings)
+	searchIcon = mustIcon(icons.ActionSearch)
+	backIcon   = mustIcon(icons.NavigationArrowBack)
+	moreIcon   = mustIcon(icons.NavigationMoreVert)
 )
 
 func mustIcon(data []byte) *widget.Icon {
@@ -55,9 +55,14 @@ type phone struct {
 	roomShown bool // the open room fills the window, not the list
 	filtering bool // the Go to field is shown over the list
 	find      widget.Clickable
-	settings  widget.Clickable // the list bar's gear, to the Settings page
-	leave     widget.Clickable // the room header's ←
-	places    layout.List
+	// The list bar's ⋮ opens a menu of what the desktop's toolbar offers: message search
+	// (its field shown over the list, seeking), People, the profile and Settings.
+	more, shut, card                   widget.Clickable
+	menu, seeking                      bool
+	toSearch, toPeople, toProfile, set widget.Clickable
+	scope                              widget.Clickable // the search field's Everywhere or This place
+	leave                              widget.Clickable // the room header's ←
+	places                             layout.List
 	// latest is each room's newest message, the rows' previews; asked once, then kept
 	// by the messages stream.
 	latest map[domain.RoomID]domain.Message
@@ -67,6 +72,7 @@ type phone struct {
 // layoutPhone is the window when narrow: the open room, or the list with its bars.
 func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 	u.phoneBack(gtx)
+	u.phoneMenu(ctx, gtx)
 	u.phonePlaces(gtx)
 	if !u.phone.asked && u.rooms != nil {
 		u.phone.asked = true
@@ -85,10 +91,18 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 			}),
 			layout.Flexed(1, func(gtx C) D { return u.layoutRoom(ctx, gtx) }))
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
-			dims := u.layoutPhoneBar(ctx, gtx)
+			dims := u.layoutPhoneBar(gtx)
 			u.topHeight = dims.Size.Y
+			return dims
+		}),
+		layout.Rigid(func(gtx C) D {
+			if !u.phone.seeking {
+				return D{}
+			}
+			dims := u.layoutPhoneSearch(ctx, gtx)
+			u.topHeight += dims.Size.Y
 			return dims
 		}),
 		layout.Rigid(func(gtx C) D {
@@ -102,14 +116,20 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 		}),
 		layout.Rigid(u.layoutPlaceBar),
 	)
+	if u.phone.menu {
+		u.layoutPhoneMenu(gtx)
+	}
+	return dims
 }
 
-// phoneBack takes back, the room header's ← or Android's: it closes the Settings page,
-// else the open thread, else the room, else the Go to field. With none of them, back is
-// left to Android.
+// phoneBack takes back, the room header's ← or Android's: it closes the ⋮ menu, else a
+// person's card, else People, else the Settings page, else the open thread, else the
+// room, else the search's hits, else its field, else the Go to field. With none of them,
+// back is left to Android.
 func (u *ui) phoneBack(gtx C) {
 	back := u.phone.leave.Clicked(gtx)
-	if u.settings != nil || u.phone.roomShown || u.phone.filtering {
+	p := &u.phone
+	if p.menu || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || p.filtering {
 		for {
 			ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 			if !ok {
@@ -124,12 +144,23 @@ func (u *ui) phoneBack(gtx C) {
 		return
 	}
 	switch {
+	case p.menu:
+		p.menu = false
+	case u.person != nil:
+		u.closePerson()
+	case u.people != nil:
+		u.people = nil
 	case u.settings != nil:
 		u.settings = nil
 	case u.phone.roomShown && u.timeline.thread != "":
 		u.leaveThread()
 	case u.phone.roomShown:
 		u.phone.roomShown = false
+	case u.searching != nil:
+		u.searching = nil
+	case p.seeking:
+		p.seeking = false
+		u.search.SetText("")
 	default:
 		u.phone.filtering = false
 		u.filter.SetText("")
@@ -170,12 +201,90 @@ func (u *ui) keepLatest(room domain.RoomID, m domain.Message) {
 	u.phone.latest[room] = m
 }
 
-// layoutPhoneBar is the list's top bar: the place's name, the Go to field's toggle and
-// the way to Settings.
-func (u *ui) layoutPhoneBar(ctx context.Context, gtx C) D {
-	if u.phone.settings.Clicked(gtx) {
+// phoneMenu acts on the ⋮ and its menu's rows before the list is drawn.
+func (u *ui) phoneMenu(ctx context.Context, gtx C) {
+	p := &u.phone
+	if p.more.Clicked(gtx) {
+		p.menu = true
+	}
+	if !p.menu {
+		return
+	}
+	switch {
+	case p.shut.Clicked(gtx):
+		p.menu = false
+	case p.toSearch.Clicked(gtx):
+		p.menu, p.seeking, p.filtering = false, true, false
+		u.filter.SetText("")
+		u.searchScope, u.focus = scopeAll, &u.search
+	case p.toPeople.Clicked(gtx):
+		p.menu = false
+		u.openPeople(ctx)
+	case p.toProfile.Clicked(gtx):
+		p.menu, u.profiles.picking = false, true
+	case p.set.Clicked(gtx):
+		p.menu = false
 		u.showSettings(ctx)
 	}
+}
+
+// layoutPhoneMenu is the ⋮ menu, a card over the list; the profile's row only when the
+// config has more than one.
+func (u *ui) layoutPhoneMenu(gtx C) {
+	p := &u.phone
+	row := func(btn *widget.Clickable, label string) layout.FlexChild {
+		return layout.Rigid(func(gtx C) D {
+			return u.cardRow(gtx, btn, false, func(gtx C) D {
+				return layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, material.Body1(u.th, label).Layout) // a finger's height
+			})
+		})
+	}
+	u.layoutCard(gtx, &p.shut, &p.card, func(gtx C) D {
+		rows := []layout.FlexChild{row(&p.toSearch, "Search messages"), row(&p.toPeople, "People")}
+		if len(u.profiles.names) > 1 {
+			rows = append(rows, row(&p.toProfile, "Profile: "+u.profiles.current))
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(rows, row(&p.set, "Settings"))...)
+	})
+}
+
+// layoutPhoneSearch is message search's field under the list's bar, with its scope:
+// everywhere or the place the list shows (no room is open beside the list to search).
+func (u *ui) layoutPhoneSearch(ctx context.Context, gtx C) D {
+	clicked := u.phone.scope.Clicked(gtx)
+	switch {
+	case clicked && u.searchScope == scopeAll:
+		u.searchScope = scopeRow
+	case clicked, u.searchScope == scopeRoom:
+		u.searchScope = scopeAll
+	}
+
+	for {
+		ev, ok := u.search.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := ev.(widget.SubmitEvent); ok {
+			u.runSearch(ctx)
+		}
+	}
+	fill(gtx, u.pal.bar)
+	return layout.Inset{Left: unit.Dp(8), Right: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
+
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D {
+				return u.field(gtx, u.editor(&u.search, "Search messages").Layout)
+
+			}),
+			layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.phone.scope, scopeNames[u.searchScope], true, false) }),
+		)
+	})
+}
+
+// layoutPhoneBar is the list's top bar: the place's name, the Go to field's toggle and
+// the ⋮ menu.
+func (u *ui) layoutPhoneBar(gtx C) D {
 	if u.phone.find.Clicked(gtx) {
 		u.phone.filtering = !u.phone.filtering
 		if u.phone.filtering {
@@ -198,7 +307,7 @@ func (u *ui) layoutPhoneBar(ctx context.Context, gtx C) D {
 				return l.Layout(gtx)
 			}),
 			layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.phone.find, searchIcon, "Find a room") }),
-			layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.phone.settings, settingsIcon, "Settings") }),
+			layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.phone.more, moreIcon, "More") }),
 		)
 	})
 }

@@ -7,9 +7,11 @@ kithd on another machine, joined the way `kith join` joins a laptop
 
 - **One pane at a time**: the room list, under the place's name with the places along
   the bottom, or the open room, which back leaves. No new chat yet.
-- **Settings** open from the gear on the list's bar, one column wide; back closes them.
-  Everything the desktop window's page has is there but Import a chat, which needs a file
-  picker the phone does not have yet.
+- **The ⋮ on the list's bar** has message search (everywhere or in the place shown),
+  People, the profile (with more than one) and Settings, one column wide. Settings has
+  everything the desktop window's page has but Import a chat, which needs a file picker
+  the phone does not have yet. Back closes each of them; it is also the way back through
+  rooms, which the desktop's ← → walk.
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
 - **The device key is a file** in the app's private storage, not held by Keystore.

@@ -7,6 +7,7 @@ import (
 	"image"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,14 +95,15 @@ func TestAPlaceTappedIsNamedAtOnce(t *testing.T) {
 	}
 }
 
-// The list bar's gear opens Settings in the list's place, laid out for the phone, and
-// Android's back closes it again.
-func TestThePhoneReachesSettingsAndBackLeavesThem(t *testing.T) {
+// phoneUI is a phone's window on a kithd that answers nothing, and frame draws it
+// once, returning what it names for a screen reader.
+func phoneUI(t *testing.T) (*ui, *input.Router, func() []string) {
+	t.Helper()
 	u := kithdUI(t, backendv1connect.UnimplementedBackendServiceHandler{})
 	u.devicePath = filepath.Join(t.TempDir(), "device.toml")
-	u.pal, u.narrow = themeOf(config.Config{}, config.Device{}), true
-	var r input.Router
-	frame := func() []string {
+	u.pal, u.narrow, u.rooms = themeOf(config.Config{}, config.Device{}), true, []domain.Room{}
+	r := new(input.Router)
+	return u, r, func() []string {
 		t.Helper()
 		u.mu.Lock()
 		defer u.mu.Unlock()
@@ -110,25 +112,106 @@ func TestThePhoneReachesSettingsAndBackLeavesThem(t *testing.T) {
 		u.layoutPhone(t.Context(), gtx)
 		r.Frame(gtx.Ops)
 		var labels []string
-		for _, n := range r.AppendSemantics(nil) {
-			labels = append(labels, n.Desc.Label+n.Desc.Description)
+		nodes := r.AppendSemantics(nil)
+		for i := range nodes {
+			labels = append(labels, nodes[i].Desc.Label+nodes[i].Desc.Description)
 		}
 		return labels
 	}
-	if labels := frame(); !slices.Contains(labels, "Settings") {
-		t.Fatalf("the list bar offers no Settings: %q", labels)
-	}
+}
+
+// tap clicks btn under the window's lock, then draws the frame that takes it and the
+// one after.
+func tap(u *ui, frame func() []string, btn *widget.Clickable) []string {
 	u.mu.Lock()
-	u.phone.settings.Click()
+	btn.Click()
 	u.mu.Unlock()
 	frame()
-	if labels := frame(); u.settings == nil || !slices.Contains(labels, "Done") {
-		t.Fatalf("the gear did not show the page: %q", labels)
-	}
+	return frame()
+}
+
+// back is Android's back key, and the frame that takes it.
+func back(r *input.Router, frame func() []string) {
 	r.Queue(key.Event{Name: key.NameBack, State: key.Press})
 	frame()
+}
+
+// The list bar's ⋮ opens a menu of message search, People and Settings (the profile
+// only when there are several); Settings fills the list's place, laid out for the
+// phone, and Android's back closes the menu, then the page.
+func TestThePhoneMenuReachesSettingsAndBackLeavesThem(t *testing.T) {
+	u, r, frame := phoneUI(t)
+	if labels := frame(); !slices.Contains(labels, "More") {
+		t.Fatalf("the list bar offers no menu: %q", labels)
+	}
+	labels := tap(u, frame, &u.phone.more)
+	if !slices.Contains(labels, "Search messages") || !slices.Contains(labels, "People") || !slices.Contains(labels, "Settings") ||
+		slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, "Profile") }) {
+		t.Fatalf("the menu shows %q", labels)
+	}
+	back(r, frame)
+	if u.phone.menu {
+		t.Fatal("back left the menu open")
+	}
+	tap(u, frame, &u.phone.more)
+	if labels := tap(u, frame, &u.phone.set); u.settings == nil || u.phone.menu || !slices.Contains(labels, "Done") {
+		t.Fatalf("Settings did not show the page: %q", labels)
+	}
+	back(r, frame)
 	if u.settings != nil {
 		t.Error("back left the page open")
+	}
+}
+
+// Search messages shows the field over the list, everywhere or in the place shown;
+// its hits take the list's place. Back puts away the hits, then the field.
+func TestThePhoneSearchesMessagesAndBackPutsItAway(t *testing.T) {
+	u, r, frame := phoneUI(t)
+	u.searchScope = scopeRoom // as search.room left it: a phone's list has no room beside it
+	frame()
+	tap(u, frame, &u.phone.more)
+	if labels := tap(u, frame, &u.phone.toSearch); !u.phone.seeking || !slices.Contains(labels, "Everywhere") {
+		t.Fatalf("no search field: %q", labels)
+	}
+	if tap(u, frame, &u.phone.scope); u.searchScope != scopeRow {
+		t.Fatalf("scope %v after one tap, want This place", u.searchScope)
+	}
+	if tap(u, frame, &u.phone.scope); u.searchScope != scopeAll {
+		t.Fatalf("scope %v after two taps, want Everywhere", u.searchScope)
+	}
+	u.mu.Lock()
+	u.search.SetText("hello")
+	u.runSearch(t.Context())
+	u.mu.Unlock()
+	settled(t, u, "the search answered", func() bool { return u.searching != nil && !u.searching.busy })
+	if labels := frame(); !slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, "Search failed") }) {
+		t.Fatalf("the hits are not listed: %q", labels)
+	}
+	back(r, frame)
+	if u.searching != nil || !u.phone.seeking {
+		t.Fatalf("first back: hits %v, field %v", u.searching != nil, u.phone.seeking)
+	}
+	back(r, frame)
+	if u.phone.seeking || u.search.Text() != "" {
+		t.Error("second back left the field")
+	}
+}
+
+// People opens from the menu, and back closes it.
+func TestThePhoneOpensPeopleAndBackClosesThem(t *testing.T) {
+	u, r, frame := phoneUI(t)
+	u.profiles = profileMenu{names: []string{"home", "work"}, current: "home"}
+	frame()
+	if labels := tap(u, frame, &u.phone.more); !slices.Contains(labels, "Profile: home") {
+		t.Fatalf("two profiles, no profile row: %q", labels)
+	}
+	tap(u, frame, &u.phone.toPeople)
+	if u.people == nil {
+		t.Fatal("People did not open")
+	}
+	back(r, frame)
+	if u.people != nil {
+		t.Error("back left People open")
 	}
 }
 
