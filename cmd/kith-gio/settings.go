@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -238,17 +240,22 @@ func (u *ui) settingsButton(ctx context.Context) layout.Widget {
 	return func(gtx C) D {
 		if u.nav.settings.Clicked(gtx) {
 			if u.settings == nil {
-				u.openSettings()
-				go u.readTheme(ctx, u.settings)
-				go u.readBridge(ctx, u.settings)
-				go u.readNetworks(ctx)
-				go u.readDevices(ctx)
+				u.showSettings(ctx)
 			} else {
 				u.settings = nil
 			}
 		}
 		return u.button(gtx, &u.nav.settings, "Settings", true, u.settings != nil)
 	}
+}
+
+// showSettings opens the page and reads what it shows from kithd.
+func (u *ui) showSettings(ctx context.Context) {
+	u.openSettings()
+	go u.readTheme(ctx, u.settings)
+	go u.readBridge(ctx, u.settings)
+	go u.readNetworks(ctx)
+	go u.readDevices(ctx)
 }
 
 // openSettings opens the page, the device file read afresh.
@@ -474,20 +481,24 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	rows = append(rows, u.codeRows(p)...)
 	rows = append(rows, u.settingRow(p, "reactions_scope"))
 	rows = append(rows, u.paletteRows(p)...)
-	return append(append(rows,
+	rows = append(append(rows,
 		head("Spelling"),
 		u.detail("Checked by kithd, with the dictionaries and your own words the terminal client uses."),
 		u.settingRow(p, "spell_underline"), u.settingRow(p, "rare_underline"), u.settingRow(p, "autocorrect"),
 		u.settingRow(p, "check_before_send"), u.settingRow(p, "rare_before_send"),
 		func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.find, "Find dictionaries for what I write", !p.busy, false) }),
-				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-				layout.Flexed(1, u.detail("reads every message kept here for its languages, and offers what they need")),
+			return u.row(gtx,
+				rigid(func(gtx C) D { return u.button(gtx, &p.find, "Find dictionaries for what I write", !p.busy, false) }),
+				rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+				grow(1, u.detail("reads every message kept here for its languages, and offers what they need")),
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), slices.Concat(u.windowRows(p), u.themeRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows(), u.importRows())...)
+	), slices.Concat(u.windowRows(p), u.themeRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
+	if picksFiles {
+		rows = append(rows, u.importRows()...)
+	}
+	return rows
 }
 
 // detail is a line in the muted color.
@@ -497,6 +508,80 @@ func (u *ui) detail(text string) layout.Widget {
 		l.Color = u.pal.muted
 		return l.Layout(gtx)
 	}
+}
+
+// cell is one part of a settings row: drawn at its own width, or with weight > 0
+// sharing what the row leaves.
+type cell struct {
+	w      layout.Widget
+	weight float32
+}
+
+func rigid(w layout.Widget) cell                { return cell{w: w} }
+func grow(weight float32, w layout.Widget) cell { return cell{w: w, weight: weight} }
+
+// row lays cells side by side, centered on one line; a phone's row wraps instead.
+func (u *ui) row(gtx C, cells ...cell) D {
+	if u.narrow {
+		return wrap(gtx, cells)
+	}
+	children := make([]layout.FlexChild, len(cells))
+	for i, c := range cells {
+		children[i] = layout.Rigid(c.w)
+		if c.weight > 0 {
+			children[i] = layout.Flexed(c.weight, c.w)
+		}
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// wrap lays cells left to right, each on the first line it fits, centered on that line;
+// a cell with a weight takes a line of its own, and a gap (no height) never starts one.
+// The lines are 4 dp apart.
+func wrap(gtx C, cells []cell) D {
+	width := gtx.Constraints.Max.X
+	type part struct {
+		call op.CallOp
+		size image.Point
+	}
+	var line []part
+	var lineW, y, w int
+	flush := func() {
+		if y > 0 {
+			y += gtx.Dp(4) // apart, as a tap target needs
+		}
+		h := 0
+		for _, p := range line {
+			h = max(h, p.size.Y)
+		}
+		x := 0
+		for _, p := range line {
+			t := op.Offset(image.Pt(x, y+(h-p.size.Y)/2)).Push(gtx.Ops)
+			p.call.Add(gtx.Ops)
+			t.Pop()
+			x += p.size.X
+		}
+		w, y, line, lineW = max(w, x), y+h, nil, 0
+	}
+	for _, c := range cells {
+		cg := gtx
+		cg.Constraints = layout.Constraints{Max: gtx.Constraints.Max}
+		if c.weight > 0 {
+			cg.Constraints.Min.X = width
+		}
+		m := op.Record(gtx.Ops)
+		size := c.w(cg).Size
+		call := m.Stop()
+		if len(line) > 0 && lineW+size.X > width {
+			flush()
+		}
+		if len(line) == 0 && size.Y == 0 {
+			continue
+		}
+		line, lineW = append(line, part{call, size}), lineW+size.X
+	}
+	flush()
+	return D{Size: image.Pt(w, y)}
 }
 
 // settingRow is a flag's row (a click turns it) or a word's (its choices, the one it
@@ -515,32 +600,32 @@ func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
 	}
 	btns := p.buttons(key, len(s.choices))
 	return func(gtx C) D {
-		children := []layout.FlexChild{layout.Rigid(material.Body1(u.th, s.label+"  ").Layout)}
+		cells := []cell{rigid(material.Body1(u.th, s.label+"  ").Layout)}
 		what := ""
 		for i, c := range s.choices {
 			if c.word == value {
 				what = c.what
 			}
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[i], c.word, !p.busy, c.word == value) })
 			}))
 		}
 		if what != "" {
-			children = append(children, layout.Rigid(u.detail("  "+what)))
+			cells = append(cells, rigid(u.detail("  "+what)))
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		return u.row(gtx, cells...)
 	}
 }
 
 // sendButtons is a rule's send, as three buttons, at on.
 func (u *ui) sendButtons(gtx C, btns *[3]widget.Clickable, on int, enabled bool) D {
-	children := make([]layout.FlexChild, len(sends))
+	cells := make([]cell, len(sends))
 	for j, name := range sends {
-		children[j] = layout.Rigid(func(gtx C) D {
+		cells[j] = rigid(func(gtx C) D {
 			return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[j], name, enabled, j == on) })
 		})
 	}
-	return layout.Flex{}.Layout(gtx, children...)
+	return u.row(gtx, cells...)
 }
 
 // ruleRows are [[display.read_rule]]: each rule's room and sender, its send and Remove;
@@ -557,20 +642,20 @@ func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
 			from = "from " + r.Sender
 		}
 		rows = append(rows, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, material.Body1(u.th, where+"  "+from).Layout),
-				layout.Rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleSend[i], sendOf(r), !p.busy) }),
-				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.ruleDrop[i], "Remove", !p.busy, false) }),
+			return u.row(gtx,
+				grow(1, material.Body1(u.th, where+"  "+from).Layout),
+				rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleSend[i], sendOf(r), !p.busy) }),
+				rigid(func(gtx C) D { return u.button(gtx, &p.ruleDrop[i], "Remove", !p.busy, false) }),
 			)
 		})
 	}
 	return append(rows, func(gtx C) D {
-		gap := layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleMatch, "room ID, space:, tag: or place:").Layout) }), gap,
-			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleSender, "sender ID (empty: anyone)").Layout) }), gap,
-			layout.Rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleNewBtns, p.ruleNew, true) }),
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addRule, "Add rule", !p.busy, false) }),
+		gap := rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
+		return u.row(gtx,
+			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleMatch, "room ID, space:, tag: or place:").Layout) }), gap,
+			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleSender, "sender ID (empty: anyone)").Layout) }), gap,
+			rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleNewBtns, p.ruleNew, true) }),
+			rigid(func(gtx C) D { return u.button(gtx, &p.addRule, "Add rule", !p.busy, false) }),
 		)
 	})
 }
@@ -593,11 +678,11 @@ func (u *ui) codeRows(p *settingsPage) []layout.Widget {
 		})
 	}
 	return append(rows, func(gtx C) D {
-		gap := layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.code, "shortcode").Layout) }), gap,
-			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.glyph, "emoji").Layout) }), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addCode, "Add shortcode", !p.busy, false) }),
+		gap := rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
+		return u.row(gtx,
+			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.code, "shortcode").Layout) }), gap,
+			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.glyph, "emoji").Layout) }), gap,
+			rigid(func(gtx C) D { return u.button(gtx, &p.addCode, "Add shortcode", !p.busy, false) }),
 		)
 	})
 }
@@ -612,13 +697,13 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 	return []layout.Widget{
 		u.detail(deviceSettings["reactions_static"].label + " (none: the built-in ones)"),
 		func(gtx C) D {
-			children := make([]layout.FlexChild, 0, len(static))
+			cells := make([]cell, 0, len(static))
 			for i, e := range static {
-				children = append(children, layout.Rigid(func(gtx C) D {
+				cells = append(cells, rigid(func(gtx C) D {
 					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &p.paletteDrop[i], e+" ×", !p.busy, false) })
 				}))
 			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			return u.row(gtx, cells...)
 		},
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -626,6 +711,7 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addPalette, "Add", !p.busy, false) }),
 			)
+
 		},
 	}
 }
@@ -639,17 +725,18 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 		},
 		u.detail("Kept by this window alone, not in device.toml. ctrl+= and ctrl+- zoom it, ctrl+0 sets it back."),
 		func(gtx C) D {
-			children := []layout.FlexChild{layout.Rigid(material.Body1(u.th, "Text size  ").Layout)}
+			cells := []cell{rigid(material.Body1(u.th, "Text size  ").Layout)}
 			for i, px := range fontSizes {
 				label := fmt.Sprintf("%d px", px)
 				if px == defaultScale.FontSize {
 					label += " (the default)"
 				}
-				children = append(children, layout.Rigid(func(gtx C) D {
+				cells = append(cells, rigid(func(gtx C) D {
 					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &p.sizes[i], label, true, px == now) })
 				}))
 			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			return u.row(gtx, cells...)
+
 		},
 	}
 }

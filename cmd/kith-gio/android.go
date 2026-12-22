@@ -37,6 +37,11 @@ const keyringless = true
 // Symbols is the only one with the reply arrow ↳ and the drop button's ✕.
 const faces = "Roboto, Noto Sans Hebrew, Noto Sans Symbols, sans-serif, emoji"
 
+// picksFiles: Android has no XDG portal to choose a file through, so Settings leaves out
+// Import a chat.
+// shortcut: no chat import on the phone; offer it once the Kotlin frame has a file picker.
+const picksFiles = false
+
 // child is the video window, which Android does not have: a video plays as audio.
 type child struct{}
 

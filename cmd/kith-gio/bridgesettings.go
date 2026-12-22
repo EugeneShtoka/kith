@@ -408,18 +408,18 @@ func (u *ui) bridgeRows(p *settingsPage) []layout.Widget {
 func (u *ui) bridgeRow(p *settingsPage, s *v1.ConfigSetting) []layout.Widget {
 	r := p.bridge.row(s.GetPath())
 	out := []layout.Widget{u.bridgeControl(p, s, r), func(gtx C) D {
-		children := []layout.FlexChild{layout.Rigid(material.Caption(u.th, settingLine(s)).Layout)}
+		cells := []cell{rigid(material.Caption(u.th, settingLine(s)).Layout)}
 		if s.GetValue() != nil {
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.reset, "Reset", !p.busy, false) })
 			}))
 		}
 		if s.GetDoc() != "" {
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.what, "What it does", true, r.showDoc) })
 			}))
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		return u.row(gtx, cells...)
 	}}
 	if r.showDoc && s.GetDoc() != "" {
 		out = append(out, u.detail(s.GetDoc()))
@@ -430,12 +430,12 @@ func (u *ui) bridgeRow(p *settingsPage, s *v1.ConfigSetting) []layout.Widget {
 // bridgeControl is a setting's control, by its kind.
 func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) layout.Widget {
 	now := inForce(s)
-	button := func(i int, label string, on bool) layout.FlexChild {
-		return layout.Rigid(func(gtx C) D {
+	button := func(i int, label string, on bool) cell {
+		return rigid(func(gtx C) D {
 			return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.choices[i], label, !p.busy, on) })
 		})
 	}
-	label := layout.Rigid(material.Body1(u.th, s.GetLabel()+"  ").Layout)
+	label := rigid(material.Body1(u.th, s.GetLabel()+"  ").Layout)
 	switch s.GetKind() {
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_TOGGLE:
 		r.choices = sized(r.choices, 1)
@@ -443,32 +443,32 @@ func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) l
 		if now.GetFlag() {
 			mark = "☑ "
 		}
-		return func(gtx C) D { return layout.Flex{}.Layout(gtx, button(0, mark+s.GetLabel(), false)) }
+		return func(gtx C) D { return u.row(gtx, button(0, mark+s.GetLabel(), false)) }
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_CHOICE:
 		words := choicesOf(s)
 		r.choices = sized(r.choices, len(words))
 		return func(gtx C) D {
-			children := []layout.FlexChild{label}
+			cells := []cell{label}
 			for i, w := range words {
-				children = append(children, button(i, cmp.Or(w, "none"), w == now.GetText()))
+				cells = append(cells, button(i, cmp.Or(w, "none"), w == now.GetText()))
 			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			return u.row(gtx, cells...)
 		}
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_LIST:
 		entries := now.GetList().GetEntries()
 		r.drop = sized(r.drop, len(entries))
 		return func(gtx C) D {
-			children := []layout.FlexChild{label}
+			cells := []cell{label}
 			for i, e := range entries {
-				children = append(children, layout.Rigid(func(gtx C) D {
+				cells = append(cells, rigid(func(gtx C) D {
 					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.drop[i], e+" ×", !p.busy, false) })
 				}))
 			}
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(200), gtx.Dp(200)
 				return u.field(gtx, u.editor(&r.entry, "add, then Enter").Layout)
 			}))
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			return u.row(gtx, cells...)
 		}
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_UNSPECIFIED, v1.ConfigSettingKind_CONFIG_SETTING_KIND_NUMBER,
 		v1.ConfigSettingKind_CONFIG_SETTING_KIND_DURATION, v1.ConfigSettingKind_CONFIG_SETTING_KIND_TEXT:
@@ -478,7 +478,7 @@ func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) l
 
 // bridgeEntry is a typed setting's control (a number, a length of time, text), set on
 // Enter.
-func (u *ui) bridgeEntry(s *v1.ConfigSetting, r *bridgeRow, label layout.FlexChild) layout.Widget {
+func (u *ui) bridgeEntry(s *v1.ConfigSetting, r *bridgeRow, label cell) layout.Widget {
 	shown := ""
 	switch x := inForce(s).GetValue().(type) {
 	case *v1.ConfigValue_Number:
@@ -496,16 +496,17 @@ func (u *ui) bridgeEntry(s *v1.ConfigSetting, r *bridgeRow, label layout.FlexChi
 	}[s.GetKind()]
 	hint = cmp.Or(hint, "then Enter")
 	return func(gtx C) D {
-		children := []layout.FlexChild{label, layout.Rigid(func(gtx C) D {
+		cells := []cell{label, rigid(func(gtx C) D {
 			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)
 			return u.field(gtx, u.editor(&r.entry, hint).Layout)
 		})}
 		if r.problem != "" {
-			children = append(children, layout.Rigid(func(gtx C) D {
+			cells = append(cells, rigid(func(gtx C) D {
 				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, material.Caption(u.th, r.problem).Layout)
 			}))
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		return u.row(gtx, cells...)
+
 	}
 }
 
