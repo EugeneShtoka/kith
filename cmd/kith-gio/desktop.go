@@ -31,6 +31,9 @@ const faces = "sans-serif, emoji"
 // picksFiles: a desktop chooses a file through internal/filedialog.
 const picksFiles = true
 
+// notifyHere posts nothing on a desktop: kith-notify shows its notifications.
+func (*ui) notifyHere(context.Context) {}
+
 // joinFirst asks nothing on a desktop: `kith join`, or the desktop window's Join a
 // bridge, joins one.
 func joinFirst(*app.Window, string) error { return nil }

@@ -237,6 +237,7 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 				close(followed)
 			}()
 			go ui.presenting(inProfile)
+			go ui.notifyHere(inProfile)
 			if !streaming {
 				streaming = true
 				go func() {
