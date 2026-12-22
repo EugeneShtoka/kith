@@ -61,6 +61,8 @@ type phone struct {
 	menu, seeking                      bool
 	toSearch, toPeople, toProfile, set widget.Clickable
 	scope                              widget.Clickable // the search field's Everywhere or This place
+	sheet                              *sheet           // a message's or a room's actions, held open
+	heldPress                          time.Time        // the press that opened it, whose click is no tap
 	leave                              widget.Clickable // the room header's ←
 	places                             layout.List
 	// latest is each room's newest message, the rows' previews; asked once, then kept
@@ -73,6 +75,7 @@ type phone struct {
 func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 	u.phoneBack(gtx)
 	u.phoneMenu(ctx, gtx)
+	u.sheetClicks(ctx, gtx)
 	u.phonePlaces(gtx)
 	if !u.phone.asked && u.rooms != nil {
 		u.phone.asked = true
@@ -83,13 +86,17 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 	}
 	if u.phone.roomShown && u.current != "" {
 		u.topHeight = 0
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				banner := u.layoutBanner(gtx)
 				u.topHeight = banner.Size.Y
 				return banner
 			}),
 			layout.Flexed(1, func(gtx C) D { return u.layoutRoom(ctx, gtx) }))
+		if u.phone.sheet != nil {
+			u.layoutSheet(gtx)
+		}
+		return dims
 	}
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
@@ -116,20 +123,23 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 		}),
 		layout.Rigid(u.layoutPlaceBar),
 	)
-	if u.phone.menu {
+	switch {
+	case u.phone.menu:
 		u.layoutPhoneMenu(gtx)
+	case u.phone.sheet != nil:
+		u.layoutSheet(gtx)
 	}
 	return dims
 }
 
-// phoneBack takes back, the room header's ← or Android's: it closes the ⋮ menu, else a
-// person's card, else People, else the Settings page, else the open thread, else the
-// room, else the search's hits, else its field, else the Go to field. With none of them,
-// back is left to Android.
+// phoneBack takes back, the room header's ← or Android's: it closes the ⋮ menu or a
+// held sheet, else a person's card, else People, else the Settings page, else the open
+// thread, else the room, else the search's hits, else its field, else the Go to field.
+// With none of them, back is left to Android.
 func (u *ui) phoneBack(gtx C) {
 	back := u.phone.leave.Clicked(gtx)
 	p := &u.phone
-	if p.menu || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || p.filtering {
+	if p.menu || p.sheet != nil || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || p.filtering {
 		for {
 			ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 			if !ok {
@@ -146,6 +156,8 @@ func (u *ui) phoneBack(gtx C) {
 	switch {
 	case p.menu:
 		p.menu = false
+	case p.sheet != nil:
+		p.sheet = nil
 	case u.person != nil:
 		u.closePerson()
 	case u.people != nil:
@@ -232,19 +244,22 @@ func (u *ui) phoneMenu(ctx context.Context, gtx C) {
 // config has more than one.
 func (u *ui) layoutPhoneMenu(gtx C) {
 	p := &u.phone
-	row := func(btn *widget.Clickable, label string) layout.FlexChild {
-		return layout.Rigid(func(gtx C) D {
-			return u.cardRow(gtx, btn, false, func(gtx C) D {
-				return layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, material.Body1(u.th, label).Layout) // a finger's height
-			})
-		})
-	}
+	row := u.menuRow
 	u.layoutCard(gtx, &p.shut, &p.card, func(gtx C) D {
 		rows := []layout.FlexChild{row(&p.toSearch, "Search messages"), row(&p.toPeople, "People")}
 		if len(u.profiles.names) > 1 {
 			rows = append(rows, row(&p.toProfile, "Profile: "+u.profiles.current))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(rows, row(&p.set, "Settings"))...)
+	})
+}
+
+// menuRow is a row of the ⋮ menu or a sheet, a finger's height.
+func (u *ui) menuRow(btn *widget.Clickable, label string) layout.FlexChild {
+	return layout.Rigid(func(gtx C) D {
+		return u.cardRow(gtx, btn, false, func(gtx C) D {
+			return layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, material.Body1(u.th, label).Layout)
+		})
 	})
 }
 
