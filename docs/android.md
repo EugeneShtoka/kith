@@ -12,6 +12,11 @@ kithd on another machine, joined the way `kith join` joins a laptop
   everything the desktop window's page has but Import a chat, which needs a file picker
   the phone does not have yet. Back closes each of them; it is also the way back through
   rooms, which the desktop's ← → walk.
+- **Hold a message** for half a second for what the keys do to it: reply, react, copy its
+  text or a link, open a link, vote, view, play or save its file, open or start a thread,
+  its edit history, and on your own, edit and delete. **Hold a room's row** to mark it
+  read or unread, name it, file it into a space or tag, or open the person's card in a
+  direct chat.
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
 - **The device key is a file** in the app's private storage, not held by Keystore.
