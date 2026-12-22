@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/db"
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/mediaarchive"
 	"github.com/EugeneShtoka/kith/internal/mesh"
 )
 
@@ -112,6 +114,9 @@ type Made struct {
 // file is a file to put in a backup: its name there, and where it is.
 type file struct {
 	name, path string
+	// link is the name of an earlier file this one is under a second name (the media
+	// archive's copies of the same bytes share a file), written as a link to it.
+	link string
 }
 
 // Create writes a backup of src to out, a file that must not exist, encrypted to the
@@ -177,6 +182,7 @@ func CreateMedia(ctx context.Context, dir string, cacheKey []byte, out string, t
 	if err != nil {
 		return Made{}, err
 	}
+	linkShared(files)
 	if mkErr := os.MkdirAll(filepath.Dir(out), 0o700); mkErr != nil {
 		return Made{}, fmt.Errorf("backup: %w", mkErr)
 	}
@@ -270,6 +276,29 @@ func mediaFiles(dir, prefix string) ([]file, error) {
 		}
 	}
 	return files, nil
+}
+
+// linkShared marks each plain copy among files that is an earlier one's file under a
+// second name, to go in as a link to it. A sealed copy is sealed as its own name, so
+// is never one.
+func linkShared(files []file) {
+	type first struct {
+		info os.FileInfo
+		name string
+	}
+	bySize := map[int64][]first{}
+	for i, f := range files {
+		info, err := os.Stat(f.path)
+		if err != nil || strings.HasSuffix(f.name, mediaarchive.SealedExt) {
+			continue // one that does not read fails when it is copied
+		}
+		same := bySize[info.Size()]
+		if at := slices.IndexFunc(same, func(o first) bool { return os.SameFile(o.info, info) }); at >= 0 {
+			files[i].link = same[at].name
+			continue
+		}
+		bySize[info.Size()] = append(same, first{info, f.name})
+	}
 }
 
 // snapshotCache copies the cache (under cacheKey) beside it, the same disk and as
@@ -390,8 +419,15 @@ func writeEntries(ctx context.Context, tw *tar.Writer, files []file, cacheKey []
 }
 
 // copyFile writes one file into the archive, keeping its permission bits and its time
-// (which the picture cache trims by).
+// (which the picture cache trims by); one under a second name, as a link to the first,
+// taking no bytes.
 func copyFile(ctx context.Context, tw *tar.Writer, f file) (int64, error) {
+	if f.link != "" {
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeLink, Name: f.name, Linkname: f.link, Mode: 0o600}); err != nil {
+			return 0, fmt.Errorf("backup: %s: %w", f.name, err)
+		}
+		return 0, nil
+	}
 	in, err := os.Open(f.path) // #nosec G304 -- a file of this config's own storage
 	if err != nil {
 		return 0, fmt.Errorf("backup: %w", err)

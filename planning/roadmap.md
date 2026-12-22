@@ -123,6 +123,14 @@ small and ships on its own.
   binary opening the migrated cache rebuilds it (docs/database.md), so the release
   says not to go back, and the copy kept aside is checked before the upgrade.
   `sender_name` stays: it names a sender who is no member of the room.
+- **Encrypted archive copies of the same bytes share one file too** (design and plan
+  first). Plain copies already do: a video reposted in many messages is one file, each
+  message's name a hard link to it. A sealed copy (`encrypt_media`) is bound to its own
+  name (the name is the cipher's additional data), so two messages cannot share one.
+  The design picks how a shared sealed body is named and bound (by its content's hash,
+  with a per-message pointer, or a sealed index), what a restore on another machine
+  re-seals, how turning `encrypt_media` on or off moves a shared copy, and how a copy
+  deleted by hand frees its space; it keeps "one copy cannot pass for another's".
 
 ### Remote clients
 
