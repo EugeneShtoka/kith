@@ -49,7 +49,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if err := run(w, backend, local, pal, dev, devicePath, cmds, menu, *measure, domain.RoomID(*room), domain.EventID(*play)); err != nil {
+		if err := run(w, backend, local, pal, dev, *configPath, devicePath, cmds, menu, *measure, domain.RoomID(*room), domain.EventID(*play)); err != nil {
 			log.Fatal(err)
 		}
 		os.Exit(0)
@@ -198,7 +198,7 @@ func attachBridge(path string, b config.Bridge) (config.Config, domain.Storage, 
 // to start in, or that the person is asked first. The link to kithd, its streams and the
 // tray outlive a move; everything else the window holds is the profile's, and starts
 // over in a new ui.
-func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string, cmds commandsAt, menu profileMenu, measure bool, room domain.RoomID, play domain.EventID) error {
+func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, configPath, devicePath string, cmds commandsAt, menu profileMenu, measure bool, room domain.RoomID, play domain.EventID) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var tray *tray
@@ -210,7 +210,7 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	var left *ui // the ui of the profile moved from
 	for {
 		ui := newUI(w, backend, local, pal, dev, devicePath)
-		ui.cmds, ui.profiles, ui.scale = cmds, menu, scale
+		ui.cmds, ui.profiles, ui.scale, ui.configPath = cmds, menu, scale, configPath
 		if left != nil {
 			left.handOn(ui)
 			left = nil

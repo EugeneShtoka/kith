@@ -163,7 +163,14 @@ its colors. Its Accounts sign a network account in again or set a new one up, as
 a QR code with the other way it offers), a new account written into the bridge's config
 through kithd onto another writer's change, the login canceled in kithd when it is here or
 after 15 minutes. It signs an account out from its own space, asking first whether its rooms
-and their history go too.
+and their history go too. Its Devices list the devices paired with kithd, each unpaired after
+asking; Pair a device shows the kith://pair line and its QR code, then the device that
+answered with the six digits both show, to confirm or refuse; Join a bridge reads a pasted
+line, asks with the bridge it names, and joins as `kith join` does, showing the digits to
+compare. Its Import a chat brings a phone's chat export (WhatsApp's) into a chat's
+history, as the TUI's `:import`: the file chosen and read by kithd in this machine's zone, a
+chat it offers or any other found by name, each name taken as a member or as written, then
+what is older than the chat's oldest message imported.
 
 ## Build and run
 
