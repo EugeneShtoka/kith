@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os/exec"
 
 	"gioui.org/app"
 )
@@ -28,3 +30,12 @@ func askedToOpen(string) {}
 
 // followScheme follows the desktop portal's color-scheme.
 func followScheme(ctx context.Context) (scheme, <-chan scheme) { return followPortal(ctx) }
+
+// openURI hands href to xdg-open, which opens it in the desktop's browser or mail app.
+func openURI(href string) error {
+	// #nosec G204 -- xdg-open, one argument and no shell; openLink lets only http(s) and mailto through
+	if err := exec.CommandContext(context.Background(), "xdg-open", href).Run(); err != nil {
+		return fmt.Errorf("xdg-open: %w", err)
+	}
+	return nil
+}

@@ -77,7 +77,8 @@ func (u *ui) useLink(ctx context.Context, gtx C, copyIt bool, link string) {
 		case err != nil:
 			u.say("Could not follow the link: " + err.Error())
 		case web:
-			openLink(link)
+			u.openLink(link)
+
 		}
 	}()
 }
