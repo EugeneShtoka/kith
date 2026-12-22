@@ -3,13 +3,11 @@
 package main
 
 import (
-	"context"
 	"image"
 	"image/color"
 	"io"
 	"log"
 	"net/url"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -120,7 +118,7 @@ func (u *ui) layoutText(gtx C, st *msgState, m domain.Message, body string) D {
 		if !ok {
 			break
 		}
-		go openLink(link)
+		go u.openLink(link)
 	}
 	txt, spans := drawn(m, body)
 	fg := u.pal.text
@@ -132,16 +130,17 @@ func (u *ui) layoutText(gtx C, st *msgState, m domain.Message, body string) D {
 	return ts.Layout(gtx)
 }
 
-// openLink opens a web or mail link in the person's browser. Links come from other
-// people, so only those schemes go to xdg-open, never a file or a handler's.
-func openLink(href string) {
+// openLink opens a web or mail link in the person's browser, saying so when it cannot.
+// Links come from other people, so only those schemes are opened, never a file or a
+// handler's.
+func (u *ui) openLink(href string) {
 	if !webOrMail(href) {
 		log.Printf("not opening %q: only web and mail links open", href)
 		return
 	}
-	// #nosec G204 -- xdg-open, one argument and no shell; webOrMail let only http(s) and mailto through
-	if err := exec.CommandContext(context.Background(), "xdg-open", href).Run(); err != nil {
+	if err := openURI(href); err != nil {
 		log.Printf("opening %s: %v", href, err)
+		u.say("Could not open the link: " + err.Error())
 	}
 }
 

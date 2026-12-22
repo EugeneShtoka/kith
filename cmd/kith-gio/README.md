@@ -1,8 +1,12 @@
 # kith-gio
 
+![The Gio window: the rail, the room list and a group chat with reactions, replies and a right-to-left message (every name made up)](../../docs/images/desktop.png)
+
 kith's desktop window drawn by [Gio](https://gioui.org), to replace the Electron one. It began
-as a spike to measure what a native window costs; what it still lacks against the desktop is
-being built out.
+as a spike to measure what a native window costs, and now does what the desktop does, except
+on Wayland (raising the window for a link handed to it, playing a video in place) and a gap
+after color emoji; see Found, below. The Electron window goes once the two have been compared
+side by side.
 
 It attaches to the local kithd as the terminal client does (`daemon.Remote`, no kith-relay)
 and looks like the desktop: its theme from `[gui.theme]` (the device's over the shared), the
@@ -220,8 +224,6 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   give a widget's window position, so inline would mean tracking offsets through the list.
   **Wayland has no `--wid`**: in place there needs a subsurface, or libmpv's render API
   drawing into a texture Gio can show, which Gio does not expose.
-- **Selection is per message.** `widget.Selectable` selects inside one label; selecting
-  across messages, as a browser does, has to be written.
 - **Gio's rich text could not select, and dropped color emoji.** `gioui.org/x/richtext`
   sits on `x/styledtext`, which shapes each styled run apart and keeps no glyph positions,
   so there is nothing to hit-test; it also paints only glyph outlines, so bitmap emoji

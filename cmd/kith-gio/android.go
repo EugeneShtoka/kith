@@ -52,7 +52,13 @@ func (*child) id() uint64           { return 0 }
 func (*child) move(image.Rectangle) {}
 func (*child) close()               {}
 
-func (*ui) takeView(event.Event) {}
+// takeView reads the phone's night mode again with each view Android hands over: a
+// switch of it rebuilds the activity, and the view with it.
+func (u *ui) takeView(e event.Event) {
+	if _, ok := e.(app.AndroidViewEvent); ok {
+		u.useScheme(phoneScheme())
+	}
+}
 
 // links carries a kith:// link the app was asked to open to the join screen, which
 // joining wakes to read it.
