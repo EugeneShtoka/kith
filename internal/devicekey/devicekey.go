@@ -153,8 +153,8 @@ func Parse(text []byte) (*ecdsa.PrivateKey, error) {
 const certLifetime = 50 * 365 * 24 * time.Hour
 
 // Certificate is a self-signed certificate for key, for either end of a TLS
-// connection.
-func Certificate(key *ecdsa.PrivateKey) (tls.Certificate, error) {
+// connection; key may be one that never leaves a hardware keystore.
+func Certificate(key crypto.Signer) (tls.Certificate, error) {
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("devicekey: serial: %w", err)
