@@ -117,7 +117,11 @@ and the cache do).
 2. **The frame**: `android/` with Gradle and the Kotlin shell, a Go main built by
    `gogio` into an AAR, the device key in Keystore and a Go `crypto.Signer` over it whose
    ID matches what `internal/devicekey` computes for the same public key; a CI job that
-   builds the APK and runs the shell's and the Go main's tests.
+   builds the APK and runs the shell's and the Go main's tests. Built: the Gradle shell,
+   the AAR and the CI job (`make android-check`); the shell hosts Gio's own `GioActivity`,
+   which alone takes the links the app is opened with. The Keystore key: the shell's
+   `DeviceKey` (P-256, `DIGEST_NONE`, StrongBox when it signs so) and a Go `crypto.Signer`
+   over JNI; a phone paired with a file key before keeps it.
 3. **Join**: scan or paste a `kith://pair` URI, the six digits, the bridge kept;
    choosing a profile.
 4. **The proxy as a package**: kith-proxy's routing, held answers and failover move from

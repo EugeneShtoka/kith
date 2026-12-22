@@ -25,7 +25,9 @@ kithd on another machine, joined the way `kith join` joins a laptop
   direct chat.
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
-- **The device key is a file** in the app's private storage, not held by Keystore.
+- **The device key is in Android Keystore** (in StrongBox where the phone has one) and
+  never leaves it. A phone that paired with an earlier build keeps the file key it paired
+  with, in the app's private storage, until its data is cleared and it pairs again.
 - **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays,
   the dock's Pause and Play pause and go on, and Close stops; skip and speed are
   [keys.player], so only from a keyboard attached to the phone.
@@ -39,8 +41,14 @@ export JAVA_HOME=~/.local/opt/jdk-17 ANDROID_HOME=~/.local/opt/android-sdk
 make apk            # kith.apk, for arm64 phones and x86_64 emulators
 ```
 
+`gogio` builds the window and kith's Go client into `android/app/libs/kith.aar`, and the
+Gradle project in `android/` packages it with the app's manifest and the launcher icon
+(`cmd/kith-gio/appicon.png`). The Gradle wrapper fetches Gradle and the Android Gradle
+plugin on the first build.
+
 The first build makes a signing key in `~/.local/share/kith-android/debug.keystore`;
-later builds sign with it, so installing one updates the app in place.
+later builds sign with it, so installing one updates the app in place, an APK `gogio`
+built before the Gradle shell included.
 
 ## Install it
 

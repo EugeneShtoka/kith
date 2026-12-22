@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gio's own activity hosts the window: its GioView takes the links the app is opened
+     with only from it (onIntentEvent is not public). Backups and transfers are off: the
+     cache and its sealing key stay in the app's private files (design-android.md, decision 2). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="kith">
+        <activity
+            android:name="org.gioui.GioActivity"
+            android:configChanges="screenSize|screenLayout|smallestScreenSize|orientation|keyboardHidden"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:theme="@style/Theme.GioApp"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kith" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

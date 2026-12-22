@@ -14,8 +14,8 @@ static void pushFrame(JNIEnv *env) { (*env)->PushLocalFrame(env, 16); }
 static void popFrame(JNIEnv *env) { (*env)->PopLocalFrame(env, NULL); }
 
 // failed clears the pending Java exception and returns its text, for the caller to free;
-// NULL when there is none.
-static char *failed(JNIEnv *env) {
+// NULL when there is none. Not static: devicekey_android.go's C calls it too.
+char *failed(JNIEnv *env) {
 	jthrowable t = (*env)->ExceptionOccurred(env);
 	if (t == NULL) return NULL;
 	(*env)->ExceptionClear(env);
@@ -191,7 +191,7 @@ func (p *player) end() {
 }
 
 // jvm runs f on this thread attached to the JVM, in a local frame of its own; the text f
-// returns, freed here, is the error.
+// returns, freed here, is the error. The device key (devicekey_android.go) calls it too.
 func jvm(f func(env *C.JNIEnv) *C.char) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

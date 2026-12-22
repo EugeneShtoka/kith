@@ -20,16 +20,9 @@ import (
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/devicekey"
-	"github.com/EugeneShtoka/kith/internal/keystore"
 	"github.com/EugeneShtoka/kith/internal/pairing"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
-
-// keyringless: Android has no keyring, so the device key is a file in the app's private
-// storage, which only the app can read (design-android.md, decision 2).
-// shortcut: the key is readable by the app's own process, not held by Keystore; sign
-// through Keystore over JNI in design-android.md step 2.
-const keyringless = true
 
 // faces names Android's own fonts: the theme's shaper holds only system fonts, and go-text
 // knows neither Roboto nor a Hebrew font, so sans-serif alone is Noto Sans CJK, which
@@ -195,7 +188,7 @@ func joinBridge(path string, inv pairing.Invite, digits func(string)) error {
 	if err != nil {
 		return err
 	}
-	key, err := keystore.LoadOrCreateDeviceKey(keystore.DeviceStore(storage, "client-device"), allowFile || keyringless)
+	key, err := clientKey(storage, allowFile)
 	if err != nil {
 		return fmt.Errorf("this phone's device key: %w", err)
 	}
