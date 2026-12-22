@@ -36,7 +36,7 @@ func groupRooms(ctx context.Context, account string, groups []*types.GroupInfo, 
 	members := make(map[domain.RoomID][]domain.Member, len(groups))
 	for _, g := range groups {
 		id := roomID(account, g.JID)
-		room := domain.Room{ID: id, Name: g.Name, Topic: g.Topic}
+		room := domain.Room{ID: id, Name: g.Name, Topic: g.Topic, MemberCount: len(g.Participants)}
 		list := make([]domain.Member, 0, len(g.Participants))
 		for i := range g.Participants {
 			p := &g.Participants[i]

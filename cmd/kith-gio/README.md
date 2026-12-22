@@ -30,7 +30,9 @@ composer with a ✕ to drop it. Clicking an image shows it over
 the window (Esc or a click closes it), a right-click copies a message, and the room list
 reorders as messages arrive. Under each room the list has a row for each thread with unread
 replies, as `[display.threads]` caps them (a "+N more" row lists the rest), and for the
-thread open, which keeps its row once read; a thread read here sends its own receipt.
+thread open, which keeps its row once read; with `in_room_list = "all"` every thread kithd
+knows in the room, each room asking once and again when opened. A thread read here sends
+its own receipt.
 Opening a thread's row opens it beside its room, and `z a` or the room's ▾ folds its
 threads away, kept in the device file as the TUI and the desktop keep them. A poll shows
 each answer's tally and share, yours marked; clicking an answer votes it (several are
@@ -76,7 +78,7 @@ are `[keys.completion]`'s. `/` at the start offers the commands the window does:
 `/topic`, `/shortcut` (a `[[keys.jump]]` written to the device file, to the room or, Tab in its prompt, the rail's selected space or tag, as the TUI's) and `/replacement`;
 then the commands folder's that run in the room (`commands.go`), which the window runs
 itself as the TUI does, argument and all, their output going where their `[[command]]`
-says. The TUI's others say so, `//` sends one slash, and any other slash word is a message.
+says; its `keys` run it in the open room, outside a text field. The TUI's others say so, `//` sends one slash, and any other slash word is a message.
 The Poll button opens the desktop's form for one. Emoji opens the reaction picker to put an
 emoji at the caret; Later opens a form sending the words at a clock time or after a delay
 (read as `/at` and `/in` are; Queued here lists the room's queue); and while `[composer]
@@ -95,7 +97,8 @@ kithd can hand it links (`kith --open`, a link opened from any window): daemon.R
 its link stream under a client id kept for the run, and the window says which room it has
 open (Present) as that changes and when it gets the focus, so a link goes to it when it
 has the link's chat open or was used last. A link it is handed opens the chat it names
-among the profile's rooms (the first, as the desktop takes), at the message it names once
+among the profile's rooms (where several accounts are in it, the network's default
+among them, else the account asked for, as the TUI's), at the message it names once
 loaded, and raises the window (X11; Wayland has no raise without xdg-activation).
 
 A banner under the toolbar says how the window reaches kithd, as the desktop's does
@@ -226,8 +229,12 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   this was found upstream. `seltext/` is styledtext's layout (Unlicense OR MIT) keeping
   each grapheme cluster's bytes and box: drag to select (across lines and styles),
   Ctrl+C / Ctrl+A, clickable links, backgrounds, underline, strikethrough, bitmap emoji.
-  Every message draws with it; written so it could go upstream to gio-x. Selection is
-  per message still, and right-to-left text selects by cluster boxes, not yet visually.
+  Every message draws with it; written so it could go upstream to gio-x. A drag from one
+  message's text into another's selects across them (`span.go`): Gio gives a drag only
+  to what was under the press, so the timeline takes it and finds the text under the
+  pointer by where each was drawn; Ctrl+C copies it all, a line between messages. Only in
+  the main timeline, and a drag past its edge does not scroll it. Right-to-left text
+  selects by cluster boxes, not yet visually.
 - **Slack shortcodes** are converted here for now; kithd's Slack adapter is to do it for
   every client, after which `shortcodes()` goes.
 - **Gio does not report the desktop's color scheme**, so the window asks the desktop portal
@@ -236,7 +243,4 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   specific filter, so the window-wide key reader runs last: anything earlier (an editor's
   arrows and Backspace, the picker's Esc) keeps its own keys.
 - **Not done here:** the thread composer has no reply or edit, so a thread's draft written
-  elsewhere answering a message loses that when typed in here; a folder command's
-  `[keys]` binding (the TUI's script keys); `in_room_list = "all"` lists
-  only the threads `"unread"` does, as kithd's thread list is not read per room; a link handed over picks the
-  first chat it names where the TUI asks which account.
+  elsewhere answering a message loses that when typed in here.

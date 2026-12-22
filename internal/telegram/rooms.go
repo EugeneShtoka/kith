@@ -181,7 +181,7 @@ func (l *listing) room(self int64, e dialog) (domain.Room, *domain.Member, bool)
 		if !ok || c.Left || c.Deactivated || c.MigratedTo != nil {
 			return room, nil, false
 		}
-		room.ID, room.Name = roomID(self, -p.ChatID), c.Title
+		room.ID, room.Name, room.MemberCount = roomID(self, -p.ChatID), c.Title, c.ParticipantsCount
 		l.photos[room.ID] = photo{peer: p, id: chatPhoto(c.Photo)}
 		return room, nil, true
 	case *tg.InputPeerChannel:
@@ -191,6 +191,7 @@ func (l *listing) room(self int64, e dialog) (domain.Room, *domain.Member, bool)
 		}
 		l.hashes.channels[p.ChannelID] = p.AccessHash
 		room.ID, room.Name, room.Forum = roomID(self, -(channelMark+p.ChannelID)), c.Title, c.Forum
+		room.MemberCount, _ = c.GetParticipantsCount() // not always sent with the chat list
 		room.Handle = channelHandle(c)
 		l.photos[room.ID] = photo{peer: p, id: chatPhoto(c.Photo)}
 		return room, nil, true
@@ -283,7 +284,11 @@ func (a *Adapter) list(ctx context.Context, account Account, gen int, self int64
 			continue
 		}
 		topics[forum] = got
-		l.rooms = append(l.rooms, topicRooms(self, forum, got.topics)...)
+		members := 0
+		if at := slices.IndexFunc(l.rooms, func(r domain.Room) bool { return r.ID == roomID(self, forum) }); at >= 0 {
+			members = l.rooms[at].MemberCount
+		}
+		l.rooms = append(l.rooms, topicRooms(self, forum, members, got.topics)...)
 	}
 	if err := a.save(ctx, self, l, fetched); err != nil {
 		return nil, err

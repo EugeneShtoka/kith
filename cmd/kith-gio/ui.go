@@ -25,6 +25,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -73,6 +74,7 @@ type ui struct {
 	placeBtns []widget.Clickable // the switcher's rail rows, by row
 	filter    widget.Editor
 	rail      rail
+	known     map[domain.RoomID][]domain.Thread // ListThreads' last answer per room, each asked once (in_room_list = "all")
 	unread    map[domain.RoomID]domain.Unread
 	local     bool // badges count cached messages, not the server's notifications
 	focused   bool
@@ -206,6 +208,8 @@ type timeline struct {
 	quotes       map[domain.EventID]*domain.Message // messages outside msgs a reply or the thread names, as FetchEvent read them; nil while asked
 	pictures     map[string]string                  // each sender's picture version
 	slots        map[string]int                     // sender color slots, kithd's then this window's
+	boxes        map[domain.EventID]image.Rectangle // each message's text in the list, as drawn last
+	span         spanRun                            // a selection running across messages
 	drawn        bool
 	list         widget.List
 	sel          domain.EventID // the main timeline's cursor
@@ -253,6 +257,7 @@ func (u *ui) useSettings(pal palette, dev config.Device) {
 	keys := dev.Keys
 	u.pal, u.device, u.keyConf, u.display = pal, dev, keys, dev.Display
 	u.keymap, u.jumps, u.helpRows = newKeymap(keys, actions), keys.Jump, helpRows(keys)
+	u.keymap.bindCommands(dev.UserCommands)
 	u.markdown, u.spellConf, u.completeConf = dev.Composer.MarkdownEnabled(), dev.Spell, dev.Complete
 	u.spellKeys = pressesOf(keys, spellPaths)
 	u.ghostKeys = pressesOf(keys, []string{"insert.complete", "insert.complete_all"})
@@ -539,6 +544,7 @@ func (u *ui) loadThreads(ctx context.Context, room domain.RoomID) {
 	if u.timeline.room == room {
 		u.timeline.threads = by
 	}
+	u.knowThreads(room, threads)
 	u.mu.Unlock()
 	u.w.Invalidate()
 }
@@ -1127,6 +1133,7 @@ func (u *ui) layoutRooms(ctx context.Context, gtx C) D {
 	if len(u.placeBtns) != len(u.rail.rows) {
 		u.placeBtns = make([]widget.Clickable, len(u.rail.rows))
 	}
+	u.askThreads(ctx, shown)
 	rows := u.listRows(shown)
 	cursor := u.cursorRow(rows)
 	// The open thread's row, when listed, is the one selected; else the open room's.
@@ -1558,9 +1565,17 @@ func (u *ui) layoutTimeline(ctx context.Context, gtx C) D {
 	if t.jump != "" {
 		u.seek(ctx)
 	}
+	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &t.span) // under every message: the drags of a span (span.go)
+	u.spanEvents(gtx, t)
+	heights := map[int]int{}
 	dims := material.List(u.th, &t.list).Layout(gtx, len(t.shown), func(gtx C, k int) D {
-		return u.layoutMessage(ctx, gtx, t, t.shown, k, false)
+		d := u.layoutMessage(ctx, gtx, t, t.shown, k, false)
+		heights[k] = d.Size.Y
+		return d
 	})
+	area.Pop()
+	t.textBoxes(heights)
 	if len(t.msgs) > 0 {
 		t.drawn = true
 	}
@@ -1581,18 +1596,19 @@ func (u *ui) layoutMessage(ctx context.Context, gtx C, t *timeline, list []int, 
 		prev = list[k-1]
 	}
 	st := t.stateOf(m.ID)
+	st.rowsY, st.textSize = 0, image.Point{}
 	newDay := prev < 0 || !sameDay(t.msgs[prev].Timestamp, m.Timestamp)
 	newSince := !inThread && prev >= 0 && t.msgs[prev].ID == t.unreadFrom && u.display.ShowUnreadLine()
 	head := newDay || newSince || t.msgs[prev].Sender != m.Sender ||
 		m.Timestamp.Sub(t.msgs[prev].Timestamp) > 10*time.Minute
 	var rows []layout.FlexChild
 	if newDay {
-		rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutDay(gtx, m.Timestamp) }))
+		rows = append(rows, stacked(&st.rowsY, func(gtx C) D { return u.layoutDay(gtx, m.Timestamp) }))
 	}
 	if newSince {
-		rows = append(rows, layout.Rigid(u.layoutNew))
+		rows = append(rows, stacked(&st.rowsY, u.layoutNew))
 	} else if head && !newDay {
-		rows = append(rows, layout.Rigid(func(gtx C) D {
+		rows = append(rows, stacked(&st.rowsY, func(gtx C) D {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
 				size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(1))
 				paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Max: size}.Op())
@@ -1602,10 +1618,10 @@ func (u *ui) layoutMessage(ctx context.Context, gtx C, t *timeline, list []int, 
 	}
 	var body []layout.FlexChild
 	if head {
-		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutSenderLine(gtx, t, m) }))
+		body = append(body, stacked(&st.bodyY, func(gtx C) D { return u.layoutSenderLine(gtx, t, m) }))
 	}
 	if m.ReplyTo != "" && !m.Redacted {
-		body = append(body, layout.Rigid(func(gtx C) D { return u.layoutReplyTo(ctx, gtx, t, st, m) }))
+		body = append(body, stacked(&st.bodyY, func(gtx C) D { return u.layoutReplyTo(ctx, gtx, t, st, m) }))
 	}
 	body = append(body, u.messageContent(ctx, gtx, t, st, m)...)
 	if !inThread {
@@ -1650,28 +1666,32 @@ func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgStat
 	switch {
 	case m.Redacted:
 	case m.Poll != nil:
-		out = append(out, layout.Rigid(func(gtx C) D { return u.layoutPoll(ctx, gtx, t, st, m) }))
+		out = append(out, stacked(&st.bodyY, func(gtx C) D { return u.layoutPoll(ctx, gtx, t, st, m) }))
 	case m.Media.IsImage():
 		if st.image.Clicked(gtx) {
 			if p := t.images[m.ID]; p != nil && p.ok {
 				u.viewImage(ctx, t.room, m.ID, p)
 			}
 		}
-		out = append(out, layout.Rigid(func(gtx C) D {
+		out = append(out, stacked(&st.bodyY, func(gtx C) D {
 			return st.image.Layout(gtx, func(gtx C) D { return u.layoutImage(ctx, gtx, t, m) })
 		}))
 	case m.Media != nil && (m.Media.Type == domain.MediaVideo || m.Media.Type == domain.MediaAudio):
 		if st.media.Clicked(gtx) {
 			u.play(ctx, m)
 		}
-		out = append(out, layout.Rigid(func(gtx C) D {
+		out = append(out, stacked(&st.bodyY, func(gtx C) D {
 			return u.button(gtx, &st.media, fmt.Sprintf("▶ %s", m.Media.Name), true, false)
 		}))
 	case m.Media != nil:
-		out = append(out, layout.Rigid(func(gtx C) D { return u.layoutSave(ctx, gtx, m) }))
+		out = append(out, stacked(&st.bodyY, func(gtx C) D { return u.layoutSave(ctx, gtx, m) }))
 	}
 	if txt := text(m); txt != "" && (m.Poll == nil || m.Redacted) && (m.Media == nil || txt != m.Media.Name) {
-		out = append(out, layout.Rigid(func(gtx C) D { return u.layoutText(gtx, st, m, txt) }))
+		out = append(out, stacked(&st.bodyY, func(gtx C) D {
+			d := u.layoutText(gtx, st, m, txt)
+			st.textAt, st.textSize = st.bodyAt.Add(image.Pt(0, st.bodyY)), d.Size
+			return d
+		}))
 	}
 	if m.Edited && !m.Redacted {
 		if st.history.Clicked(gtx) {
@@ -1726,17 +1746,23 @@ func (u *ui) layoutMessageRow(ctx context.Context, gtx C, t *timeline, st *msgSt
 	if head {
 		top = unit.Dp(8)
 	}
+	rowTop, faceW := st.rowsY, 0
 	return layout.Inset{Left: unit.Dp(14), Right: unit.Dp(16), Top: top}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				if !head {
-					return D{Size: image.Pt(gtx.Dp(faceSize), 0)}
+					faceW = gtx.Dp(faceSize)
+					return D{Size: image.Pt(faceW, 0)}
 				}
 				version := t.pictures[m.Sender]
-				return u.layoutFace(ctx, gtx, face{room: t.room, person: m.Sender}, version, m.Sender, sender(m), faceSize)
+				d := u.layoutFace(ctx, gtx, face{room: t.room, person: m.Sender}, version, m.Sender, sender(m), faceSize)
+				faceW = d.Size.X
+				return d
 			}),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
 			layout.Flexed(1, func(gtx C) D {
+				// The column starts past the inset, the face and the gap: the body's origin.
+				st.bodyAt, st.bodyY = image.Pt(gtx.Dp(14)+faceW+gtx.Dp(10), rowTop+gtx.Dp(top)), 0
 				return u.copyable(gtx, &st.copy, text(m), func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, body...)
 				}, func() {

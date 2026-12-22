@@ -313,3 +313,13 @@ func TestDeletionsAndTypingFindTheirTopic(t *testing.T) {
 		break
 	}
 }
+
+// A topic is as many people as its forum, so a big forum's topics are big rooms too;
+// General is the forum's own room.
+func TestATopicIsAsBigAsItsForum(t *testing.T) {
+	t.Parallel()
+	rooms := topicRooms(42, -(channelMark + forum), 900, []*tg.ForumTopic{{ID: generalTopic, Title: "General"}, {ID: 10, Title: "Trips"}})
+	if len(rooms) != 1 || rooms[0].ID != tripsRoom || rooms[0].MemberCount != 900 {
+		t.Errorf("topic rooms = %+v; want Trips alone, of 900", rooms)
+	}
+}

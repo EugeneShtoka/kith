@@ -225,3 +225,48 @@ func TestTheCacheKeepsWhatTheRoomsPlaceSays(t *testing.T) {
 
 // everyRoom is the profile the starter config writes.
 var everyRoom = []config.Profile{{Name: "default", Include: []string{"*"}}}
+
+// Above [storage] archive_media_max_members a room keeps no media, asked before anything
+// built the index (the archive's first pass at a start) as after; a rule naming the room
+// keeps them again, a room of unknown size is under the limit, the limit holds with no
+// rules at all, and a reload lifting it keeps every room's.
+func TestABigRoomsMediaIsKeptOnlyWhereARuleSays(t *testing.T) {
+	t.Parallel()
+	on := true
+	cfg := config.Config{
+		Profiles: everyRoom,
+		Storage: config.Storage{ArchiveMediaMaxMembers: 500, Rules: []config.StorageRule{
+			{Match: "room:Hikers", ArchiveMedia: &on},
+		}},
+	}
+	src := &gatedRooms{rooms: []domain.Room{
+		{ID: "telegram:42/-7", Name: "Bazaar", MemberCount: 52000},
+		{ID: "telegram:42/-8", Name: "Hikers", MemberCount: 900},
+		{ID: "telegram:42/-9", Name: "Book club", MemberCount: 12},
+		{ID: "telegram:42/-10", Name: "Unknown size"},
+	}}
+	n, err := NewNotifications(cfg, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[domain.RoomID]bool{"telegram:42/-7": false, "telegram:42/-8": true, "telegram:42/-9": true, "telegram:42/-10": true}
+	for id, keeps := range want {
+		if got := n.MediaArchived(id); got != keeps {
+			t.Errorf("%s: archived %v, want %v", id, got, keeps)
+		}
+	}
+	cfg.Storage.Rules = nil
+	if err := n.Reload(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if n.MediaArchived("telegram:42/-7") || n.MediaArchived("telegram:42/-8") || !n.MediaArchived("telegram:42/-9") {
+		t.Error("the limit alone, no rules: want the big rooms' media not kept, the small one's kept")
+	}
+	cfg.Storage.ArchiveMediaMaxMembers = 0
+	if err := n.Reload(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !n.MediaArchived("telegram:42/-7") {
+		t.Error("the limit lifted: the big room's media is still not kept")
+	}
+}

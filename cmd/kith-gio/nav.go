@@ -218,6 +218,8 @@ func (u *ui) do(ctx context.Context, gtx C, path string, count int) bool {
 		return u.navKey(ctx, path, count)
 	case strings.HasPrefix(path, "jump."):
 		return u.jump(ctx, strings.TrimPrefix(path, "jump."))
+	case strings.HasPrefix(path, "command."):
+		return u.commandKey(ctx, strings.TrimPrefix(path, "command."))
 	case strings.HasPrefix(path, "timeline."):
 		return u.pane == paneTimeline && u.onMessage(ctx, gtx, path)
 	}

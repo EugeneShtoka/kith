@@ -51,6 +51,9 @@ message Room {
   // (domain.Room.InvitedByKnownAs).
   string invited_by_known_as = 19;
   string invited_by_shown_as = 20; // invited_by_known_as as the room's name rule shows it
+  // How many people are in it, us included, as its network counts them
+  // (domain.Room.MemberCount); 0 when the network gave no count.
+  int32 member_count = 21;
 }
 
 // ChatDeleting is how a chat that cannot be left is deleted (domain.ChatDeleting).
@@ -259,6 +262,8 @@ message RoomFacts {
   string archived_in = 8;
   // caught is the tags a filter moved it into, released ones left out.
   repeated string caught = 9;
+  // members is how many people are in it (Room.member_count); 0 when unknown.
+  int32 members = 10;
 }
 
 // SpaceLeaving is how a space is left (domain.SpaceLeaving).

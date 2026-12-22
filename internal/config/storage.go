@@ -18,6 +18,10 @@ type Storage struct {
 	// ArchiveMedia is whether kithd keeps a copy of every attachment (nil: on). Rules
 	// override it per place.
 	ArchiveMedia *bool `toml:"archive_media"`
+	// ArchiveMediaMaxMembers turns ArchiveMedia off in a room of more people than
+	// this, unless a rule names the room; 0 or less is no limit. A room whose network
+	// gave no count is under it.
+	ArchiveMediaMaxMembers int `toml:"archive_media_max_members"`
 	// ArchiveWarnMB is how large the copies grow before kithd warns; it never deletes
 	// them. 0 is DefaultArchiveWarnMB, negative never warns.
 	ArchiveWarnMB int `toml:"archive_warn_mb"`

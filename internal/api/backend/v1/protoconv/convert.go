@@ -34,6 +34,7 @@ func RoomToProto(r domain.Room) *v1.Room {
 		Handle:           r.Handle,
 		Picture:          r.Picture,
 		Merged:           RoomIDsToStrings(r.Merged),
+		MemberCount:      ClampInt32(r.MemberCount),
 	}
 }
 
@@ -249,6 +250,7 @@ func ProtoToRoom(pb *v1.Room) domain.Room {
 		Handle:           pb.GetHandle(),
 		Picture:          pb.GetPicture(),
 		Merged:           StringsToRoomIDs(pb.GetMerged()),
+		MemberCount:      int(pb.GetMemberCount()),
 	}
 }
 

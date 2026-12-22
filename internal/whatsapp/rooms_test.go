@@ -49,8 +49,8 @@ func TestAGroupIsARoomOfItsParticipants(t *testing.T) {
 	if !domain.AccountRooms(domain.ProtocolWhatsApp, ownDigits).Owns(room.ID) {
 		t.Error("the room is not the account's own")
 	}
-	if room.Name != "Team" || room.Topic != "weekly" {
-		t.Errorf("name/topic = %q/%q", room.Name, room.Topic)
+	if room.Name != "Team" || room.Topic != "weekly" || room.MemberCount != 3 {
+		t.Errorf("name/topic/count = %q/%q/%d; want 3 people, the account among them", room.Name, room.Topic, room.MemberCount)
 	}
 	if slices.Contains(room.Members, "Me") || !slices.Contains(room.Members, "Dana") || !slices.Contains(room.Members, "Sam") {
 		t.Errorf("heroes = %v, want the others and never yourself", room.Members)

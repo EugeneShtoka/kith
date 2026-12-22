@@ -203,6 +203,9 @@ CREATE TABLE room_handles (
 	handle  TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 
+-- How many people a room has: see roomMemberCounts.
+` + roomMemberCounts + `
+
 -- A room's picture (a person's, in a direct chat) as its network last gave it, and when
 -- the network was last asked (SetPicture): picture_id is the network's name for that
 -- picture, '' for a room found to have none, so it is not asked again until a check is
@@ -547,6 +550,9 @@ var migrations = []string{
 	// v5: message_change_times, when each message's latest change was committed, so a
 	// stream resumes from a time; a message numbered before it takes the upgrade's.
 	messageChangeTimes,
+	// v6: room_member_counts, how many people each room has as its network counts them,
+	// for [storage] archive_media_max_members.
+	roomMemberCounts,
 }
 
 // messageChangeTimes is when this cache committed each message's latest change (Unix
@@ -563,6 +569,14 @@ const messageChangeTimes = `CREATE TABLE IF NOT EXISTS message_change_times (
 ) STRICT, WITHOUT ROWID;
 INSERT OR IGNORE INTO message_change_times(room_id, event_id, at_ms)
 SELECT room_id, event_id, unixepoch() * 1000 FROM message_changes;`
+
+// roomMemberCounts is how many people each room has, us included, as its network last
+// counted them. A room whose network gave no count has no row; a write that brings
+// none (a room learned from one message) leaves the row as it was.
+const roomMemberCounts = `CREATE TABLE IF NOT EXISTS room_member_counts (
+	room_id TEXT    NOT NULL PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+	members INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;`
 
 // roomMarkTimes is when each room's unread mark was last set (Unix ms): by kith or the
 // network here, at this machine's time; from the mesh, at the time its bridge wrote it.

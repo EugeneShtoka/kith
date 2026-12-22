@@ -324,7 +324,7 @@ func (b *book) chat(self, chat string, group bool) (domain.Room, bool) {
 	}
 	switch {
 	case group && b.groups[chat] != nil:
-		r.Name = b.groups[chat].GetTitle()
+		r.Name, r.MemberCount = b.groups[chat].GetTitle(), len(b.groups[chat].GetMembers())
 	case !group && chat == self:
 		r.Name = noteToSelf
 	case !group:

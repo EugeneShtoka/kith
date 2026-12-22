@@ -130,8 +130,8 @@ func TestMessagesAreCachedThenAcked(t *testing.T) {
 	// The group's ID is base64url in kith's: its "/" would split the ID.
 	gid := domain.RoomID("signal:" + me + "/" + base64.RawURLEncoding.EncodeToString([]byte{0xfb, 0xff, 0x01, 0x02, 0x03, 0x04, 0x05}))
 	room, ok = r.room(gid)
-	if !ok || room.Name != "Hikers" || room.IsDirect {
-		t.Errorf("the group = %+v (cached %v)", room, ok)
+	if !ok || room.Name != "Hikers" || room.IsDirect || room.MemberCount != 3 {
+		t.Errorf("the group = %+v (cached %v); want Hikers, of 3 with me", room, ok)
 	}
 	if msgs := r.messages(gid); len(msgs) != 1 || msgs[0].Body != "trail?" || msgs[0].SenderName != "Ofer" {
 		t.Errorf("the group's messages = %+v", msgs)
