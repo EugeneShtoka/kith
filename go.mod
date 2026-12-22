@@ -337,3 +337,5 @@ require (
 replace github.com/slack-go/slack => github.com/beeper/slackgo v0.0.0-20260925001310-ea62f6cbc997
 
 replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20260925135712-b49593750e56
+
+replace gioui.org => github.com/EugeneShtoka/gio v0.10.4-0.20261222122337-5470036a0ec9
