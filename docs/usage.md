@@ -6,6 +6,8 @@ Every key below is a default. The full list is in [Keybindings](keybindings.md),
 
 ## The screen
 
+![The terminal client: the rail, the room list and a group chat open, with reactions and replies (every name made up)](images/terminal.png)
+
 Roughly:
 
 ```text
