@@ -2,11 +2,24 @@
 
 package main
 
-import "gioui.org/app"
+import (
+	"crypto"
 
-// keyringless: a desktop keeps the device key in its keyring, or in a file only where
-// the config allows one (allow_token_file).
-const keyringless = false
+	"gioui.org/app"
+
+	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/keystore"
+)
+
+// clientKey is this machine's device key as a client of a bridge, made on first use: in
+// its keyring, or in a file only where the config allows one (allow_token_file).
+func clientKey(storage domain.Storage, allowFile bool) (crypto.Signer, error) {
+	key, err := keystore.LoadOrCreateDeviceKey(keystore.DeviceStore(storage, "client-device"), allowFile)
+	if err != nil {
+		return nil, err
+	}
+	return key, nil
+}
 
 // faces is the text's font list: the desktop's own sans-serif, and emoji, which go-text's
 // sans-serif fallback does not name, or emoji are tofu.

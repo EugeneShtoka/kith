@@ -22,7 +22,6 @@ import (
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/devicekey"
 	"github.com/EugeneShtoka/kith/internal/domain"
-	"github.com/EugeneShtoka/kith/internal/keystore"
 	"github.com/EugeneShtoka/kith/internal/pairing"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
@@ -308,7 +307,11 @@ func joinFromHere(ctx context.Context, configPath string, inv pairing.Invite, na
 	if err != nil {
 		return "", fmt.Errorf("this machine's storage: %w", err)
 	}
-	cert, err := keystore.ClientCertificate(storage, allowFile)
+	key, err := clientKey(storage, allowFile)
+	if err != nil {
+		return "", fmt.Errorf("this machine's device key: %w", err)
+	}
+	cert, err := devicekey.Certificate(key)
 	if err != nil {
 		return "", fmt.Errorf("this machine's device key: %w", err)
 	}

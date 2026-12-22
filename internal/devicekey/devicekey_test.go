@@ -1,6 +1,7 @@
 package devicekey_test
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -9,6 +10,8 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"io"
+	"net"
 	"strings"
 	"testing"
 
@@ -135,5 +138,70 @@ func TestTheCertificateCarriesTheKeysID(t *testing.T) {
 	}
 	if _, err := devicekey.PeerID(tls.ConnectionState{}); err == nil {
 		t.Fatal("PeerID with no certificate took it")
+	}
+}
+
+// opaque is a key that only signs, as a hardware keystore's: its public key comes back as
+// SubjectPublicKeyInfo DER, as Android Keystore hands it over, and it signs digests as
+// ASN.1 DER; there is no private scalar to read.
+type opaque struct {
+	pub  crypto.PublicKey
+	sign func(digest []byte, opts crypto.SignerOpts) ([]byte, error)
+}
+
+func (o opaque) Public() crypto.PublicKey { return o.pub }
+func (o opaque) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	return o.sign(digest, opts)
+}
+
+// A key that only signs makes a certificate a pinned TLS 1.3 handshake takes, under the
+// ID its public key has (design-android.md, step 2: the Keystore key).
+func TestAKeyThatOnlySignsIsTheSameDevice(t *testing.T) {
+	t.Parallel()
+	key := newKey(t)
+	der, err := x509.MarshalPKIXPublicKey(key.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := opaque{pub: pub, sign: func(digest []byte, _ crypto.SignerOpts) ([]byte, error) {
+		return ecdsa.SignASN1(rand.Reader, key, digest)
+	}}
+	want, err := devicekey.IDOf(key.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := devicekey.Certificate(signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := devicekey.Certificate(newKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := net.Pipe()
+	got := make(chan error, 1)
+	go func() {
+		conn := tls.Server(a, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{server}, ClientAuth: tls.RequireAnyClientCert})
+		defer func() { _ = conn.Close() }()
+		err := conn.HandshakeContext(t.Context())
+		if err == nil {
+			var id devicekey.ID
+			if id, err = devicekey.PeerID(conn.ConnectionState()); err == nil && id != want {
+				err = errors.New("the server saw device " + id.String())
+			}
+		}
+		got <- err
+	}()
+	conn := tls.Client(b, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{client}, InsecureSkipVerify: true}) // #nosec G402 -- the server's key is not what this checks
+	defer func() { _ = conn.Close() }()
+	if err := conn.HandshakeContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-got; err != nil {
+		t.Fatal(err)
 	}
 }

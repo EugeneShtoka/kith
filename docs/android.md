@@ -9,7 +9,9 @@ kithd on another machine, joined the way `kith join` joins a laptop
   the bottom, or the open room, which back leaves. No new chat, no menu yet.
 - **No notifications**, and nothing read offline: the phone shows what the bridge
   answers while it answers. A bridge out of reach when the app starts closes it.
-- **The device key is a file** in the app's private storage, not held by Keystore.
+- **The device key is in Android Keystore** (in StrongBox where the phone has one) and
+  never leaves it. A phone that paired with an earlier build keeps the file key it paired
+  with, in the app's private storage, until its data is cleared and it pairs again.
 - **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays
   and Close stops; with no keyboard there is no pause, skip or speed, which [keys.player]
   gives only from a keyboard attached to the phone.

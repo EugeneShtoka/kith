@@ -24,8 +24,8 @@ import (
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
+	"github.com/EugeneShtoka/kith/internal/devicekey"
 	"github.com/EugeneShtoka/kith/internal/domain"
-	"github.com/EugeneShtoka/kith/internal/keystore"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
@@ -171,7 +171,11 @@ func attachBridge(path string, b config.Bridge) (config.Config, domain.Storage, 
 	if err != nil {
 		return config.Config{}, domain.Storage{}, nil, err
 	}
-	cert, err := keystore.ClientCertificate(storage, allowFile || keyringless)
+	key, err := clientKey(storage, allowFile)
+	if err != nil {
+		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: this machine's device key: %w", b.Name, err)
+	}
+	cert, err := devicekey.Certificate(key)
 	if err != nil {
 		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
 	}
