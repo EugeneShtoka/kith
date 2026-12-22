@@ -158,7 +158,12 @@ bridge's config.toml as kithd lists them (ConfigSettings), grouped as the TUI gr
 each set at once over the file as the page read it (SetConfigSetting) with the same rule
 for another writer's change, read again on every config change, and marked where the
 mesh's bridges disagree. A theme file named as the mode is drawn as the system's mode, not
-its colors.
+its colors. Its Accounts sign a network account in again or set a new one up, as the TUI's
+`:login`: kithd's networks, then the network's steps (fields, secrets drawn as dots, a code,
+a QR code with the other way it offers), a new account written into the bridge's config
+through kithd onto another writer's change, the login canceled in kithd when it is here or
+after 15 minutes. It signs an account out from its own space, asking first whether its rooms
+and their history go too.
 
 ## Build and run
 

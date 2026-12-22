@@ -157,6 +157,7 @@ type ui struct {
 	filing      *filingView          // the filing card, nil when closed
 	people      *peopleList          // the People list, nil when closed
 	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
+	accounts    accountsView         // the settings page's Accounts, and the login under way
 	person      *personCard          // a person's card, over the list; nil when closed
 	searching   *searchView          // a search's hits, listed in the room list's place; nil for none
 	searchScope searchScope          // where the next search looks
