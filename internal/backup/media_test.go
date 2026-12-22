@@ -1,16 +1,20 @@
 package backup_test
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"filippo.io/age"
 
 	"github.com/EugeneShtoka/kith/internal/backup"
 	"github.com/EugeneShtoka/kith/internal/mediaarchive"
@@ -228,4 +232,146 @@ func TestMediaBackupsKeepTheirOwnCount(t *testing.T) {
 	if done, err := backup.MakeMedia(context.Background(), src, keyAt(m.home), testKey.Recipient(), dir, week, day(35).Add(time.Hour)); err != nil || done.Ran {
 		t.Errorf("MakeMedia an hour after one = %+v, %v; want none due", done, err)
 	}
+}
+
+// shared gives m's media archive one file under each of names, saying word: the
+// archive's copies of the same bytes, one per message.
+func (m machine) shared(t *testing.T, word string, names ...string) {
+	t.Helper()
+	dir := m.storage(t).MediaArchiveDir()
+	write(t, filepath.Join(dir, names[0]), word, 0o600)
+	for _, name := range names[1:] {
+		if err := os.Link(filepath.Join(dir, names[0]), filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// oneFile fails unless names in dir are one file saying want.
+func oneFile(t *testing.T, dir, want string, names ...string) {
+	t.Helper()
+	first, err := os.Stat(filepath.Join(dir, names[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil || !os.SameFile(first, info) {
+			t.Errorf("%s is not %s's file (%v)", name, names[0], err)
+			continue
+		}
+		if body, _ := os.ReadFile(filepath.Join(dir, name)); string(body) != want { // #nosec G304 -- the test's own file
+			t.Errorf("%s = %q; want %q", name, body, want)
+		}
+	}
+}
+
+// Copies sharing a file go into a media backup once, the bytes counted once, and come
+// back as one file under each name, beside a copy of their own and one the archive
+// there already held.
+func TestSharedCopiesStayOneFileThroughAMediaBackup(t *testing.T) {
+	old := newMachine(t)
+	old.as(t).fill(t, "kept", 1)
+	video := strings.Repeat("the reposted video ", 1000)
+	old.shared(t, video, "a.mp4", "b.mp4", "c.mp4")
+	old.archived(t, "kept", "d.jpg")
+	archive := old.mediaBackUp(t)
+	if info, err := os.Stat(archive); err != nil || info.Size() > int64(len(video))+16<<10 {
+		t.Fatalf("the backup takes %v bytes (%v); want the video once", info.Size(), err)
+	}
+
+	there := newMachine(t).as(t)
+	there.fill(t, "local", 1)
+	dir := there.archived(t, "local", "a.mp4")
+	asked := 0
+	got, err := backup.RestoreMedia(context.Background(), archive, there.configPath, answer(testKey, &asked), keyOf)
+	if err != nil {
+		t.Fatalf("RestoreMedia() error = %v", err)
+	}
+	oneFile(t, dir, video, "b.mp4", "c.mp4")
+	oneFile(t, dir, "local a.mp4", "a.mp4")
+	oneFile(t, dir, "kept d.jpg", "d.jpg")
+	if got.Archived != 3 || got.ArchivedThere != 1 {
+		t.Errorf("RestoreMedia() = %+v; want 3 put back, 1 there", got)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".restore-*")); len(staged) != 0 {
+		t.Errorf("left staged: %v", staged)
+	}
+}
+
+// relinked is the media backup archive with name's entry a link to target, encrypted
+// again: whole and authentic, but holding a link kith never writes.
+func relinked(t *testing.T, archive []byte, name, target string) []byte {
+	t.Helper()
+	plain, err := age.Decrypt(bytes.NewReader(archive), testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	sealed, err := age.Encrypt(&out, testKey.Recipient())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, tw := tar.NewReader(plain), tar.NewWriter(sealed)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Name == name {
+			hdr = &tar.Header{Typeflag: tar.TypeLink, Name: name, Linkname: target, Mode: 0o600}
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Typeflag == tar.TypeReg {
+			if _, err := io.Copy(tw, tr); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sealed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+// A link a media backup never holds (to a copy after it, to itself, out of the
+// archive, to or as a sealed copy) is damage: nothing is placed.
+func TestAMediaBackupsStrayLinkPlacesNothing(t *testing.T) {
+	old := newMachine(t)
+	old.as(t).fill(t, "kept", 1)
+	old.archived(t, "kept", "a.jpg", "b.jpg", "c.jpg")
+	old.sealed(t, "kept", "d.sealed")
+	old.sealed(t, "kept", "e.sealed")
+	whole, err := os.ReadFile(old.mediaBackUp(t)) // #nosec G304 -- the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	stray := map[string][2]string{
+		"to a later copy": {"archive/b.jpg", "archive/c.jpg"},
+		"to itself":       {"archive/b.jpg", "archive/b.jpg"},
+		"out of it":       {"archive/b.jpg", "archive/../../outside.jpg"},
+		"to a picture":    {"archive/b.jpg", "media/a.jpg"},
+		"to a sealed one": {"archive/e.sealed", "archive/d.sealed"},
+		"as a sealed one": {"archive/d.sealed", "archive/a.jpg"},
+	}
+	there := newMachine(t).as(t)
+	there.fill(t, "local", 1)
+	before := fingerprint(t, there.home)
+	for what, link := range stray {
+		archive := filepath.Join(t.TempDir(), "kith-media.tar.age")
+		write(t, archive, string(relinked(t, whole, link[0], link[1])), 0o600)
+		asked := 0
+		if _, err := backup.RestoreMedia(context.Background(), archive, there.configPath, answer(testKey, &asked), keyOf); !errors.Is(err, backup.ErrDamaged) {
+			t.Errorf("a link %s: RestoreMedia() = %v; want ErrDamaged", what, err)
+		}
+	}
+	unchanged(t, there.home, before)
 }
