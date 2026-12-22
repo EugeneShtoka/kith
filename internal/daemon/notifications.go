@@ -52,6 +52,7 @@ type Notifications struct {
 	// mediaEncrypt and encryptRules encrypt_media and its, timedArchive and timedRules
 	// archive_disappearing and its; archiveWarn is archive_warn_mb in bytes.
 	mediaArchive bool
+	mediaMembers int // archive_media_max_members
 	mediaRules   []domain.ArchiveRule
 	mediaEncrypt bool
 	encryptRules []domain.EncryptRule
@@ -550,20 +551,23 @@ func (n *Notifications) MessagesKept(roomID domain.RoomID) int {
 }
 
 // MediaArchived is whether kithd keeps a copy of room's attachments, judged as
-// MessagesKept is.
+// MessagesKept is, except that the index is built if need be: the archive asks from its
+// own worker, never mid-write, and a room's size is only known once it is indexed (its
+// first pass at a start would otherwise keep every big room's).
 func (n *Notifications) MediaArchived(roomID domain.RoomID) bool {
 	n.mu.Lock()
-	archived, rules := n.mediaArchive, n.mediaRules
+	archived, most, rules := n.mediaArchive, n.mediaMembers, n.mediaRules
 	n.mu.Unlock()
-	if len(rules) == 0 {
+	if len(rules) == 0 && most <= 0 {
 		return archived
 	}
-	return domain.MediaArchived(archived, rules, n.scope.Known(roomID))
+	return domain.MediaArchived(archived, most, rules, n.scope.Facts(context.Background(), roomID))
 }
 
 // useMedia takes [storage]'s media archive settings; n.mu is held.
 func (n *Notifications) useMedia(st config.Storage) {
 	n.mediaArchive, n.mediaRules = setup.ArchiveRules(st)
+	n.mediaMembers = st.ArchiveMediaMaxMembers
 	n.mediaEncrypt, n.encryptRules = setup.EncryptRules(st)
 	n.timedArchive, n.timedRules = setup.DisappearingRules(st)
 	n.archiveWarn = st.ArchiveWarnBytes()

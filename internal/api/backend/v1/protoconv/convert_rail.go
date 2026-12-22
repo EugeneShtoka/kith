@@ -70,6 +70,7 @@ func roomFactsToProto(f domain.RoomFacts) *v1.RoomFacts {
 	return &v1.RoomFacts{
 		Id: f.ID, Name: f.Name, Spaces: f.Spaces, SpaceLabels: f.SpaceLabels, Direct: f.Direct,
 		Protocol: string(f.Protocol), Tags: f.Tags, ArchivedIn: f.ArchivedIn, Caught: f.Caught,
+		Members: ClampInt32(f.Members),
 	}
 }
 
@@ -78,7 +79,7 @@ func protoToRoomFacts(pb *v1.RoomFacts) domain.RoomFacts {
 	return domain.RoomFacts{
 		ID: pb.GetId(), Name: pb.GetName(), Spaces: pb.GetSpaces(), SpaceLabels: pb.GetSpaceLabels(),
 		Direct: pb.GetDirect(), Protocol: domain.Protocol(pb.GetProtocol()), Tags: pb.GetTags(),
-		ArchivedIn: pb.GetArchivedIn(), Caught: pb.GetCaught(),
+		ArchivedIn: pb.GetArchivedIn(), Caught: pb.GetCaught(), Members: int(pb.GetMembers()),
 	}
 }
 

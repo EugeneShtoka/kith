@@ -25,10 +25,12 @@ import (
 // peer is its member; left, migrated and removed chats are skipped; hashes are kept.
 func TestDialogsAreRooms(t *testing.T) {
 	t.Parallel()
+	team := &tg.Channel{ID: 22, Title: "Team", Megagroup: true}
+	team.SetParticipantsCount(5000)
 	ent := peer.NewEntities(
 		map[int64]*tg.User{7: {ID: 7, FirstName: "Dana", LastName: "Lee"}, 8: {ID: 8, Deleted: true}, 42: {ID: 42, Self: true}},
-		map[int64]*tg.Chat{11: {ID: 11, Title: "Book club"}, 12: {ID: 12, Title: "Gone", Left: true}, 13: {ID: 13, Title: "Moved", Deactivated: true}},
-		map[int64]*tg.Channel{21: {ID: 21, Title: "News", Broadcast: true}, 22: {ID: 22, Title: "Team", Megagroup: true}, 23: {ID: 23, Title: "Left", Left: true}},
+		map[int64]*tg.Chat{11: {ID: 11, Title: "Book club", ParticipantsCount: 12}, 12: {ID: 12, Title: "Gone", Left: true}, 13: {ID: 13, Title: "Moved", Deactivated: true}},
+		map[int64]*tg.Channel{21: {ID: 21, Title: "News", Broadcast: true}, 22: team, 23: {ID: 23, Title: "Left", Left: true}},
 	)
 	elem := func(p tg.InputPeerClass) dialog { return dialog{peer: p, entities: ent} }
 	l := listed(42, []dialog{
@@ -44,8 +46,13 @@ func TestDialogsAreRooms(t *testing.T) {
 		elem(&tg.InputPeerChannel{ChannelID: 23, AccessHash: 230}),
 	})
 	got := map[domain.RoomID]string{}
+	// A group's count as Telegram sends it; a channel sent without one is unknown.
+	wantCount := map[domain.RoomID]int{"telegram:42/-11": 12, "telegram:42/-1000000000022": 5000}
 	for _, r := range l.rooms {
 		got[r.ID] = r.Name
+		if r.MemberCount != wantCount[r.ID] {
+			t.Errorf("%s: %d members, want %d", r.ID, r.MemberCount, wantCount[r.ID])
+		}
 		if r.IsDirect != (r.ID == "telegram:42/7" || r.ID == "telegram:42/8" || r.ID == "telegram:42/42") {
 			t.Errorf("%s: direct %v", r.ID, r.IsDirect)
 		}

@@ -21,6 +21,8 @@ type RoomFacts struct {
 	ArchivedIn string
 	// Caught is the tags a filter moved it into, released ones left out.
 	Caught []string
+	// Members is Room.MemberCount: 0 when unknown.
+	Members int
 }
 
 // Places is what RoomFacts depend on besides the room. Every user of RoomFacts builds
@@ -41,7 +43,7 @@ type Places struct {
 func (p Places) Facts(room Room, holders []Space) RoomFacts {
 	facts := RoomFacts{
 		ID: string(room.ID), Name: room.DisplayName(), Direct: room.IsDirect,
-		Protocol: NetworkOf(string(room.ID)),
+		Protocol: NetworkOf(string(room.ID)), Members: room.MemberCount,
 	}
 	if name := p.Names[room.ID]; name != "" {
 		facts.Name = name

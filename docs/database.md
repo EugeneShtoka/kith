@@ -138,6 +138,7 @@ the map.
 | `room_archived` | the chats a network archived itself (Telegram's Archived folder, WhatsApp's archive); written only by that network, so a listing's rewrite of its rooms never blanks it |
 | `room_forums` | the rooms made of topics (Telegram's forums); written only by that network's listing |
 | `room_networks` | the network behind a room another network keeps for it (a Matrix room a bridge keeps, by its `m.bridge` state), read once and kept: a room never changes network. A room found to be no bridge's keeps `Matrix`, so no row is a room not read yet |
+| `room_member_counts` | how many people a room has, us included, as its network last counted them (Telegram, WhatsApp, Signal); a write that brings no count (a room learned from one message) leaves the row as it was |
 | `room_handles` | the public `@username` that names a room on its network (Telegram public chats and channels), lowercase and without the `@`, so `tg://` links resolve after a restart |
 | `room_read_only` | the rooms this account may read but not post in (a Matrix room whose power levels put messages above ours), written when the network lists rooms |
 | `room_sms` | the chats whose messages go out as SMS or MMS through a phone's carrier (Google Messages); written only by that network |
@@ -357,12 +358,14 @@ A few consequences are worth knowing before you write anything:
   `--clear-cache` and the reset leaves the cache empty, so the next start resets. A
   reset that fails stops the sync instead of resuming from the old token.
 
-`schemaVersion` is `1`, and a current cache is at version 5 after four migrations:
+`schemaVersion` is `1`, and a current cache is at version 6 after five migrations:
 v2 (`thread_drafts`) keeps each thread's draft beside the room's, v3 drops
 `draft_threads`, which aimed a room's one draft at a thread (such a draft stays the
 room's), v4 (`room_mark_times`) notes when each room's unread mark was set, so the
-mesh's mark is kept only over one set earlier, and v5 (`message_change_times`) notes when
-each message's latest change was committed, so a stream resumes from a time.
+mesh's mark is kept only over one set earlier, v5 (`message_change_times`) notes when
+each message's latest change was committed, so a stream resumes from a time, and
+v6 (`room_member_counts`) keeps how many people each room has, for `[storage]
+archive_media_max_members`.
 
 ### Indexes need no migration
 

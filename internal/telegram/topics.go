@@ -70,14 +70,17 @@ func forumTopics(ctx context.Context, client *tg.Client, forum tg.InputPeerClass
 	return out, nil
 }
 
-// topicRooms is a forum's topics as rooms, except General (the forum's own room).
-func topicRooms(self, forum int64, topics []*tg.ForumTopic) []domain.Room {
+// topicRooms is a forum's topics as rooms, except General (the forum's own room), each
+// as many people as the forum, members.
+func topicRooms(self, forum int64, members int, topics []*tg.ForumTopic) []domain.Room {
 	var out []domain.Room
 	for _, t := range topics {
 		if t.ID == generalTopic {
 			continue
 		}
-		out = append(out, domain.Room{ID: topicRoomID(self, forum, t.ID), Name: t.Title, Membership: domain.MembershipJoin})
+		out = append(out, domain.Room{
+			ID: topicRoomID(self, forum, t.ID), Name: t.Title, Membership: domain.MembershipJoin, MemberCount: members,
+		})
 	}
 	return out
 }
