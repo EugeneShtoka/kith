@@ -25,10 +25,15 @@ kithd on another machine, joined the way `kith join` joins a laptop
   direct chat.
 - **Attach** opens Android's document picker; the file chosen is sent under its own name.
   Pasting a copied file or image, and sharing into kith from another app, are not there yet.
-- **Notifications only while the app runs**: what kithd would show this profile is
-  posted as an Android notification, one per room, a silent one on its own "Quiet
-  messages" channel, and a tap opens the app. The phone's own settings for the app turn
-  them off. Nothing arrives once Android has stopped the app.
+- **Notifications only while the app runs**, once **Notifications** is on in Settings
+  (device.toml's `notifications.enabled`, off until then, as on a desktop): what kithd
+  would show this profile is posted as an Android notification, one per room, and a tap
+  opens the app. Which messages notify is the bridge's rules, as everywhere. How each
+  sounds is Android's: a notice posts on the channel of its most specific rule with a
+  `name`, else on "Messages", and a silent one on "Quiet messages"; **Sound and vibration
+  per rule** in Settings opens Android's settings for them, where each channel has its
+  own sound, vibration and pop-up. Turning Notifications on asks Android for the
+  permission. Nothing arrives once Android has stopped the app.
 - **What the phone read before opens at once, and offline**: the app keeps its own store
   of the bridge's answers, as kith-proxy does on a desktop. It starts from that store,
   saying "Offline: showing what this device held at …" while no bridge answers, and moves
@@ -36,6 +41,9 @@ kithd on another machine, joined the way `kith join` joins a laptop
 - **The device key is in Android Keystore** (in StrongBox where the phone has one) and
   never leaves it. A phone that paired with an earlier build keeps the file key it paired
   with, in the app's private storage, until its data is cleared and it pairs again.
+- **Emoji are drawn from a font the app carries** (Noto Color Emoji, Emoji 15.0): Android
+  15's own draws as blank space in the window. Emoji newer than 15.0 are still blank, and
+  the font is most of the APK's size.
 - **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays,
   the dock's Pause and Play pause and go on, and Close stops; skip and speed are
   [keys.player], so only from a keyboard attached to the phone.
@@ -46,7 +54,8 @@ On a machine with a JDK 17 and the Android SDK with an NDK:
 
 ```sh
 export JAVA_HOME=~/.local/opt/jdk-17 ANDROID_HOME=~/.local/opt/android-sdk
-make apk            # kith.apk, for arm64 phones and x86_64 emulators
+make apk                 # kith.apk, for arm64 phones
+make apk APK_ARCH=amd64  # for an x86_64 emulator instead
 ```
 
 `gogio` builds the window and kith's Go client into `android/app/libs/kith.aar`, and the

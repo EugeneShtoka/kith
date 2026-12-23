@@ -245,6 +245,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 	if len(dev.Bridges) > 0 {
 		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}
+	u.th.Shaper = gtext.NewShaper(gtext.WithCollection(ownFonts()))
 	u.th.Face = faces
 	u.th.TextSize = 15
 	u.useSettings(pal, dev)

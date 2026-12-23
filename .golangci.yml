@@ -948,6 +948,8 @@ linters:
           allow:
             - "$gostd"
             - "connectrpc.com/connect"
+            # The phone's emoji: the bitmap Noto Color Emoji Gio's module carries.
+            - "eliasnaur.com/font/noto/emoji/color"
             - "gioui.org"
             - "github.com/EugeneShtoka/kith/internal/api"
             - "github.com/EugeneShtoka/kith/internal/config"

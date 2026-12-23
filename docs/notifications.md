@@ -278,6 +278,7 @@ sound_command = ""   # fallback player, e.g. "pw-play" or "paplay"
 
 - `sound` is this device's default. `[notifications.sounds]` gives a rule its own sound by the rule's `name`, so a space, a room or a person can sound different. kithd sends the names of the rules that matched a notification, most specific first; the device plays the first of them it has a sound for, else `sound`. A rule with no `name` cannot have its own sound. To silence one scope, use `ring = "none"`.
 - The file is passed to your notification daemon as a `sound-file` hint, so the desktop plays it with its own audio settings and nothing extra is started. A silenced notification sends `suppress-sound` instead, which also stops the notification daemon's own sound.
+- On Android the phone plays no file: each named rule is a notification channel of its own, whose sound and vibration Android's settings choose ([android.md](android.md)).
 - `sound_command` is for a notification daemon that ignores the hint. It is started with the file path as its only argument, with no shell.
 
 ## Why was this silenced?

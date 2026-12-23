@@ -130,9 +130,12 @@ gio-check:
 # which permissions to ask for from the window's imports with GOFLAGS' tags, not its own
 # -tags. Its AAR leaves out the jars of the Go packages it builds (gioui.org/x/explorer's),
 # which an APK gogio builds itself carries, so they are copied beside it. It signs with
-# APK_SIGNKEY, made on first use, so a new build updates an installed one.
+# APK_SIGNKEY, made on first use, so a new build updates an installed one. It is for
+# phones (arm64) unless APK_ARCH says otherwise: amd64 for an x86_64 emulator, or
+# arm64,amd64 for both, which doubles the APK.
 GOGIO      := go run gioui.org/cmd/gogio@v0.10.3
 APK_SIGNKEY ?= $(HOME)/.local/share/kith-android/debug.keystore
+APK_ARCH   ?= arm64
 GRADLE     := cd android && ./gradlew --no-daemon -q -Pkith.signkey=$(APK_SIGNKEY)
 
 apk:
@@ -140,7 +143,7 @@ apk:
 	  "$(JAVA_HOME)/bin/keytool" -genkeypair -keystore $(APK_SIGNKEY) -storepass android -keypass android \
 	    -alias kith -keyalg EC -groupname secp256r1 -validity 10000 -dname 'CN=kith debug'; }
 	mkdir -p android/app/libs android/app/build/icon/mipmap-nodpi
-	GOFLAGS=$(GIO_TAGS) $(GOGIO) -target android -buildmode archive -arch arm64,amd64 -minsdk 29 \
+	GOFLAGS=$(GIO_TAGS) $(GOGIO) -target android -buildmode archive -arch $(APK_ARCH) -minsdk 29 \
 	  -appid org.kith.android -tags goolm,gio -ldflags '-X=github.com/ncruces/go-sqlite3/driver.driverName=' \
 	  -o android/app/libs/kith.aar ./cmd/kith-gio/
 	for d in $$(GOOS=android CGO_ENABLED=1 GOFLAGS=$(GIO_TAGS) go list -deps -f '{{.Dir}}' ./cmd/kith-gio/); do \
