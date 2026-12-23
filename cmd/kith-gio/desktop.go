@@ -9,6 +9,7 @@ import (
 	"os/exec"
 
 	"gioui.org/app"
+	"gioui.org/font"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
@@ -28,6 +29,9 @@ func clientKey(storage domain.Storage, allowFile bool) (crypto.Signer, error) {
 // faces is the text's font list: the desktop's own sans-serif, and emoji, which go-text's
 // sans-serif fallback does not name, or emoji are tofu.
 const faces = "sans-serif, emoji"
+
+// ownFonts are none on a desktop: its own emoji font draws.
+func ownFonts() []font.FontFace { return nil }
 
 // picksFiles: a desktop chooses a file through internal/filedialog.
 const picksFiles = true
