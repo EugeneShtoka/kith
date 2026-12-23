@@ -79,8 +79,9 @@ cmd/kith-notify       → shows the notifications the daemon publishes to its pr
 cmd/kith-relay        → the desktop window's link to the daemon: forwards BackendService
         │              to its socket, or to the [[bridge]] this device joined over
         │              pinned mutual TLS, and answers DeviceService (desktop/, Electron)
-cmd/kith-proxy        → a joined machine's one link to its bridge: forwards BackendService
-        │              for every client there that finds its socket answering
+cmd/kith-proxy        → a joined machine's one link to its bridge: runs internal/proxy,
+        │              which forwards BackendService for every client there that finds
+        │              its socket answering, and answers from its store while no bridge does
 cmd/kith-gio          → the desktop window drawn by Gio, to replace the Electron one: a
         │              client of the daemon's socket through daemon.Remote (cgo, gio tag)
         │

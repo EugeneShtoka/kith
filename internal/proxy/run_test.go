@@ -1,4 +1,4 @@
-package main
+package proxy
 
 import (
 	"context"
@@ -48,7 +48,7 @@ func runs(t *testing.T, path string) (<-chan error, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done, finished := make(chan error, 1), make(chan struct{})
-	go func() { defer close(finished); done <- run(ctx, slog.New(slog.DiscardHandler), path) }()
+	go func() { defer close(finished); done <- Run(ctx, slog.New(slog.DiscardHandler), path) }()
 	t.Cleanup(func() { cancel(); <-finished })
 	return done, cancel
 }
