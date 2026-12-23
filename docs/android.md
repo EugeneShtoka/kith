@@ -23,8 +23,12 @@ kithd on another machine, joined the way `kith join` joins a laptop
   its edit history, and on your own, edit and delete. **Hold a room's row** to mark it
   read or unread, name it, file it into a space or tag, or open the person's card in a
   direct chat.
-- **No notifications**, and nothing read offline: the phone shows what the bridge
-  answers while it answers. A bridge out of reach when the app starts closes it.
+- **Notifications only while the app runs**: what kithd would show this profile is
+  posted as an Android notification, one per room, a silent one on its own "Quiet
+  messages" channel, and a tap opens the app. The phone's own settings for the app turn
+  them off. Nothing arrives once Android has stopped the app.
+- **Nothing read offline**: the phone shows what the bridge answers while it answers. A
+  bridge out of reach when the app starts closes it.
 - **The device key is in Android Keystore** (in StrongBox where the phone has one) and
   never leaves it. A phone that paired with an earlier build keeps the file key it paired
   with, in the app's private storage, until its data is cleared and it pairs again.
