@@ -1,9 +1,10 @@
-package main
+package proxy
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -151,6 +152,37 @@ func sameAsBridge(ctx context.Context, f *fakeBridge, r *reachable, proxied back
 		if err := sameSearch(ctx, proxied, p, held); err != nil {
 			return err
 		}
+		if err := sameLatest(ctx, f, bridge, proxied, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sameLatest is nil when the store's newest message of each room equals the bridge's
+// in profile p, asked for every room either knows and one neither does: those p does
+// not hold left out by both.
+func sameLatest(ctx context.Context, f *fakeBridge, bridge, proxied backendv1connect.BackendServiceClient, p string) error {
+	f.mu.Lock()
+	rooms := []string{"!never"}
+	for _, set := range f.sets {
+		for _, room := range set {
+			if !slices.Contains(rooms, room) {
+				rooms = append(rooms, room)
+			}
+		}
+	}
+	f.mu.Unlock()
+	want, err := bridge.LatestMessages(ctx, inProfile(&v1.LatestMessagesRequest{RoomIds: rooms}, p))
+	if err != nil {
+		return fmt.Errorf("the bridge's latest messages in %s: %w", p, err)
+	}
+	got, err := proxied.LatestMessages(ctx, inProfile(&v1.LatestMessagesRequest{RoomIds: rooms}, p))
+	if err != nil {
+		return fmt.Errorf("the store's latest messages in %s: %w", p, err)
+	}
+	if !proto.Equal(got.Msg, want.Msg) {
+		return fmt.Errorf("the store's latest messages in %s = %v, the bridge's %v", p, got.Msg, want.Msg)
 	}
 	return nil
 }
@@ -491,6 +523,7 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 			}
 		}
 		searchesKeepTo(t, c, tc.header, tc.admits, tc.err)
+		latestKeepsTo(t, c, tc.header, tc.admits, tc.err)
 	}
 	// The last change is in !b, which both profiles below hold, so each stream read
 	// back from 0 ends at it.
@@ -512,6 +545,28 @@ func TestHeldAnswersKeepToTheProfile(t *testing.T) {
 	}
 	searchesKeepTo(t, c, "Home", []string{"!b"}, 0)
 	searchesKeepTo(t, c, "Work", []string{"!a", "!b", "!c"}, 0)
+}
+
+// latestKeepsTo checks that the held newest messages, asked for every room, are those
+// of the rooms header's profile admits that hold one (!never holds none), or fail with
+// code.
+func latestKeepsTo(t *testing.T, c backendv1connect.BackendServiceClient, header string, admits []string, code connect.Code) {
+	t.Helper()
+	res, err := c.LatestMessages(t.Context(), inProfile(&v1.LatestMessagesRequest{RoomIds: []string{"!a", "!b", "!c", "!never"}}, header))
+	if code != 0 {
+		if connect.CodeOf(err) != code {
+			t.Errorf("LatestMessages in %q = %v, want %v", header, err, code)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("LatestMessages in %q: %v", header, err)
+	}
+	got := slices.Sorted(maps.Keys(res.Msg.GetLatest()))
+	want := slices.DeleteFunc(slices.Clone(admits), func(room string) bool { return room == "!never" })
+	if !slices.Equal(got, want) {
+		t.Errorf("LatestMessages in %q answered %v, want %v", header, got, want)
+	}
 }
 
 // searchesKeepTo checks that held searches in the profile header names find messages

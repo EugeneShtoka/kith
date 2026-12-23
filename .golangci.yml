@@ -962,6 +962,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/human"
             - "github.com/EugeneShtoka/kith/internal/keystore"
             - "github.com/EugeneShtoka/kith/internal/pairing"
+            # The proxy, which a phone runs in the app's own process.
+            - "github.com/EugeneShtoka/kith/internal/proxy"
             - "github.com/EugeneShtoka/kith/internal/richtext"
             - "github.com/EugeneShtoka/kith/internal/seltext"
             - "github.com/EugeneShtoka/kith/internal/setup"
@@ -1113,6 +1115,7 @@ linters:
         proxy-main-wiring:
           files:
             - "**/cmd/kith-proxy/**"
+            - "**/internal/proxy/**"
             - "!$test"
           allow:
             - "$gostd"
@@ -1128,6 +1131,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/logging"
             # This machine's device key, to dial the bridge; the store's key.
             - "github.com/EugeneShtoka/kith/internal/keystore"
+            # The proxy itself, which kith-proxy runs as a user service.
+            - "github.com/EugeneShtoka/kith/internal/proxy"
             - "github.com/EugeneShtoka/kith/internal/setup"
 
         # The Signal helper's main: the helper and, built with the signal tag, Signal.

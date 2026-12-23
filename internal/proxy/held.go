@@ -1,4 +1,4 @@
-package main
+package proxy
 
 import (
 	"context"
@@ -247,6 +247,40 @@ func (h *held) CachedTimeline(ctx context.Context, r *connect.Request[v1.CachedT
 		return nil, err
 	}
 	return connect.NewResponse(&v1.CachedTimelineResponse{Messages: msgs}), nil
+}
+
+// LatestMessages is each named room's newest message the store holds, as kithd reads
+// its cache: a phone's room previews. A room the profile does not hold is left out, as
+// kithd leaves it out.
+func (h *held) LatestMessages(ctx context.Context, r *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error) {
+	profile, named, err := h.profile(ctx, r.Header().Get(profileHeader))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*v1.Message, len(r.Msg.GetRoomIds()))
+	for _, room := range r.Msg.GetRoomIds() {
+		if named {
+			holds, err := h.store.Holds(ctx, profile, room)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeUnavailable, err)
+			}
+			if !holds {
+				continue
+			}
+		}
+		rows, err := h.store.Timeline(ctx, room, 1)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		}
+		msgs, err := messagesOf(rows)
+		if err != nil {
+			return nil, err
+		}
+		if len(msgs) > 0 {
+			out[room] = msgs[0]
+		}
+	}
+	return connect.NewResponse(&v1.LatestMessagesResponse{Latest: out}), nil
 }
 
 // MessagesAround is a message the store holds and its neighbors, as kithd reads them

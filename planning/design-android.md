@@ -124,8 +124,11 @@ and the cache do).
    over JNI; a phone paired with a file key before keeps it.
 3. **Join**: scan or paste a `kith://pair` URI, the six digits, the bridge kept;
    choosing a profile.
-4. **The proxy as a package**: kith-proxy's routing, held answers and failover move from
-   `cmd/kith-proxy` into an internal package that kith-proxy and the app both run.
+4. ~~**The proxy as a package**~~: kith-proxy's routing, held answers and failover move from
+   `cmd/kith-proxy` into `internal/proxy`, which kith-proxy and the app both run. The app
+   starts it before the window attaches, its socket in the app's own files, sealed with a
+   key in a file beside the store (decision 2), and the window reaches it as a desktop's
+   clients reach kith-proxy.
 5. **Read**: kith-gio's rail, rooms and timeline in a phone layout; marking read.
 6. **Send**: the composer, text and replies, only when connected.
 7. **Notifications while open**, then ~~**the backlog**~~ (`since_unix_ms`), then **the

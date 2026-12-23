@@ -58,6 +58,12 @@ func joinFirst(*app.Window, string) error { return nil }
 // askedToOpen is a link the desktop is asked to open, which it registers no scheme for.
 func askedToOpen(string) {}
 
+// setRuntimeDir leaves the desktop's XDG_RUNTIME_DIR as it is.
+func setRuntimeDir() {}
+
+// startProxy starts nothing: kith-proxy runs as a user service beside a desktop's clients.
+func startProxy(string) {}
+
 // followScheme follows the desktop portal's color-scheme.
 func followScheme(ctx context.Context) (scheme, <-chan scheme) { return followPortal(ctx) }
 
