@@ -27,6 +27,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -2037,6 +2038,7 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 			dims := box(gtx)
 			if attach != nil { // files dropped on the main composer, as the desktop takes them
 				u.takeDrops(ctx, gtx, &u.dropTag)
+				defer pointer.PassOp{}.Push(gtx.Ops).Pop() // a tap goes on to the composer under it
 				defer clip.Rect{Max: dims.Size}.Push(gtx.Ops).Pop()
 				event.Op(gtx.Ops, &u.dropTag)
 			}
