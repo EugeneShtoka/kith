@@ -16,9 +16,9 @@ import (
 
 // player is one attachment playing: on a desktop in mpv, a video in a child X window of
 // the Gio window (mpv --wid), a voice note with no window; on Android in its MediaPlayer,
-// a video as sound only. All of it runs on the frame loop's goroutine but the fetch, which
-// only fills file or err under ui.mu, and what [keys.player] asks of the engine, on a
-// goroutine of its own (control).
+// a video in a SurfaceView over the Gio view. All of it runs on the frame loop's
+// goroutine but the fetch, which only fills file or err under ui.mu, and what
+// [keys.player] asks of the engine, on a goroutine of its own (control).
 type player struct {
 	msg   domain.Message
 	file  string // the attachment's bytes, in a private temp file; "" while fetching
@@ -97,12 +97,13 @@ func (u *ui) place(r image.Rectangle) {
 		}
 		return
 	}
-	if u.view == 0 {
+	view := u.parentView()
+	if view == 0 {
 		p.err = fmt.Errorf("no X11 window to play in (Wayland needs a subsurface)")
 		return
 	}
 	if p.win == nil {
-		p.win, p.err = openChild(u.view, r)
+		p.win, p.err = openChild(view, r)
 		if p.err != nil {
 			return
 		}

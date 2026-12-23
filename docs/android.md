@@ -44,7 +44,7 @@ kithd on another machine, joined the way `kith join` joins a laptop
 - **Emoji are drawn from a font the app carries** (Noto Color Emoji, Emoji 15.0): Android
   15's own draws as blank space in the window. Emoji newer than 15.0 are still blank, and
   the font is most of the APK's size.
-- **Voice notes and videos play in Android's own player, a video as sound only.** ▶ plays,
+- **Voice notes and videos play in Android's own player, a video in the dock.** ▶ plays,
   the dock's Pause and Play pause and go on, and Close stops; skip and speed are
   [keys.player], so only from a keyboard attached to the phone.
 

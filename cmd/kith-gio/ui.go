@@ -103,6 +103,8 @@ type ui struct {
 	saves        map[domain.EventID]*save
 	topHeight    int // the toolbar's and the banner's, where the panes start
 	headerHeight int // the room header's, where the player's dock starts
+	// inset is where the frame starts in the window: under a phone's status bar.
+	inset image.Point
 
 	last           map[domain.RoomID]time.Time // each room's newest message, the list's order
 	typing         map[domain.RoomID][]string
@@ -1075,7 +1077,6 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 	call.Add(gtx.Ops)
 	line := image.Rect(0, dims.Size.Y-gtx.Dp(1), dims.Size.X, dims.Size.Y)
 	paint.FillShape(gtx.Ops, u.pal.border, clip.Rect(line).Op())
-	u.headerHeight = dims.Size.Y
 	return dims
 }
 
@@ -1560,6 +1561,7 @@ func (u *ui) layoutHeader(ctx context.Context, gtx C) D {
 	call.Add(gtx.Ops)
 	line := image.Rect(0, dims.Size.Y-gtx.Dp(1), dims.Size.X, dims.Size.Y)
 	paint.FillShape(gtx.Ops, u.pal.border, clip.Rect(line).Op())
+	u.headerHeight = dims.Size.Y
 	return dims
 }
 
@@ -1919,7 +1921,7 @@ func fit(w, h, maxW, maxH int) (int, int) {
 }
 
 // layoutPlayer is the dock over the timeline: the attachment's name, play/pause once it
-// plays, a close button, and for a video the 16:9 box its X window is kept over.
+// plays, a close button, and for a video the 16:9 box its picture is kept over.
 func (u *ui) layoutPlayer(gtx C) D {
 	p := u.player
 	if p == nil {
@@ -1970,7 +1972,7 @@ func (u *ui) layoutPlayer(gtx C) D {
 				size := image.Pt(w, w*9/16)
 				paint.FillShape(gtx.Ops, color.NRGBA{A: 0xff}, clip.Rect{Max: size}.Op())
 				// The dock is the room pane's first row, so its box is at a known place.
-				at := image.Pt(u.leftWidth+inset, u.topHeight+u.headerHeight+inset+header)
+				at := u.inset.Add(image.Pt(u.leftWidth+inset, u.topHeight+u.headerHeight+inset+header))
 				u.place(image.Rectangle{Min: at, Max: at.Add(size)})
 				return D{Size: size}
 			}),

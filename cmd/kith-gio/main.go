@@ -9,6 +9,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"image"
 	"log"
 	"os"
 	"runtime"
@@ -306,6 +307,7 @@ func (u *ui) loop(ctx context.Context, w *app.Window, moved <-chan config.Device
 			return config.Device{}, true, e.Err
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
+			u.inset = image.Pt(e.Metric.Dp(e.Insets.Left), e.Metric.Dp(e.Insets.Top))
 			u.layout(ctx, gtx)
 			e.Frame(gtx.Ops)
 			if first {
