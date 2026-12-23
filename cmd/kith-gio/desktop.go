@@ -35,6 +35,9 @@ const picksFiles = true
 // notifyHere posts nothing on a desktop: kith-notify shows its notifications.
 func (*ui) notifyHere(context.Context) {}
 
+// askToNotify asks nothing on a desktop: kith-notify needs no permission.
+func (*ui) askToNotify() {}
+
 // chooseFile asks the desktop portal for a file.
 var chooseFile = filedialog.File
 

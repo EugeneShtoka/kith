@@ -158,23 +158,37 @@ func keepView(e event.Event) {
 	}
 }
 
-// askedToNotify is whether this run asked for the permission to post notifications.
+// askedToNotify is whether this run asked for the permission to post notifications as
+// it started.
 var askedToNotify atomic.Bool
 
+// askToNotify asks Android for the permission to post notifications, over the view it
+// handed over last; Android shows nothing once it is granted, or refused twice.
+func (u *ui) askToNotify() {
+	view := phoneView.Load()
+	if view == 0 {
+		return
+	}
+	u.w.Run(func() { // over the activity, on its thread
+		err := jvm(func(env *C.JNIEnv) *C.char { return C.noteAsk(env, C.jobject(view)) })
+		if err != nil {
+			log.Printf("asking to post notifications: %v", err)
+		}
+	})
+}
+
 // notifyHere posts the profile's notifications while the app runs, as kith-notify does
-// on a desktop, listening again whenever the stream ends, until ctx does. The phone's
-// own settings for the app turn them off, not device.toml's notifications.enabled,
-// which the window does not offer.
+// on a desktop, listening again whenever the stream ends, until ctx does. Only with
+// device.toml's notifications.enabled on, as kith-notify, and the phone's own settings
+// for the app allowing them.
 // shortcut: nothing arrives while Android has stopped the app; UnifiedPush wakes it in
 // design-android.md step 7.
 func (u *ui) notifyHere(ctx context.Context) {
-	if view := phoneView.Load(); view != 0 && !askedToNotify.Swap(true) {
-		u.w.Run(func() { // over the activity, on its thread
-			err := jvm(func(env *C.JNIEnv) *C.char { return C.noteAsk(env, C.jobject(view)) })
-			if err != nil {
-				log.Printf("asking to post notifications: %v", err)
-			}
-		})
+	u.mu.Lock()
+	on := u.device.Notifications.Enabled
+	u.mu.Unlock()
+	if on && !askedToNotify.Swap(true) {
+		u.askToNotify()
 	}
 	wait := time.Second
 	for {
@@ -196,8 +210,12 @@ func (u *ui) notifyHere(ctx context.Context) {
 // silent one on a channel of its own, since only Android 12 can silence one alone.
 func (u *ui) post(n daemon.Notice) {
 	u.mu.Lock()
-	tpl := setup.Templates(u.device.Notifications)
+	notifs := u.device.Notifications
 	u.mu.Unlock()
+	if !notifs.Enabled {
+		return // turned off in Settings since the stream opened
+	}
+	tpl := setup.Templates(notifs)
 	channel, name, importance := "messages", "Messages", C.jint(4) // IMPORTANCE_HIGH
 	if n.Alert.Silent {
 		channel, name, importance = "quiet", "Quiet messages", 2 // IMPORTANCE_LOW

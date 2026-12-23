@@ -138,6 +138,7 @@ var deviceSettings = map[string]setting{
 		{config.CompleteScopeRoom, "this conversation first"}, {config.CompleteScopeSpace, "its space first"},
 		{config.CompleteScopeGlobal, "everywhere alike"},
 	}),
+	"notifications": plainFlag("Notifications", func(d *config.Device) *bool { return &d.Notifications.Enabled }),
 }
 
 // sameValue is whether two values of a setting say the same: an empty list or map is none.
@@ -337,6 +338,9 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 			default:
 				on, _ := s.get(p.read).(bool)
 				u.changeSetting(key, !on)
+				if key == "notifications" && !on {
+					go u.askToNotify() // off the frame: it waits on the window's thread
+				}
 			}
 		}
 	}
@@ -467,8 +471,8 @@ func (u *ui) layoutSettings(ctx context.Context, gtx C) D {
 	})
 }
 
-// settingRows are the page's sections, as the desktop's: reading, writing, emoji,
-// spelling and completion.
+// settingRows are the page's sections, as the desktop's: reading, notifications,
+// writing, emoji, spelling and completion.
 func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	head := func(text string) layout.Widget {
 		return func(gtx C) D { return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, text).Layout) }
@@ -476,6 +480,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	rows := []layout.Widget{head("Reading"), u.settingRow(p, "send_receipts")}
 	rows = append(rows, u.ruleRows(p)...)
 	rows = append(rows, u.settingRow(p, "unread_line"),
+		head("Notifications"), u.settingRow(p, "notifications"),
 		head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
 		head("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
 	rows = append(rows, u.codeRows(p)...)
