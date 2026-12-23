@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 
+	emoji "eliasnaur.com/font/noto/emoji/color"
 	"gioui.org/app"
+	"gioui.org/font"
+	"gioui.org/font/opentype"
 	"gioui.org/io/event"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -32,8 +36,25 @@ import (
 // faces names Android's own fonts: the theme's shaper holds only system fonts, and go-text
 // knows neither Roboto nor a Hebrew font, so sans-serif alone is Noto Sans CJK, which
 // lacks і є ґ and Hebrew, and a rune its families lack is tofu, not a fallback. Noto Sans
-// Symbols is the only one with the reply arrow ↳ and the drop button's ✕.
-const faces = "Roboto, Noto Sans Hebrew, Noto Sans Symbols, sans-serif, emoji"
+// Symbols is the only one with the reply arrow ↳ and the drop button's ✕. Android 15's
+// own emoji font is COLRv1 outlines, which Gio draws as blank space, so the app's own
+// bitmap one (ownFonts) comes before it.
+const faces = "Roboto, Noto Sans Hebrew, Noto Sans Symbols, sans-serif, kith emoji, emoji"
+
+// ownFonts is the bitmap Noto Color Emoji Gio's module carries (Emoji 15.0), as "kith
+// emoji", not the name of the phone's own.
+// shortcut: emoji newer than 15.0 are blank; draw COLRv1, or a newer bitmap font, then.
+func ownFonts() []font.FontFace {
+	ff, err := opentype.ParseCollection(emoji.TTF)
+	if err != nil {
+		log.Printf("the emoji font: %v", err)
+		return nil
+	}
+	for i := range ff {
+		ff[i].Font.Typeface = "kith emoji"
+	}
+	return ff
+}
 
 // picksFiles: Android has no XDG portal to choose a file through, so Settings leaves out
 // Import a chat.
