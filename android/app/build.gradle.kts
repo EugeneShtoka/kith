@@ -43,5 +43,6 @@ android {
 }
 
 dependencies {
-    implementation(files("libs/kith.aar"))
+    // kith.aar and the jars of the Go packages in it, which `make apk` copies beside it.
+    implementation(fileTree("libs") { include("*.aar", "*.jar") })
 }
