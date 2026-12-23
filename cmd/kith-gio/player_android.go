@@ -96,12 +96,54 @@ static void mpRelease(JNIEnv *env, jobject mp) {
 	(*env)->ExceptionClear(env);
 	(*env)->DeleteGlobalRef(env, mp);
 }
+
+// shellClass is the shell's class named name (org.kith.shell.…), through the app's class
+// loader: FindClass on a thread Go attached sees only Android's own classes. Not static:
+// devicekey_android.go's C calls it too.
+jclass shellClass(JNIEnv *env, jobject ctx, const char *name) {
+	jobject loader = (*env)->CallObjectMethod(env, ctx,
+		(*env)->GetMethodID(env, (*env)->GetObjectClass(env, ctx), "getClassLoader", "()Ljava/lang/ClassLoader;"));
+	jclass lc = (*env)->FindClass(env, "java/lang/ClassLoader");
+	return (jclass)(*env)->CallObjectMethod(env, loader,
+		(*env)->GetMethodID(env, lc, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"),
+		(*env)->NewStringUTF(env, name));
+}
+
+// vidOpen is a new org.kith.shell.Video over view at x, y, w×h, kept in *out as a global ref.
+static char *vidOpen(JNIEnv *env, jobject ctx, jobject view, jint x, jint y, jint w, jint h, jobject *out) {
+	jclass c = shellClass(env, ctx, "org.kith.shell.Video");
+	char *err = failed(env);
+	if (err != NULL) return err;
+	jobject v = (*env)->NewObject(env, c, (*env)->GetMethodID(env, c, "<init>", "(Landroid/view/View;IIII)V"), view, x, y, w, h);
+	if ((err = failed(env)) != NULL) return err;
+	*out = (*env)->NewGlobalRef(env, v);
+	return NULL;
+}
+
+static char *vidPlay(JNIEnv *env, jobject v, jobject mp) {
+	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "play", "(Landroid/media/MediaPlayer;)V"), mp);
+	return failed(env);
+}
+
+static char *vidMove(JNIEnv *env, jobject v, jint x, jint y, jint w, jint h) {
+	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "move", "(IIII)V"), x, y, w, h);
+	return failed(env);
+}
+
+static char *vidClose(JNIEnv *env, jobject v) {
+	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "close", "()V"));
+	char *err = failed(env);
+	(*env)->DeleteGlobalRef(env, v);
+	return err;
+}
 */
 import "C"
 
 import (
 	"errors"
 	"fmt"
+	"image"
+	"log"
 	"os"
 	"runtime"
 	"sync"
@@ -111,14 +153,55 @@ import (
 	"github.com/adrg/xdg"
 )
 
-// videoWindow: Android has no video window (child), so a video plays as sound.
-const videoWindow = false
+// videoWindow: a video's picture is a SurfaceView over the Gio view (child).
+const videoWindow = true
+
+// child is a video's picture: the shell's org.kith.shell.Video, a SurfaceView over the
+// Gio view, which the MediaPlayer draws into once start hands it over.
+// shortcut: a new view (the phone's night mode switched) leaves the video as sound only;
+// open the picture again over the new view if that is missed.
+type child struct{ video C.jobject } // a global ref
+
+// parentView is the view a video's picture goes over: the one Android handed over last,
+// which may have come while the join screen showed.
+func (*ui) parentView() uintptr { return phoneView.Load() }
+
+// openChild puts a video's picture over view, the Gio view, at r (window pixels).
+func openChild(view uintptr, r image.Rectangle) (*child, error) {
+	var v C.jobject
+	err := jvm(func(env *C.JNIEnv) *C.char {
+		return C.vidOpen(env, C.jobject(app.AppContext()), C.jobject(view),
+			C.jint(r.Min.X), C.jint(r.Min.Y), C.jint(r.Dx()), C.jint(r.Dy()), &v)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("a video's picture: %w", err)
+	}
+	return &child{video: v}, nil
+}
+
+func (*child) id() uint64 { return 0 }
+
+func (c *child) move(r image.Rectangle) {
+	err := jvm(func(env *C.JNIEnv) *C.char {
+		return C.vidMove(env, c.video, C.jint(r.Min.X), C.jint(r.Min.Y), C.jint(r.Dx()), C.jint(r.Dy()))
+	})
+	if err != nil {
+		log.Printf("moving a video's picture: %v", err)
+	}
+}
+
+func (c *child) close() {
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidClose(env, c.video) }); err != nil {
+		log.Printf("closing a video's picture: %v", err)
+	}
+}
 
 // mediaDir is where a playing attachment is kept: the app's own cache folder, which only
 // it can read. Android has no runtime dir.
 func mediaDir() (string, error) { return xdg.CacheHome, os.MkdirAll(xdg.CacheHome, 0o700) }
 
-// engine is Android's MediaPlayer, over JNI: a framework class, so no Java of our own.
+// engine is Android's MediaPlayer, over JNI: a framework class; a video's picture is the
+// shell's (child).
 type engine struct {
 	talk sync.Mutex // one exchange with it at a time
 	mp   C.jobject  // a global ref; 0 before start and after end
@@ -127,7 +210,7 @@ type engine struct {
 // running is whether the MediaPlayer has started.
 func (p *player) running() bool { return p.mp != 0 }
 
-// start plays the file; the arg, mpv's, does not apply.
+// start plays the file, a video's picture in win; the arg, mpv's, does not apply.
 // shortcut: prepare() reads the file's header on the frame loop; prepareAsync needs a
 // Java listener, so wait for the Kotlin shell (design-android.md step 2) if it stutters.
 func (p *player) start(string) error {
@@ -138,6 +221,11 @@ func (p *player) start(string) error {
 		return fmt.Errorf("play: %w", err)
 	}
 	p.mp = mp
+	if p.win != nil {
+		if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidPlay(env, p.win.video, mp) }); err != nil {
+			return fmt.Errorf("show the video: %w", err)
+		}
+	}
 	return nil
 }
 

@@ -25,6 +25,9 @@ func (u *ui) takeView(e event.Event) {
 	}
 }
 
+// parentView is the window a video's window is a child of: the Gio window's X11 ID.
+func (u *ui) parentView() uintptr { return u.view }
+
 // child is the X window a video plays in (mpv --wid), a child of the Gio window, over an
 // X connection of its own: Gio's Display is not ours to use off its thread.
 type child struct {

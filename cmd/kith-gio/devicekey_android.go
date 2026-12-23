@@ -7,17 +7,9 @@ package main
 #include <stdlib.h>
 
 char *failed(JNIEnv *env);
+jclass shellClass(JNIEnv *env, jobject ctx, const char *name);
 
-// deviceKey is the shell's org.kith.shell.DeviceKey, through the app's class loader:
-// FindClass on a thread Go attached sees only Android's own classes.
-static jclass deviceKey(JNIEnv *env, jobject ctx) {
-	jobject loader = (*env)->CallObjectMethod(env, ctx,
-		(*env)->GetMethodID(env, (*env)->GetObjectClass(env, ctx), "getClassLoader", "()Ljava/lang/ClassLoader;"));
-	jclass lc = (*env)->FindClass(env, "java/lang/ClassLoader");
-	return (jclass)(*env)->CallObjectMethod(env, loader,
-		(*env)->GetMethodID(env, lc, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"),
-		(*env)->NewStringUTF(env, "org.kith.shell.DeviceKey"));
-}
+static jclass deviceKey(JNIEnv *env, jobject ctx) { return shellClass(env, ctx, "org.kith.shell.DeviceKey"); }
 
 // bytesOut copies a's bytes into *out, which the caller frees, *n of them.
 static void bytesOut(JNIEnv *env, jbyteArray a, void **out, jsize *n) {

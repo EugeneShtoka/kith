@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"log"
 	"os"
@@ -64,16 +63,6 @@ const picksFiles = false
 // ruleChannels: Android sounds a notification by its channel, not a file the app plays,
 // so each named rule posts on a channel of its own, which Settings opens.
 const ruleChannels = true
-
-// child is the video window, which Android does not have: a video plays as audio.
-type child struct{}
-
-func openChild(uintptr, image.Rectangle) (*child, error) {
-	return nil, errors.New("no video window on Android")
-}
-func (*child) id() uint64           { return 0 }
-func (*child) move(image.Rectangle) {}
-func (*child) close()               {}
 
 // takeView reads the phone's night mode again with each view Android hands over: a
 // switch of it rebuilds the activity, and the view with it.
