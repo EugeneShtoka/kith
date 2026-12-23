@@ -9,6 +9,7 @@ import (
 	"os/exec"
 
 	"gioui.org/app"
+	"gioui.org/font"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
@@ -29,11 +30,23 @@ func clientKey(storage domain.Storage, allowFile bool) (crypto.Signer, error) {
 // sans-serif fallback does not name, or emoji are tofu.
 const faces = "sans-serif, emoji"
 
+// ownFonts are none on a desktop: its own emoji font draws.
+func ownFonts() []font.FontFace { return nil }
+
 // picksFiles: a desktop chooses a file through internal/filedialog.
 const picksFiles = true
 
 // notifyHere posts nothing on a desktop: kith-notify shows its notifications.
 func (*ui) notifyHere(context.Context) {}
+
+// ruleChannels: a desktop gives a rule its own sound by [notifications.sounds].
+const ruleChannels = false
+
+// openNotificationSettings is never called on a desktop: ruleChannels is false.
+func openNotificationSettings() error { return nil }
+
+// askToNotify asks nothing on a desktop: kith-notify needs no permission.
+func (*ui) askToNotify() {}
 
 // chooseFile asks the desktop portal for a file.
 var chooseFile = filedialog.File

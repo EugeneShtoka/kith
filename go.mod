@@ -17,6 +17,7 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
 	connectrpc.com/connect v1.21.1
+	eliasnaur.com/font v0.0.0-20230308162249-dd43949cb42d
 	filippo.io/age v1.4.0
 	gioui.org v0.10.3
 	gioui.org/x v0.10.3
