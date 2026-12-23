@@ -30,7 +30,7 @@ func start() int {
 	log := logging.New(os.Stderr, logging.Options{})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := proxy.Run(ctx, log, *configPath); err != nil {
+	if err := proxy.Run(ctx, log, *configPath, proxy.Keyring); err != nil {
 		log.Error("kith-proxy stopped", "err", err)
 		return 1
 	}

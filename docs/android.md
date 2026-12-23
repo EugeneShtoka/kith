@@ -29,8 +29,10 @@ kithd on another machine, joined the way `kith join` joins a laptop
   posted as an Android notification, one per room, a silent one on its own "Quiet
   messages" channel, and a tap opens the app. The phone's own settings for the app turn
   them off. Nothing arrives once Android has stopped the app.
-- **Nothing read offline**: the phone shows what the bridge answers while it answers. A
-  bridge out of reach when the app starts closes it.
+- **What the phone read before opens at once, and offline**: the app keeps its own store
+  of the bridge's answers, as kith-proxy does on a desktop. It starts from that store,
+  saying "Offline: showing what this device held at …" while no bridge answers, and moves
+  to the bridge's live answers once one does. Sending still needs the bridge.
 - **The device key is in Android Keystore** (in StrongBox where the phone has one) and
   never leaves it. A phone that paired with an earlier build keeps the file key it paired
   with, in the app's private storage, until its data is cleared and it pairs again.
