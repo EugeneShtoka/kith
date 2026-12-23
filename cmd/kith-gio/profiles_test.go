@@ -172,3 +172,58 @@ func TestAMoveWritesTheDraftsInTheProfileLeft(t *testing.T) {
 		})
 	}
 }
+
+// A window closing writes every draft not yet stored, the one being typed too; a bridge
+// that does not answer keeps it no longer than closeWait.
+func TestClosingWritesTheDraftsNotStored(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		silent   bool // the bridge's socket is never served
+		writes   []string
+		inBounds time.Duration
+	}{
+		{"the bridge answers", false, []string{"Home !r typed", "Home !s aside"}, time.Second},
+		{"the bridge is silent", true, nil, closeWait + time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := &profiled{}
+			path := filepath.Join(t.TempDir(), "s")
+			var lc net.ListenConfig
+			ln, err := lc.Listen(t.Context(), "unix", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mux := http.NewServeMux()
+			mux.Handle(backendv1connect.NewBackendServiceHandler(k))
+			srv := &http.Server{Handler: mux, ReadHeaderTimeout: time.Minute}
+			if tc.silent { // nothing accepts: each write waits on its connection
+				t.Cleanup(func() { _ = ln.Close() })
+			} else {
+				go func() { _ = srv.Serve(ln) }()
+				t.Cleanup(func() { _ = srv.Close() })
+			}
+
+			backend := daemon.NewRemote(path)
+			backend.UseProfile("Home")
+			u := &ui{
+				w: new(app.Window), backend: backend, drafts: newDrafts(),
+				mentions: map[*widget.Editor][]domain.Mention{},
+			}
+			u.current = "!r"
+			u.composer.SetText("typed")
+			u.drafts.local[place{room: "!s"}] = domain.StoredDraft{RoomID: "!s", Body: "aside"}
+
+			start := time.Now()
+			u.closing(t.Context())
+			if took := time.Since(start); took > tc.inBounds {
+				t.Errorf("closing took %v, want under %v", took, tc.inBounds)
+			}
+			k.mu.Lock()
+			writes := slices.Sorted(slices.Values(k.writes))
+			k.mu.Unlock()
+			if !slices.Equal(writes, tc.writes) {
+				t.Errorf("writes %q, want %q", writes, tc.writes)
+			}
+		})
+	}
+}

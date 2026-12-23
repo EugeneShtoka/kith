@@ -301,9 +301,7 @@ func (u *ui) loop(ctx context.Context, w *app.Window, moved <-chan config.Device
 		case app.ConfigEvent:
 			u.focusChanged(ctx, e.Config.Focused)
 		case app.DestroyEvent:
-			u.mu.Lock()
-			u.stopLocked()
-			u.mu.Unlock()
+			u.closing(ctx)
 			return config.Device{}, true, e.Err
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
