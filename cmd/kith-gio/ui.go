@@ -2064,7 +2064,7 @@ func (u *ui) accentButton(gtx C, btn *widget.Clickable, label string) D {
 
 // attach asks for a file and sends it under its own name.
 func (u *ui) attach(ctx context.Context, room domain.RoomID) {
-	path, err := filedialog.File(ctx, "Attach a file")
+	path, err := chooseFile(ctx, "Attach a file")
 	if errors.Is(err, filedialog.ErrCanceled) {
 		return
 	}
