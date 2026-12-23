@@ -3,7 +3,11 @@ package db
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/ncruces/go-sqlite3"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
@@ -91,5 +95,47 @@ func TestAVeryLongRoomSnapshotStillSweeps(t *testing.T) {
 	}
 	if len(got) != len(rooms) {
 		t.Fatalf("%d rooms after the sweep, want %d (the gone room swept)", len(got), len(rooms))
+	}
+}
+
+// Sweeping a room with a long history stays inside SQLite's memory cap: its messages
+// go a batch per statement, not in one statement whose journal is held in memory.
+func TestSweepingALongHistoryStaysInsideTheMemoryCap(t *testing.T) {
+	t.Parallel()
+	ctx := sqlite3.WithMaxMemory(context.Background(), 16<<20)
+	cache, err := Open(ctx, filepath.Join(t.TempDir(), "cache.db"), testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cache.Close() })
+	const gone, kept = domain.RoomID(mx + "!gone:x"), domain.RoomID(mx + "!kept:x")
+	if err := cache.SaveRooms(ctx, mxRooms, []domain.Room{{ID: gone}, {ID: kept}}); err != nil {
+		t.Fatal(err)
+	}
+	const n = 20 * deleteBatch
+	for start := 0; start < n; start += deleteBatch {
+		page := make([]domain.Message, deleteBatch)
+		for i := range page {
+			page[i] = domain.Message{
+				ID:        domain.EventID(fmt.Sprintf(mx+"$%d", start+i)),
+				Sender:    "matrix:@d:x",
+				Body:      fmt.Sprintf("message %d of a long and chatty history, words enough to index", start+i),
+				Timestamp: time.UnixMilli(int64(start + i)),
+			}
+		}
+		if err := cache.SaveMessages(ctx, gone, page); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustSave(t, cache, kept, domain.Message{ID: mx + "$kept", Sender: "matrix:@d:x", Body: "stays"})
+
+	if err := cache.SaveRooms(ctx, mxRooms, []domain.Room{{ID: kept}}); err != nil {
+		t.Fatalf("SaveRooms() sweeping %d messages = %v", n, err)
+	}
+	if got, err := cache.Messages(ctx, gone, 10); err != nil || len(got) != 0 {
+		t.Errorf("the swept room's messages = %d, %v; want none", len(got), err)
+	}
+	if got, err := cache.Messages(ctx, kept, 10); err != nil || len(got) != 1 {
+		t.Errorf("the kept room's messages = %d, %v; want its one", len(got), err)
 	}
 }
