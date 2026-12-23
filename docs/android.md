@@ -52,7 +52,8 @@ On a machine with a JDK 17 and the Android SDK with an NDK:
 
 ```sh
 export JAVA_HOME=~/.local/opt/jdk-17 ANDROID_HOME=~/.local/opt/android-sdk
-make apk            # kith.apk, for arm64 phones and x86_64 emulators
+make apk                 # kith.apk, for arm64 phones
+make apk APK_ARCH=amd64  # for an x86_64 emulator instead
 ```
 
 `gogio` builds the window and kith's Go client into `android/app/libs/kith.aar`, and the
