@@ -30,6 +30,10 @@ func (c *Cache) ForgetThreads(ctx context.Context, room domain.RoomID, roots []d
 // ForgetOwned drops every room and space of owner, with everything kept of them.
 func (c *Cache) ForgetOwned(ctx context.Context, owner domain.RoomOwner) error {
 	return c.roomsWritten(c.inTx(ctx, func(tx *sql.Tx) error {
+		if err := deleteRoomsMessages(ctx, tx, "the rooms to forget",
+			"SELECT id FROM rooms WHERE substr(id, 1, ?) = ?", len(owner), string(owner)); err != nil {
+			return err
+		}
 		for _, table := range []string{"rooms", "spaces"} {
 			// #nosec G202 -- table is one of two fixed names; the owner is bound.
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE substr(id, 1, ?) = ?", len(owner), string(owner)); err != nil {
@@ -44,6 +48,9 @@ func (c *Cache) ForgetOwned(ctx context.Context, owner domain.RoomOwner) error {
 func (c *Cache) ForgetRooms(ctx context.Context, rooms []domain.RoomID) error {
 	return c.roomsWritten(c.inTx(ctx, func(tx *sql.Tx) error {
 		for _, room := range rooms {
+			if err := deleteMessagesInBatches(ctx, tx, string(room)); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM rooms WHERE id = ?", string(room)); err != nil {
 				return fmt.Errorf("db: forget %s: %w", room, err)
 			}
