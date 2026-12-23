@@ -172,6 +172,9 @@ func (c *Cache) Close() error {
 // changes starts a new epoch, and OnChanged hears: what a reader holds was emptied.
 func (c *Cache) Clear(ctx context.Context) error {
 	err := c.inTx(ctx, func(tx *sql.Tx) error {
+		if err := deleteRoomsMessages(ctx, tx, "the rooms to clear", "SELECT id FROM rooms"); err != nil {
+			return err
+		}
 		// Everything else cascades from rooms or spaces except reaction_refusals,
 		// person_verdicts, room_aliases and person_pictures.
 		for _, stmt := range []string{

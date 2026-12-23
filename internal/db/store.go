@@ -393,7 +393,19 @@ func sweepOwnedRooms(ctx context.Context, tx *sql.Tx, owner domain.RoomOwner, me
 	in, args := inIDs([]any{membership, len(owner), string(owner)}, ids)
 	// #nosec G202 -- inIDs emits only placeholders or a bound json_each.
 	where := " FROM rooms WHERE membership = ? AND substr(id, 1, ?) = ? AND id NOT" + in
-	gone, err := collect(ctx, tx, "the rooms to sweep", "SELECT id"+where, func(rows *sql.Rows) (string, error) {
+	if err := deleteRoomsMessages(ctx, tx, "the rooms to sweep", "SELECT id"+where, args...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE"+where, args...); err != nil {
+		return fmt.Errorf("db: sweep %q's rooms: %w", owner, err)
+	}
+	return nil
+}
+
+// deleteRoomsMessages deletes, in batches, the messages of every room the query
+// selects (by id), before the rooms themselves are deleted.
+func deleteRoomsMessages(ctx context.Context, tx *sql.Tx, what, query string, args ...any) error {
+	rooms, err := collect(ctx, tx, what, query, func(rows *sql.Rows) (string, error) {
 		var id string
 		err := rows.Scan(&id)
 		return id, err
@@ -401,13 +413,10 @@ func sweepOwnedRooms(ctx context.Context, tx *sql.Tx, owner domain.RoomOwner, me
 	if err != nil {
 		return err
 	}
-	for _, room := range gone {
+	for _, room := range rooms {
 		if err := deleteMessagesInBatches(ctx, tx, room); err != nil {
 			return err
 		}
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE"+where, args...); err != nil {
-		return fmt.Errorf("db: sweep %q's rooms: %w", owner, err)
 	}
 	return nil
 }
