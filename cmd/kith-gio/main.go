@@ -40,6 +40,7 @@ func main() {
 	flag.Parse()
 	// Android sets HOME and the XDG folders to the app's storage only as main starts,
 	// after xdg read them.
+	setRuntimeDir()
 	xdg.Reload()
 
 	go func() {
@@ -79,6 +80,7 @@ func attachJoining(w *app.Window, configPath, profile string) (*daemon.Remote, b
 	if err := joinFirst(w, path); err != nil {
 		return nil, false, palette{}, config.Device{}, "", commandsAt{}, profileMenu{}, err
 	}
+	startProxy(path)
 	return attach(path, profile)
 }
 
@@ -179,8 +181,10 @@ func attachBridge(path string, b config.Bridge) (config.Config, domain.Storage, 
 	if err != nil {
 		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("dialing bridge %s: %w", b.Name, err)
 	}
-	if b, err = daemon.FollowRotation(ctx, cert, config.DevicePath(path), b); err != nil {
-		return config.Config{}, domain.Storage{}, nil, fmt.Errorf("following bridge %s's new key: %w", b.Name, err)
+	if !daemon.ProxyAnswers(ctx, storage) { // the proxy follows the bridge's new key itself
+		if b, err = daemon.FollowRotation(ctx, cert, config.DevicePath(path), b); err != nil {
+			return config.Config{}, domain.Storage{}, nil, fmt.Errorf("following bridge %s's new key: %w", b.Name, err)
+		}
 	}
 	dial, err := daemon.BridgeDialer(ctx, storage, cert, b)
 	if err != nil {

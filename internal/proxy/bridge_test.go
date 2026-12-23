@@ -327,6 +327,24 @@ func (f *fakeBridge) CachedTimeline(_ context.Context, r *connect.Request[v1.Cac
 	return connect.NewResponse(&v1.CachedTimelineResponse{Messages: page}), nil
 }
 
+func (f *fakeBridge) LatestMessages(_ context.Context, r *connect.Request[v1.LatestMessagesRequest]) (*connect.Response[v1.LatestMessagesResponse], error) {
+	if _, _, err := f.profile(r.Header().Get(profileHeader)); err != nil {
+		return nil, err
+	}
+	res := &v1.LatestMessagesResponse{Latest: map[string]*v1.Message{}}
+	for _, room := range r.Msg.GetRoomIds() {
+		if f.admit(r.Header(), room) != nil {
+			continue // not the profile's: left out, as kithd's profileSet leaves it
+		}
+		f.mu.Lock()
+		if msgs := f.msgs[room]; len(msgs) > 0 {
+			res.Latest[room] = msgs[len(msgs)-1]
+		}
+		f.mu.Unlock()
+	}
+	return connect.NewResponse(res), nil
+}
+
 func (f *fakeBridge) MessagesAround(_ context.Context, r *connect.Request[v1.MessagesAroundRequest]) (*connect.Response[v1.MessagesAroundResponse], error) {
 	room := r.Msg.GetRoomId()
 	if err := f.admit(r.Header(), room); err != nil {

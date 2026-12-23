@@ -960,6 +960,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/human"
             - "github.com/EugeneShtoka/kith/internal/keystore"
             - "github.com/EugeneShtoka/kith/internal/pairing"
+            # The proxy, which a phone runs in the app's own process.
+            - "github.com/EugeneShtoka/kith/internal/proxy"
             - "github.com/EugeneShtoka/kith/internal/richtext"
             - "github.com/EugeneShtoka/kith/internal/seltext"
             - "github.com/EugeneShtoka/kith/internal/setup"

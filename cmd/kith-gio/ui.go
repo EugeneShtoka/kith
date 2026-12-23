@@ -723,6 +723,8 @@ func (u *ui) attached(ctx context.Context, back bool) {
 	u.kithd.detached = !back
 	if !back {
 		u.verify.lost()
+	} else {
+		u.phone.asked = false // the previews are read again, as the rooms are below
 	}
 	u.mu.Unlock()
 	u.w.Invalidate()

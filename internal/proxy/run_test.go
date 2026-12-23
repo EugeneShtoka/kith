@@ -48,7 +48,7 @@ func runs(t *testing.T, path string) (<-chan error, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done, finished := make(chan error, 1), make(chan struct{})
-	go func() { defer close(finished); done <- Run(ctx, slog.New(slog.DiscardHandler), path) }()
+	go func() { defer close(finished); done <- Run(ctx, slog.New(slog.DiscardHandler), path, Keyring) }()
 	t.Cleanup(func() { cancel(); <-finished })
 	return done, cancel
 }
@@ -101,7 +101,7 @@ func TestTheStoreIsOneBridges(t *testing.T) {
 	}
 	holds := func(id, pinned string) bool {
 		t.Helper()
-		s, err := openStore(t.Context(), storage, id, []string{pinned, id})
+		s, err := openStore(t.Context(), storage, keyringStoreKey, id, []string{pinned, id})
 		if err != nil {
 			t.Fatal(err)
 		}

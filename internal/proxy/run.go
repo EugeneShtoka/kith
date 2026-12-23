@@ -33,9 +33,22 @@ import (
 // readHeaderTimeout bounds a request's headers; bodies (streams) are unbounded.
 const readHeaderTimeout = 30 * time.Second
 
-// Run serves the machine's clients until ctx ends. It returns nil at once when there is
+// Keys are where the proxy finds this device's certificate, which it dials the bridges
+// with, and its store's sealing key: in the keyring on a desktop (Keyring), and what
+// Android keeps in Keystore and the app's own files on a phone.
+type Keys struct {
+	// Certificate is this device's, from its key, made on first use.
+	Certificate func(storage domain.Storage, allowFile bool) (tls.Certificate, error)
+	// StoreKey is the store's sealing key, made on first use.
+	StoreKey func(storage domain.Storage) ([]byte, error)
+}
+
+// Keyring keeps the device key and the store's key in the system keyring.
+var Keyring = Keys{Certificate: keystore.ClientCertificate, StoreKey: keyringStoreKey}
+
+// Run serves the machine's clients until ctx ends, with keys. It returns nil at once when there is
 // nothing for it to do: no bridge joined, or another kith-proxy serving.
-func Run(ctx context.Context, log *slog.Logger, configPath string) error {
+func Run(ctx context.Context, log *slog.Logger, configPath string, keys Keys) error {
 	path := configPath
 	if path == "" {
 		resolved, err := config.Path()
@@ -81,7 +94,7 @@ func Run(ctx context.Context, log *slog.Logger, configPath string) error {
 		if err := setup.ValidateDevice(dev); err != nil {
 			return fmt.Errorf("the device file: %w", err)
 		}
-		if err := serve(ctx, log, path, dev, storage, allowFile, lock); !errors.Is(err, errRoster) {
+		if err := serve(ctx, log, path, dev, storage, allowFile, lock, keys); !errors.Is(err, errRoster) {
 			return err
 		}
 		log.Info("the mesh's bridges changed: serving them anew")
@@ -95,8 +108,8 @@ var errRoster = errors.New("kith-proxy: the bridges changed")
 // serve serves on lock's socket, over the bridges dev lists, dialing each with this
 // machine's device key (storage's), until ctx ends or the mesh's roster changes the
 // list (errRoster).
-func serve(ctx context.Context, log *slog.Logger, path string, dev config.Device, storage domain.Storage, allowFile bool, lock *daemon.Lock) error {
-	cert, err := keystore.ClientCertificate(storage, allowFile)
+func serve(ctx context.Context, log *slog.Logger, path string, dev config.Device, storage domain.Storage, allowFile bool, lock *daemon.Lock, keys Keys) error {
+	cert, err := keys.Certificate(storage, allowFile)
 	if err != nil {
 		return fmt.Errorf("dialing the bridges: %w", err)
 	}
@@ -104,7 +117,7 @@ func serve(ctx context.Context, log *slog.Logger, path string, dev config.Device
 	if err != nil {
 		return err
 	}
-	store := keptStore(ctx, storage, bridges[0].conf.ID, ids, dev, log)
+	store := keptStore(ctx, storage, keys.StoreKey, bridges[0].conf.ID, ids, dev, log)
 	ln, err := lock.Listen(ctx)
 	if err != nil {
 		closeStore(store, log)
@@ -263,8 +276,8 @@ func followRoster(ctx context.Context, rt *routes, devicePath string, log *slog.
 
 // keptStore is openStore's store held to this device's bound; nil, said in log, when
 // there is none.
-func keptStore(ctx context.Context, storage domain.Storage, id string, ids []string, dev config.Device, log *slog.Logger) *clientstore.Store {
-	store, err := openStore(ctx, storage, id, ids)
+func keptStore(ctx context.Context, storage domain.Storage, storeKey func(domain.Storage) ([]byte, error), id string, ids []string, dev config.Device, log *slog.Logger) *clientstore.Store {
+	store, err := openStore(ctx, storage, storeKey, id, ids)
 	if err != nil {
 		log.Warn("no store of the bridges' answers: kith-proxy only forwards", "err", err)
 		return nil
@@ -282,13 +295,12 @@ const bridgeKey = "bridge"
 var errCorruptStoreKey = errors.New("kith-proxy: the store's key in the keyring is corrupt")
 
 // openStore opens this machine's store of the bridges whose IDs are ids, kept as the
-// first's, id, sealed with a key of its own in the keyring. A store filled from a bridge
+// first's, id, sealed with the key storeKey keeps for it. A store filled from a bridge
 // none of them is is deleted and made again; ids holds each bridge's key as pinned
 // before it rotated too.
-func openStore(ctx context.Context, storage domain.Storage, id string, ids []string) (*clientstore.Store, error) {
+func openStore(ctx context.Context, storage domain.Storage, storeKey func(domain.Storage) ([]byte, error), id string, ids []string) (*clientstore.Store, error) {
 	path := storage.ProxyStorePath()
-	key, err := keystore.LoadOrCreateKey(storage.KeyringService, storage.Instance+"|proxy-store", errCorruptStoreKey,
-		"delete it together with "+path+", which is filled again")
+	key, err := storeKey(storage)
 	if err != nil {
 		return nil, fmt.Errorf("the store's key: %w", err)
 	}
@@ -315,6 +327,12 @@ func openStore(ctx context.Context, storage domain.Storage, id string, ids []str
 		return nil, err
 	}
 	return store, nil
+}
+
+// keyringStoreKey is the store's key in the keyring, made on first use.
+func keyringStoreKey(storage domain.Storage) ([]byte, error) {
+	return keystore.LoadOrCreateKey(storage.KeyringService, storage.Instance+"|proxy-store", errCorruptStoreKey,
+		"delete it together with "+storage.ProxyStorePath()+", which is filled again")
 }
 
 func closeStore(store *clientstore.Store, log *slog.Logger) {
