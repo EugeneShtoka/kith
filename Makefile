@@ -128,7 +128,9 @@ gio-check:
 # in ANDROID_HOME. gogio builds the Gio window and kith's Go client into an AAR, which the
 # Gradle shell in android/ packages with its manifest and the launcher icon. gogio reads
 # which permissions to ask for from the window's imports with GOFLAGS' tags, not its own
-# -tags. It signs with APK_SIGNKEY, made on first use, so a new build updates an installed one.
+# -tags. Its AAR leaves out the jars of the Go packages it builds (gioui.org/x/explorer's),
+# which an APK gogio builds itself carries, so they are copied beside it. It signs with
+# APK_SIGNKEY, made on first use, so a new build updates an installed one.
 GOGIO      := go run gioui.org/cmd/gogio@v0.10.3
 APK_SIGNKEY ?= $(HOME)/.local/share/kith-android/debug.keystore
 GRADLE     := cd android && ./gradlew --no-daemon -q -Pkith.signkey=$(APK_SIGNKEY)
@@ -141,6 +143,8 @@ apk:
 	GOFLAGS=$(GIO_TAGS) $(GOGIO) -target android -buildmode archive -arch arm64,amd64 -minsdk 29 \
 	  -appid org.kith.android -tags goolm,gio -ldflags '-X=github.com/ncruces/go-sqlite3/driver.driverName=' \
 	  -o android/app/libs/kith.aar ./cmd/kith-gio/
+	for d in $$(GOOS=android CGO_ENABLED=1 GOFLAGS=$(GIO_TAGS) go list -deps -f '{{.Dir}}' ./cmd/kith-gio/); do \
+	  find "$$d" -maxdepth 1 -name '*.jar' -exec cp {} android/app/libs/ \; ; done
 	cp cmd/kith-gio/appicon.png android/app/build/icon/mipmap-nodpi/ic_launcher_adaptive.png
 	$(GRADLE) assembleRelease
 	cp android/app/build/outputs/apk/release/app-release.apk kith.apk
