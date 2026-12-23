@@ -138,6 +138,7 @@ var deviceSettings = map[string]setting{
 		{config.CompleteScopeRoom, "this conversation first"}, {config.CompleteScopeSpace, "its space first"},
 		{config.CompleteScopeGlobal, "everywhere alike"},
 	}),
+	"notifications": plainFlag("Notifications", func(d *config.Device) *bool { return &d.Notifications.Enabled }),
 }
 
 // sameValue is whether two values of a setting say the same: an empty list or map is none.
@@ -196,6 +197,7 @@ type settingsPage struct {
 	list      widget.List
 	done      widget.Clickable
 	find      widget.Clickable
+	channels  widget.Clickable              // Android's settings for the app's notifications
 	btns      map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
 
 	ruleSend    [][3]widget.Clickable
@@ -316,6 +318,11 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 		u.settings = nil
 		return
 	}
+	if p.channels.Clicked(gtx) {
+		if err := openNotificationSettings(); err != nil {
+			p.note = err.Error()
+		}
+	}
 	if p.find.Clicked(gtx) {
 		u.say("Reading what you write for its languages")
 		go u.offerLanguages(ctx, true)
@@ -337,6 +344,9 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 			default:
 				on, _ := s.get(p.read).(bool)
 				u.changeSetting(key, !on)
+				if key == "notifications" && !on {
+					go u.askToNotify() // off the frame: it waits on the window's thread
+				}
 			}
 		}
 	}
@@ -467,8 +477,8 @@ func (u *ui) layoutSettings(ctx context.Context, gtx C) D {
 	})
 }
 
-// settingRows are the page's sections, as the desktop's: reading, writing, emoji,
-// spelling and completion.
+// settingRows are the page's sections, as the desktop's: reading, notifications,
+// writing, emoji, spelling and completion.
 func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	head := func(text string) layout.Widget {
 		return func(gtx C) D { return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, text).Layout) }
@@ -476,7 +486,17 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	rows := []layout.Widget{head("Reading"), u.settingRow(p, "send_receipts")}
 	rows = append(rows, u.ruleRows(p)...)
 	rows = append(rows, u.settingRow(p, "unread_line"),
-		head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
+		head("Notifications"), u.settingRow(p, "notifications"))
+	if ruleChannels {
+		rows = append(rows, func(gtx C) D {
+			return u.row(gtx,
+				rigid(func(gtx C) D { return u.button(gtx, &p.channels, "Sound and vibration per rule", true, false) }),
+				rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+				grow(1, u.detail("in Android's settings: each rule with a name is a channel of its own there")),
+			)
+		})
+	}
+	rows = append(rows, head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
 		head("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
 	rows = append(rows, u.codeRows(p)...)
 	rows = append(rows, u.settingRow(p, "reactions_scope"))

@@ -216,3 +216,21 @@ func TestThePagesRowsChangeTheirSettings(t *testing.T) {
 		t.Fatal("Done did not close the page")
 	}
 }
+
+// Notifications turns device.toml's notifications.enabled, which kith-notify and the
+// phone go by, and keeps the rest of [notifications]; the window follows.
+func TestTheNotificationsSwitchTurnsNotificationsEnabled(t *testing.T) {
+	u := settingsUI(t, "[notifications]\ncommand = \"notify-send hi\"\n")
+	for _, on := range []bool{true, false} {
+		change(t, u, "notifications", on)
+		if got := onFile(t, u).Notifications; got.Enabled != on || got.Command != "notify-send hi" {
+			t.Errorf("turned %v: the file holds %+v", on, got)
+		}
+		u.mu.Lock()
+		drawn := u.device.Notifications.Enabled
+		u.mu.Unlock()
+		if drawn != on {
+			t.Errorf("turned %v: the window goes by %v", on, drawn)
+		}
+	}
+}
