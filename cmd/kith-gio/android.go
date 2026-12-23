@@ -48,6 +48,7 @@ func (*child) close()               {}
 // takeView reads the phone's night mode again with each view Android hands over: a
 // switch of it rebuilds the activity, and the view with it.
 func (u *ui) takeView(e event.Event) {
+	keepView(e)
 	if _, ok := e.(app.AndroidViewEvent); ok {
 		u.useScheme(phoneScheme())
 	}
@@ -89,7 +90,9 @@ func joinFirst(w *app.Window, path string) error {
 	}
 	var ops op.Ops
 	for {
-		switch e := w.Event().(type) {
+		ev := w.Event()
+		keepView(ev)
+		switch e := ev.(type) {
 		case app.DestroyEvent:
 			if e.Err != nil {
 				return e.Err

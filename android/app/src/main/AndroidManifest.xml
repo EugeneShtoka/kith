@@ -3,6 +3,7 @@
      with only from it (onIntentEvent is not public). Backups and transfers are off: the
      cache and its sealing key stay in the app's private files (design-android.md, decision 2). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
