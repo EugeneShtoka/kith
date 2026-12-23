@@ -61,6 +61,10 @@ func ownFonts() []font.FontFace {
 // shortcut: no chat import on the phone; offer it once the Kotlin frame has a file picker.
 const picksFiles = false
 
+// ruleChannels: Android sounds a notification by its channel, not a file the app plays,
+// so each named rule posts on a channel of its own, which Settings opens.
+const ruleChannels = true
+
 // child is the video window, which Android does not have: a video plays as audio.
 type child struct{}
 

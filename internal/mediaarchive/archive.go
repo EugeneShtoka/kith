@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"os"
@@ -125,6 +126,7 @@ func (a *Archive) Run(ctx context.Context) {
 		a.log.Warn("open the media archive failed", "dir", a.dir, "err", err)
 		return
 	}
+	a.fold(ctx)
 	a.keepSince(ctx, "", time.Time{})
 	for {
 		select {
@@ -447,17 +449,136 @@ func (a *Archive) place(ref domain.AttachmentRef, body []byte, dest string, seal
 // false (none, or it is gone: removed by hand, or sealed) leaves dest to be written,
 // and to be the copy listed for content. Call with a.mu held.
 func (a *Archive) share(content string, size int, dest string) bool {
+	src, ok := a.copyOf(content, int64(size))
+	// A filesystem without hard links refuses: the copy is written whole.
+	return ok && os.Link(filepath.Join(a.dir, src.Name()), dest) == nil
+}
+
+// copyOf is the listed copy holding content, size bytes; false when there is none or
+// it is gone, which drops it from the list. Call with a.mu held.
+func (a *Archive) copyOf(content string, size int64) (os.FileInfo, bool) {
 	name, ok := a.shared[content]
 	if !ok {
-		return false
+		return nil, false
 	}
-	src := filepath.Join(a.dir, name)
-	if info, err := os.Lstat(src); err != nil || !info.Mode().IsRegular() || info.Size() != int64(size) {
+	info, err := os.Lstat(filepath.Join(a.dir, name))
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
 		delete(a.shared, content)
-		return false
+		return nil, false
 	}
-	// A filesystem without hard links refuses: the copy is written whole.
-	return os.Link(src, dest) == nil
+	return info, true
+}
+
+// fold makes each plain copy kept before copies of the same bytes were shared a link to
+// the listed copy of its content, or lists it when it is the first. Every copy it hashes
+// ends listed or a link to a listed one, which the next start skips: the folder is
+// hashed once. One that fails is hashed again at the next start.
+func (a *Archive) fold(ctx context.Context) {
+	entries, err := os.ReadDir(a.dir)
+	if err != nil {
+		a.log.Warn("read the media archive failed", "dir", a.dir, "err", err)
+		return
+	}
+	a.mu.Lock()
+	listed := map[string]bool{}
+	for _, name := range a.shared {
+		listed[name] = true
+	}
+	a.mu.Unlock()
+	known := map[int64][]os.FileInfo{} // listed copies, by size
+	var unlisted []os.FileInfo
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || strings.HasPrefix(e.Name(), ".") || strings.HasSuffix(e.Name(), SealedExt) {
+			continue
+		}
+		if listed[e.Name()] {
+			known[info.Size()] = append(known[info.Size()], info)
+		} else {
+			unlisted = append(unlisted, info)
+		}
+	}
+	var folded int
+	var freed int64
+	for _, info := range unlisted {
+		if ctx.Err() != nil {
+			break
+		}
+		if slices.ContainsFunc(known[info.Size()], func(o os.FileInfo) bool { return os.SameFile(o, info) }) {
+			continue // a link to a listed copy already
+		}
+		content, err := contentOf(filepath.Join(a.dir, info.Name()))
+		if err != nil {
+			continue // removed or sealed away meanwhile
+		}
+		a.mu.Lock()
+		linked, free, err := a.foldOne(content, info)
+		a.mu.Unlock()
+		if err != nil {
+			a.log.Warn("share an archived copy failed", "dir", a.dir, "err", err)
+			continue
+		}
+		if linked {
+			folded++
+			freed += free
+		} else {
+			known[info.Size()] = append(known[info.Size()], info)
+		}
+	}
+	if folded > 0 {
+		a.log.Info("archived copies of the same bytes now share one file", "copies", folded, "freed", domain.HumanSize(int(freed)))
+	}
+}
+
+// foldOne makes info's copy, holding content, a link to the listed copy of content, or
+// lists it when there is none; whether it linked and the bytes that freed. A copy
+// replaced since it was hashed is left. Call with a.mu held.
+func (a *Archive) foldOne(content string, info os.FileInfo) (bool, int64, error) {
+	path := filepath.Join(a.dir, info.Name())
+	now, err := os.Lstat(path)
+	if err != nil {
+		return false, 0, fmt.Errorf("mediaarchive: %w", err)
+	}
+	if !os.SameFile(now, info) {
+		return false, 0, nil
+	}
+	src, ok := a.copyOf(content, now.Size())
+	if !ok {
+		a.listContent(content, info.Name())
+		return false, 0, nil
+	}
+	// A link made beside it, then renamed over it, so the name always holds the bytes;
+	// one a crash leaves matches tmpPattern.
+	tmp := filepath.Join(a.dir, ".tmp-fold")
+	_ = os.Remove(tmp) // an earlier failure's; Link reports what is still in the way
+	if err := os.Link(filepath.Join(a.dir, src.Name()), tmp); err != nil {
+		return false, 0, fmt.Errorf("mediaarchive: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp) // cleanup on the error path; err is the report
+		return false, 0, fmt.Errorf("mediaarchive: %w", err)
+	}
+	var freed int64
+	if !sharedFile(now) {
+		freed = now.Size()
+		a.used -= freed
+	}
+	return true, freed, nil
+}
+
+// contentOf is the sha256 of the file at path, read a piece at a time: a copy may be a
+// video of hundreds of megabytes.
+func contentOf(path string) (string, error) {
+	f, err := os.Open(path) // #nosec G304 -- a copy's name in the archive folder
+	if err != nil {
+		return "", fmt.Errorf("mediaarchive: %w", err)
+	}
+	defer func() { _ = f.Close() }() // read only
+	sum := sha256.New()
+	if _, err := io.Copy(sum, f); err != nil {
+		return "", fmt.Errorf("mediaarchive: %w", err)
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
 // listContent records name as the copy holding content; one not written only goes

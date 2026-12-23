@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -727,4 +728,168 @@ func TestConcurrentKeepsOfTheSameBytes(t *testing.T) {
 		opens(t, a, n, r, "the reposted video")
 	}
 	opens(t, a, n, refs[6], "bytes of $other@")
+}
+
+// old writes each of refs' copies as a file of its own with body, as kept before copies
+// of the same bytes were shared, and starts the archive again.
+func old(t *testing.T, a *Archive, body string, refs ...domain.AttachmentRef) {
+	t.Helper()
+	for _, r := range refs {
+		if err := os.WriteFile(a.path(r), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.open(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Copies kept before sharing are folded at start into one file per content, counted
+// once, and listed: a copy kept afterwards links to them, and the next start keeps it so.
+func TestCopiesKeptBeforeSharingAreFolded(t *testing.T) {
+	t.Parallel()
+	a, c, n, refs := sharing(t, 4)
+	old(t, a, "the reposted video", refs[:4]...)
+	old(t, a, "a different video!", refs[4]) // as long as the video
+	a.fold(context.Background())
+	for _, r := range refs[1:4] {
+		if !sameFile(t, a, refs[0], r) {
+			t.Errorf("%s is still a copy of its own", r.Event)
+		}
+	}
+	if sameFile(t, a, refs[0], refs[4]) {
+		t.Error("other bytes of the same size share the video's file")
+	}
+	usedMatches(t, a)
+	late := ref(kept, "$late", "")
+	c.set(late.Event, late, true)
+	n.body[late.Event] = "the reposted video"
+	a.keepSince(context.Background(), "", time.Time{})
+	if !sameFile(t, a, refs[0], late) {
+		t.Error("a copy kept after the fold is a file of its own")
+	}
+	if err := a.open(); err != nil { // the next start
+		t.Fatal(err)
+	}
+	a.fold(context.Background())
+	usedMatches(t, a)
+	for _, r := range append(refs[:4:4], late) {
+		opens(t, a, n, r, "the reposted video")
+	}
+	opens(t, a, n, refs[4], "a different video!")
+}
+
+// A sealed copy is bound to its own name and stays a file of its own, whatever it holds.
+func TestAFoldLeavesSealedCopies(t *testing.T) {
+	t.Parallel()
+	a, _, _, refs := sharing(t, 1)
+	sealed := a.sealedPath(refs[1])
+	if err := os.WriteFile(sealed, []byte("the reposted video"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old(t, a, "the reposted video", refs[0])
+	a.fold(context.Background())
+	x, err := os.Stat(a.path(refs[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, err := os.Stat(sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(x, y) {
+		t.Error("a sealed copy was folded into a plain one")
+	}
+	usedMatches(t, a)
+}
+
+// A listed copy removed by hand folds nothing into a missing file: the first old copy
+// of its content is listed in its place and the rest link to it.
+func TestAFoldPastAListedCopyThatIsGone(t *testing.T) {
+	t.Parallel()
+	a, _, n, refs := sharing(t, 4)
+	old(t, a, "the reposted video", refs[:4]...)
+	if err := os.Remove(a.path(refs[0])); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("the reposted video"))
+	line := hex.EncodeToString(sum[:]) + " " + filepath.Base(a.path(refs[0])) + "\n"
+	if err := os.WriteFile(filepath.Join(a.dir, contentList), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.open(); err != nil {
+		t.Fatal(err)
+	}
+	a.fold(context.Background())
+	for _, r := range refs[2:4] {
+		if !sameFile(t, a, refs[1], r) {
+			t.Errorf("%s is still a copy of its own", r.Event)
+		}
+	}
+	usedMatches(t, a)
+	for _, r := range refs[1:4] {
+		opens(t, a, n, r, "the reposted video")
+	}
+}
+
+// A fold while requests keep the same bytes counts each file once and loses no copy;
+// what the race left two files is one after the next start.
+func TestAFoldDuringKeepsOfTheSameBytes(t *testing.T) {
+	t.Parallel()
+	a, _, n, refs := sharing(t, 6)
+	old(t, a, "the reposted video", refs[:3]...)
+	var wg sync.WaitGroup
+	wg.Go(func() { a.fold(context.Background()) })
+	for range 3 {
+		wg.Go(func() {
+			for _, r := range refs {
+				if _, err := a.Load(context.Background(), r.Room, r.Event); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	usedMatches(t, a)
+	if err := a.open(); err != nil { // the next start
+		t.Fatal(err)
+	}
+	a.fold(context.Background())
+	for _, r := range refs[1:6] {
+		if !sameFile(t, a, refs[0], r) {
+			t.Errorf("%s is still a copy of its own after the next start", r.Event)
+		}
+	}
+	usedMatches(t, a)
+	for _, r := range refs[:6] {
+		opens(t, a, n, r, "the reposted video")
+	}
+	opens(t, a, n, refs[6], "bytes of $other@")
+}
+
+// Names already one file among themselves but unlisted (a restore puts the links back,
+// not the list) fold into the listed copy, the space counted freed once.
+func TestAFoldOfCopiesAlreadyLinkedToEachOther(t *testing.T) {
+	t.Parallel()
+	a, _, n, refs := sharing(t, 3)
+	if _, err := a.Load(context.Background(), kept, refs[0].Event); err != nil { // kept and listed
+		t.Fatal(err)
+	}
+	old(t, a, "the reposted video", refs[1])
+	if err := os.Link(a.path(refs[1]), a.path(refs[2])); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.open(); err != nil {
+		t.Fatal(err)
+	}
+	a.fold(context.Background())
+	for _, r := range refs[1:3] {
+		if !sameFile(t, a, refs[0], r) {
+			t.Errorf("%s is still a copy of its own", r.Event)
+		}
+	}
+	usedMatches(t, a)
+	for _, r := range refs[:3] {
+		opens(t, a, n, r, "the reposted video")
+	}
 }

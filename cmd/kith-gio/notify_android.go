@@ -113,6 +113,19 @@ static char *notePost(JNIEnv *env, jobject ctx, jstring channel, jstring channel
 	return noteFailed(env);
 }
 
+// noteSettings opens, from ctx, the application's context, Android's settings for the
+// app's notifications (Settings.ACTION_APP_NOTIFICATION_SETTINGS).
+static char *noteSettings(JNIEnv *env, jobject ctx) {
+	jobject intent = noteNew(env, "android/content/Intent", "(Ljava/lang/String;)V",
+		(*env)->NewStringUTF(env, "android.settings.APP_NOTIFICATION_SETTINGS"));
+	jobject pkg = noteObj(env, ctx, "getPackageName", "()Ljava/lang/String;");
+	noteObj(env, intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+		(*env)->NewStringUTF(env, "android.provider.extra.APP_PACKAGE"), pkg);
+	noteObj(env, intent, "addFlags", "(I)Landroid/content/Intent;", 0x10000000); // FLAG_ACTIVITY_NEW_TASK: ctx is no Activity
+	noteVoid(env, ctx, "startActivity", "(Landroid/content/Intent;)V", intent);
+	return noteFailed(env);
+}
+
 // noteAsk asks, on Android 13 and later, for the permission to post notifications, over
 // view's activity, unless the app has it.
 static char *noteAsk(JNIEnv *env, jobject view) {
@@ -158,23 +171,37 @@ func keepView(e event.Event) {
 	}
 }
 
-// askedToNotify is whether this run asked for the permission to post notifications.
+// askedToNotify is whether this run asked for the permission to post notifications as
+// it started.
 var askedToNotify atomic.Bool
 
+// askToNotify asks Android for the permission to post notifications, over the view it
+// handed over last; Android shows nothing once it is granted, or refused twice.
+func (u *ui) askToNotify() {
+	view := phoneView.Load()
+	if view == 0 {
+		return
+	}
+	u.w.Run(func() { // over the activity, on its thread
+		err := jvm(func(env *C.JNIEnv) *C.char { return C.noteAsk(env, C.jobject(view)) })
+		if err != nil {
+			log.Printf("asking to post notifications: %v", err)
+		}
+	})
+}
+
 // notifyHere posts the profile's notifications while the app runs, as kith-notify does
-// on a desktop, listening again whenever the stream ends, until ctx does. The phone's
-// own settings for the app turn them off, not device.toml's notifications.enabled,
-// which the window does not offer.
+// on a desktop, listening again whenever the stream ends, until ctx does. Only with
+// device.toml's notifications.enabled on, as kith-notify, and the phone's own settings
+// for the app allowing them.
 // shortcut: nothing arrives while Android has stopped the app; UnifiedPush wakes it in
 // design-android.md step 7.
 func (u *ui) notifyHere(ctx context.Context) {
-	if view := phoneView.Load(); view != 0 && !askedToNotify.Swap(true) {
-		u.w.Run(func() { // over the activity, on its thread
-			err := jvm(func(env *C.JNIEnv) *C.char { return C.noteAsk(env, C.jobject(view)) })
-			if err != nil {
-				log.Printf("asking to post notifications: %v", err)
-			}
-		})
+	u.mu.Lock()
+	on := u.device.Notifications.Enabled
+	u.mu.Unlock()
+	if on && !askedToNotify.Swap(true) {
+		u.askToNotify()
 	}
 	wait := time.Second
 	for {
@@ -192,13 +219,30 @@ func (u *ui) notifyHere(ctx context.Context) {
 	}
 }
 
+// openNotificationSettings opens Android's settings for the app's notifications: its
+// channels, one per named rule, each with its own sound and vibration.
+func openNotificationSettings() error {
+	return jvm(func(env *C.JNIEnv) *C.char { return C.noteSettings(env, C.jobject(app.AppContext())) })
+}
+
 // post shows n in the phone's notifications, rendered by the device's templates: a
 // silent one on a channel of its own, since only Android 12 can silence one alone.
 func (u *ui) post(n daemon.Notice) {
 	u.mu.Lock()
-	tpl := setup.Templates(u.device.Notifications)
+	notifs := u.device.Notifications
 	u.mu.Unlock()
+	if !notifs.Enabled {
+		return // turned off in Settings since the stream opened
+	}
+	tpl := setup.Templates(notifs)
 	channel, name, importance := "messages", "Messages", C.jint(4) // IMPORTANCE_HIGH
+	if len(n.Alert.Rules) > 0 {
+		// The most specific named rule's channel, whose sound Android's settings choose, as
+		// [notifications.sounds] does on a desktop.
+		// shortcut: a renamed or removed rule's channel stays in Android's list until the
+		// app's data is cleared; delete those against config.toml's rules if they pile up.
+		channel, name = "rule:"+n.Alert.Rules[0], n.Alert.Rules[0]
+	}
 	if n.Alert.Silent {
 		channel, name, importance = "quiet", "Quiet messages", 2 // IMPORTANCE_LOW
 	}

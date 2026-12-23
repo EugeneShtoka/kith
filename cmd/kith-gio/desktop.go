@@ -39,6 +39,15 @@ const picksFiles = true
 // notifyHere posts nothing on a desktop: kith-notify shows its notifications.
 func (*ui) notifyHere(context.Context) {}
 
+// ruleChannels: a desktop gives a rule its own sound by [notifications.sounds].
+const ruleChannels = false
+
+// openNotificationSettings is never called on a desktop: ruleChannels is false.
+func openNotificationSettings() error { return nil }
+
+// askToNotify asks nothing on a desktop: kith-notify needs no permission.
+func (*ui) askToNotify() {}
+
 // chooseFile asks the desktop portal for a file.
 var chooseFile = filedialog.File
 

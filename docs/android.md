@@ -25,10 +25,15 @@ kithd on another machine, joined the way `kith join` joins a laptop
   direct chat.
 - **Attach** opens Android's document picker; the file chosen is sent under its own name.
   Pasting a copied file or image, and sharing into kith from another app, are not there yet.
-- **Notifications only while the app runs**: what kithd would show this profile is
-  posted as an Android notification, one per room, a silent one on its own "Quiet
-  messages" channel, and a tap opens the app. The phone's own settings for the app turn
-  them off. Nothing arrives once Android has stopped the app.
+- **Notifications only while the app runs**, once **Notifications** is on in Settings
+  (device.toml's `notifications.enabled`, off until then, as on a desktop): what kithd
+  would show this profile is posted as an Android notification, one per room, and a tap
+  opens the app. Which messages notify is the bridge's rules, as everywhere. How each
+  sounds is Android's: a notice posts on the channel of its most specific rule with a
+  `name`, else on "Messages", and a silent one on "Quiet messages"; **Sound and vibration
+  per rule** in Settings opens Android's settings for them, where each channel has its
+  own sound, vibration and pop-up. Turning Notifications on asks Android for the
+  permission. Nothing arrives once Android has stopped the app.
 - **Nothing read offline**: the phone shows what the bridge answers while it answers. A
   bridge out of reach when the app starts closes it.
 - **The device key is in Android Keystore** (in StrongBox where the phone has one) and
