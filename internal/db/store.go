@@ -392,11 +392,43 @@ func sweepOwnedRooms(ctx context.Context, tx *sql.Tx, owner domain.RoomOwner, me
 	}
 	in, args := inIDs([]any{membership, len(owner), string(owner)}, ids)
 	// #nosec G202 -- inIDs emits only placeholders or a bound json_each.
-	query := "DELETE FROM rooms WHERE membership = ? AND substr(id, 1, ?) = ? AND id NOT" + in
-	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+	where := " FROM rooms WHERE membership = ? AND substr(id, 1, ?) = ? AND id NOT" + in
+	gone, err := collect(ctx, tx, "the rooms to sweep", "SELECT id"+where, func(rows *sql.Rows) (string, error) {
+		var id string
+		err := rows.Scan(&id)
+		return id, err
+	}, args...)
+	if err != nil {
+		return err
+	}
+	for _, room := range gone {
+		if err := deleteMessagesInBatches(ctx, tx, room); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE"+where, args...); err != nil {
 		return fmt.Errorf("db: sweep %q's rooms: %w", owner, err)
 	}
 	return nil
+}
+
+// deleteBatch is how many messages one statement deletes when a room is dropped.
+const deleteBatch = 1000
+
+// deleteMessagesInBatches deletes a room's messages a batch per statement. One
+// statement over a long history overflows SQLite's memory cap, since its journal
+// is kept in memory (temp_store); the transaction stays one.
+func deleteMessagesInBatches(ctx context.Context, tx *sql.Tx, room string) error {
+	for {
+		res, err := tx.ExecContext(ctx,
+			"DELETE FROM messages WHERE rowid IN (SELECT rowid FROM messages WHERE room_id = ? LIMIT ?)", room, deleteBatch)
+		if err != nil {
+			return fmt.Errorf("db: delete the messages of %s: %w", room, err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n < deleteBatch {
+			return err //nolint:wrapcheck // RowsAffected never fails on this driver
+		}
+	}
 }
 
 // upsertRooms writes each room, leaving whatever hangs off it in place.
