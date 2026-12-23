@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -51,13 +53,42 @@ var phoneKeys = proxy.Keys{
 		return cert, nil
 	},
 	StoreKey: func(storage domain.Storage) ([]byte, error) {
-		key, err := keystore.LoadOrCreateKeyFile(storage.ProxyStorePath()+".key", errCorruptStoreKey)
+		key, err := storeKeyFile(storage.ProxyStorePath() + ".key")
 		if err != nil {
 			return nil, fmt.Errorf("the key file: %w", err)
 		}
 		return key, nil
 	},
 }
+
+// storeKeyFile returns the store's 32-byte key kept in the file at path, making and
+// keeping one (mode 0600) when there is none: the phone has no keyring, and its sandbox
+// protects the app's files (design-android.md decision 2). One that is not a key, or
+// that others can read, is an error and never replaced.
+func storeKeyFile(path string) ([]byte, error) {
+	text, found, err := keystore.ReadOwnerOnly(path, "the proxy's store key")
+	if err != nil {
+		return nil, fmt.Errorf("read: %w", err)
+	}
+	if found {
+		key, derr := base64.StdEncoding.DecodeString(string(text))
+		if derr != nil || len(key) != storeKeyLen {
+			return nil, fmt.Errorf("%w (%s)", errCorruptStoreKey, path)
+		}
+		return key, nil
+	}
+	key := make([]byte, storeKeyLen)
+	if _, err := rand.Read(key); err != nil {
+		return nil, fmt.Errorf("make a key: %w", err)
+	}
+	if err := keystore.SaveFile(path, []byte(base64.StdEncoding.EncodeToString(key))); err != nil {
+		return nil, fmt.Errorf("keep it: %w", err)
+	}
+	return key, nil
+}
+
+// storeKeyLen is a store key's length in bytes, as sealeddb takes it.
+const storeKeyLen = 32
 
 // startProxy runs the proxy in this process (design-android.md step 4), as kith-proxy
 // runs beside a desktop's clients: the phone keeps a store of the bridge's answers,

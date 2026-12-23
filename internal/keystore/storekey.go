@@ -49,29 +49,3 @@ func LoadOrCreateKey(service, acct string, corrupt error, advice string) ([]byte
 	}
 	return key, nil
 }
-
-// LoadOrCreateKeyFile returns the 32-byte key kept in the file at path, making and
-// keeping one (mode 0600) when there is none: for a device with no keyring whose sandbox
-// protects its own files (Android, design-android.md decision 2). One that is not a key,
-// or that others can read, is an error and never replaced.
-func LoadOrCreateKeyFile(path string, corrupt error) ([]byte, error) {
-	text, found, err := ReadOwnerOnly(path, "a store's key")
-	if err != nil {
-		return nil, err
-	}
-	if found {
-		key, derr := base64.StdEncoding.DecodeString(string(text))
-		if derr != nil || len(key) != storeKeyLen {
-			return nil, fmt.Errorf("%w (%s)", corrupt, path)
-		}
-		return key, nil
-	}
-	key := make([]byte, storeKeyLen)
-	if _, err := rand.Read(key); err != nil {
-		return nil, fmt.Errorf("keystore: generate a key: %w", err)
-	}
-	if err := SaveFile(path, []byte(base64.StdEncoding.EncodeToString(key))); err != nil {
-		return nil, err
-	}
-	return key, nil
-}
