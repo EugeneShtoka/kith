@@ -113,6 +113,19 @@ static char *notePost(JNIEnv *env, jobject ctx, jstring channel, jstring channel
 	return noteFailed(env);
 }
 
+// noteSettings opens, from ctx, the application's context, Android's settings for the
+// app's notifications (Settings.ACTION_APP_NOTIFICATION_SETTINGS).
+static char *noteSettings(JNIEnv *env, jobject ctx) {
+	jobject intent = noteNew(env, "android/content/Intent", "(Ljava/lang/String;)V",
+		(*env)->NewStringUTF(env, "android.settings.APP_NOTIFICATION_SETTINGS"));
+	jobject pkg = noteObj(env, ctx, "getPackageName", "()Ljava/lang/String;");
+	noteObj(env, intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+		(*env)->NewStringUTF(env, "android.provider.extra.APP_PACKAGE"), pkg);
+	noteObj(env, intent, "addFlags", "(I)Landroid/content/Intent;", 0x10000000); // FLAG_ACTIVITY_NEW_TASK: ctx is no Activity
+	noteVoid(env, ctx, "startActivity", "(Landroid/content/Intent;)V", intent);
+	return noteFailed(env);
+}
+
 // noteAsk asks, on Android 13 and later, for the permission to post notifications, over
 // view's activity, unless the app has it.
 static char *noteAsk(JNIEnv *env, jobject view) {
@@ -206,6 +219,12 @@ func (u *ui) notifyHere(ctx context.Context) {
 	}
 }
 
+// openNotificationSettings opens Android's settings for the app's notifications: its
+// channels, one per named rule, each with its own sound and vibration.
+func openNotificationSettings() error {
+	return jvm(func(env *C.JNIEnv) *C.char { return C.noteSettings(env, C.jobject(app.AppContext())) })
+}
+
 // post shows n in the phone's notifications, rendered by the device's templates: a
 // silent one on a channel of its own, since only Android 12 can silence one alone.
 func (u *ui) post(n daemon.Notice) {
@@ -217,6 +236,13 @@ func (u *ui) post(n daemon.Notice) {
 	}
 	tpl := setup.Templates(notifs)
 	channel, name, importance := "messages", "Messages", C.jint(4) // IMPORTANCE_HIGH
+	if len(n.Alert.Rules) > 0 {
+		// The most specific named rule's channel, whose sound Android's settings choose, as
+		// [notifications.sounds] does on a desktop.
+		// shortcut: a renamed or removed rule's channel stays in Android's list until the
+		// app's data is cleared; delete those against config.toml's rules if they pile up.
+		channel, name = "rule:"+n.Alert.Rules[0], n.Alert.Rules[0]
+	}
 	if n.Alert.Silent {
 		channel, name, importance = "quiet", "Quiet messages", 2 // IMPORTANCE_LOW
 	}

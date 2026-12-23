@@ -197,6 +197,7 @@ type settingsPage struct {
 	list      widget.List
 	done      widget.Clickable
 	find      widget.Clickable
+	channels  widget.Clickable              // Android's settings for the app's notifications
 	btns      map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
 
 	ruleSend    [][3]widget.Clickable
@@ -316,6 +317,11 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	if p.done.Clicked(gtx) {
 		u.settings = nil
 		return
+	}
+	if p.channels.Clicked(gtx) {
+		if err := openNotificationSettings(); err != nil {
+			p.note = err.Error()
+		}
 	}
 	if p.find.Clicked(gtx) {
 		u.say("Reading what you write for its languages")
@@ -480,8 +486,17 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 	rows := []layout.Widget{head("Reading"), u.settingRow(p, "send_receipts")}
 	rows = append(rows, u.ruleRows(p)...)
 	rows = append(rows, u.settingRow(p, "unread_line"),
-		head("Notifications"), u.settingRow(p, "notifications"),
-		head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
+		head("Notifications"), u.settingRow(p, "notifications"))
+	if ruleChannels {
+		rows = append(rows, func(gtx C) D {
+			return u.row(gtx,
+				rigid(func(gtx C) D { return u.button(gtx, &p.channels, "Sound and vibration per rule", true, false) }),
+				rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+				grow(1, u.detail("in Android's settings: each rule with a name is a channel of its own there")),
+			)
+		})
+	}
+	rows = append(rows, head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
 		head("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
 	rows = append(rows, u.codeRows(p)...)
 	rows = append(rows, u.settingRow(p, "reactions_scope"))
