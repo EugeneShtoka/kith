@@ -311,8 +311,13 @@ when kithd is not reachable.
   the room read, and once the bridge answers the proxy sends each as `MarkRead` before it
   goes live (decision 9). A read position is a max register on every bridge
   (`Store.Read` writes a position only when the mesh holds it less far), so a late read
-  never moves a position back. A read the bridge refuses (the room left meanwhile) is
-  dropped. Marking unread is refused offline: a mark is newest-wins, and a late one could
+  never moves a position back. Before sending, the proxy asks the bridge how it holds
+  the room: a room marked unread there since the read (the store held it unmarked) keeps
+  its mark, and a room it holds read at or past the read is not sent again, so no
+  receipt goes out behind the network's. Matrix reads a room through its newest
+  message, so a late read there also reads what came while offline (accepted
+  2026-12-24: rare, and what keeps its receipt from ever being behind). A read the
+  bridge refuses (the room left meanwhile) is dropped. Marking unread is refused offline: a mark is newest-wins, and a late one could
   undo a newer one made elsewhere (`Store.TakeMarks`).
 - **Profiles offline**: those the last `Device` answer listed. An empty `Kith-Profile`
   header is the profile the bridge last answered for one.

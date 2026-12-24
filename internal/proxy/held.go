@@ -24,7 +24,8 @@ const timelineLimit = 2000
 var errOffline = errors.New("kith-proxy: the bridge is out of reach, and this device holds no answer to this")
 
 // held answers from the store while the bridge is out of reach: what it keeps, in the
-// profile asked, and nothing a profile's last room set lacks. Every other call is
+// profile asked, and nothing a profile's last room set lacks, and keeps the rooms read
+// meanwhile (reads.go). Every other call is
 // unavailable, as it is when kithd is not reachable. Its streams stay open, saying
 // nothing new, until the proxy is live again and ends them.
 type held struct {
@@ -33,6 +34,8 @@ type held struct {
 	// heard is when the bridge last answered, which Status says as held_since; nil or
 	// zero says nothing.
 	heard func() time.Time
+	// kept rings each time a read made offline is kept (reads.go).
+	kept bell
 }
 
 // offline turns every call held does not answer into unavailable, which clients retry.
@@ -160,10 +163,6 @@ func (h *held) Spaces(ctx context.Context, r *connect.Request[v1.SpacesRequest])
 
 func (h *held) Rail(ctx context.Context, r *connect.Request[v1.RailRequest]) (*connect.Response[v1.RailResponse], error) {
 	return answer[v1.RailRequest, v1.RailResponse](ctx, h, "Rail", r)
-}
-
-func (h *held) CachedUnread(ctx context.Context, r *connect.Request[v1.CachedUnreadRequest]) (*connect.Response[v1.CachedUnreadResponse], error) {
-	return answer[v1.CachedUnreadRequest, v1.CachedUnreadResponse](ctx, h, "CachedUnread", r)
 }
 
 func (h *held) LastMessages(ctx context.Context, r *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error) {
@@ -403,10 +402,6 @@ func quiet[R any](ctx context.Context, st *connect.ServerStream[R]) error {
 	}
 	<-ctx.Done()
 	return nil
-}
-
-func (h *held) UnreadStream(ctx context.Context, _ *connect.Request[v1.UnreadStreamRequest], st *connect.ServerStream[v1.UnreadStreamResponse]) error {
-	return quiet(ctx, st)
 }
 
 func (h *held) Reactions(ctx context.Context, _ *connect.Request[v1.ReactionsRequest], st *connect.ServerStream[v1.ReactionsResponse]) error {
