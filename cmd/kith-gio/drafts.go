@@ -229,6 +229,23 @@ func (u *ui) flushDrafts(ctx context.Context) bool {
 	}
 }
 
+// closeWait bounds how long a closing window waits for its drafts' writes, so a bridge
+// that does not answer cannot hold the close.
+const closeWait = 3 * time.Second
+
+// closing is the window closing: the drafts with words not stored yet are written, the
+// one being typed too, waiting at most closeWait; then what plays stops.
+func (u *ui) closing(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, closeWait)
+	defer cancel()
+	if !u.flushDrafts(ctx) {
+		log.Print("the window closed with a draft not written")
+	}
+	u.mu.Lock()
+	u.stopLocked()
+	u.mu.Unlock()
+}
+
 // owed is whether d is to be written: it says other than its place's stored version, or
 // a write of the place was not answered (it may hold what d no longer does).
 func (u *ui) owed(d domain.StoredDraft) bool {
