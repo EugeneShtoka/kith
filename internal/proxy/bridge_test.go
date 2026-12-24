@@ -63,6 +63,11 @@ type fakeBridge struct {
 	silent atomic.Bool
 	// changedAt is when each change was made, which a stream resumed from a time reads.
 	changedAt []time.Time
+	// hidden is whom each profile hides; stars, every starred message. noLists has
+	// Starred and HiddenSenders answer as a bridge without them.
+	hidden  map[string][]string
+	stars   []*v1.StarredMessage
+	noLists atomic.Bool
 }
 
 func newFakeBridge(sets map[string][]string, profiles ...string) *fakeBridge {
@@ -408,6 +413,49 @@ func (f *fakeBridge) Drafts(_ context.Context, r *connect.Request[v1.DraftsReque
 
 func (f *fakeBridge) Selves(_ context.Context, r *connect.Request[v1.SelvesRequest]) (*connect.Response[v1.SelvesResponse], error) {
 	return empty[v1.SelvesRequest, v1.SelvesResponse](f, r)
+}
+
+// Starred is the stars in the rooms the profile holds, as kithd narrows them.
+func (f *fakeBridge) Starred(_ context.Context, r *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error) {
+	p, named, err := f.profile(r.Header().Get(profileHeader))
+	if err != nil {
+		return nil, err
+	}
+	if f.noLists.Load() {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("no Starred"))
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*v1.StarredMessage
+	for _, s := range f.stars {
+		if !named || slices.Contains(f.sets[p], s.GetRoomId()) {
+			out = append(out, s)
+		}
+	}
+	return connect.NewResponse(&v1.StarredResponse{Messages: out}), nil
+}
+
+func (f *fakeBridge) HiddenSenders(_ context.Context, r *connect.Request[v1.HiddenSendersRequest]) (*connect.Response[v1.HiddenSendersResponse], error) {
+	p, _, err := f.profile(r.Header().Get(profileHeader))
+	if err != nil {
+		return nil, err
+	}
+	if f.noLists.Load() {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("no HiddenSenders"))
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return connect.NewResponse(&v1.HiddenSendersResponse{UserIds: slices.Clone(f.hidden[p])}), nil
+}
+
+// lists has whom each profile hides and the stars become hidden and stars, and says
+// so on Changed, as kithd's CHANGE_HIDDEN and CHANGE_STARRED.
+func (f *fakeBridge) lists(hidden map[string][]string, stars []*v1.StarredMessage) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hidden, f.stars = hidden, stars
+	f.version++
+	f.ring()
 }
 
 func (f *fakeBridge) ConfigSettings(_ context.Context, r *connect.Request[v1.ConfigSettingsRequest]) (*connect.Response[v1.ConfigSettingsResponse], error) {

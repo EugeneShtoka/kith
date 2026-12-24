@@ -137,7 +137,8 @@ func (s *syncer) calls() []keptCall {
 		keep("Accounts", m.Accounts), keep("Identities", m.Identities),
 		keep("TagVerdicts", atPrimary(s, backendv1connect.BackendServiceClient.TagVerdicts)),
 		keep("PersonVerdicts", atPrimary(s, backendv1connect.BackendServiceClient.PersonVerdicts)),
-		keep("Status", m.Status),
+		keep("Status", m.Status), keep("Starred", m.Starred),
+		keep("HiddenSenders", atPrimary(s, backendv1connect.BackendServiceClient.HiddenSenders)),
 	}
 }
 

@@ -234,7 +234,7 @@ type merged struct {
 // mergedMethods is the methods merged answers; the rest are routed.
 var mergedMethods = []string{
 	"Status", "Rooms", "Spaces", "Rail", "CachedUnread", "LastMessages", "LatestMessages", "CachedInvites", "Drafts",
-	"Selves", "Accounts", "Identities",
+	"Selves", "Accounts", "Identities", "Starred",
 	"UnreadStream", "Invites", "Reactions", "NotificationStream", "Changed", "ActivityStream",
 	"FollowStream", "Verifications",
 }
@@ -483,6 +483,10 @@ func (h *merged) Drafts(ctx context.Context, r *connect.Request[v1.DraftsRequest
 
 func (h *merged) Selves(ctx context.Context, r *connect.Request[v1.SelvesRequest]) (*connect.Response[v1.SelvesResponse], error) {
 	return mergeUnary[v1.SelvesRequest, v1.SelvesResponse](ctx, h.routes, r, backendv1connect.BackendServiceClient.Selves)
+}
+
+func (h *merged) Starred(ctx context.Context, r *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error) {
+	return mergeUnary[v1.StarredRequest, v1.StarredResponse](ctx, h.routes, r, backendv1connect.BackendServiceClient.Starred)
 }
 
 func (h *merged) Accounts(ctx context.Context, r *connect.Request[v1.AccountsRequest]) (*connect.Response[v1.AccountsResponse], error) {

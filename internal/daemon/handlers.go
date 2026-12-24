@@ -150,6 +150,17 @@ func (s *server) MarkTag(ctx context.Context, r *req[v1.MarkTagRequest]) (*resp[
 	return reply(&v1.MarkTagResponse{}, nil)
 }
 
+func (s *server) Starred(ctx context.Context, _ *req[v1.StarredRequest]) (*resp[v1.StarredResponse], error) {
+	stars, err := s.Backend.Starred(ctx)
+	stars = profileKeeps(s.profileHolds(ctx), stars, func(st domain.Star) domain.RoomID { return st.Room })
+	return reply(&v1.StarredResponse{Messages: pc.StarsToProto(stars)}, err)
+}
+
+func (s *server) HiddenSenders(ctx context.Context, _ *req[v1.HiddenSendersRequest]) (*resp[v1.HiddenSendersResponse], error) {
+	ids, err := s.Backend.HiddenSenders(ctx)
+	return reply(&v1.HiddenSendersResponse{UserIds: ids}, err)
+}
+
 func (s *server) PersonVerdicts(ctx context.Context, _ *req[v1.PersonVerdictsRequest]) (*resp[v1.PersonVerdictsResponse], error) {
 	verdicts, err := s.Backend.PersonVerdicts(ctx)
 	return reply(&v1.PersonVerdictsResponse{Verdicts: pc.PersonVerdictsToProto(verdicts)}, err)
