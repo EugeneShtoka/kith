@@ -18,7 +18,7 @@ import (
 // it last read and kithd rebases it, and kithd says drafts changed (CHANGE_DRAFTS) to
 // every window after each write. Two windows and kith-mcp each follow a short script of
 // steps, and every interleaving of the scripts is walked, from each named start: two
-// windows typing over the same base; one window sending (deleting over its version)
+// windows typing over the same base, or into the same correction; one window sending (deleting over its version)
 // while the other types; a write whose answer was lost, retried while the other window
 // wrote; a write that failed, retried while the other wrote; a write that failed as its
 // window left the room, retried only by the poll when nothing else changes; a window
@@ -39,6 +39,9 @@ func TestTwoWindowsKeepEveryWordInAnyOrder(t *testing.T) {
 	starts := map[string]domain.StoredDraft{
 		"hi stored":      {RoomID: mx + "!a:x", Body: "hi", Updated: time.UnixMilli(1000)},
 		"nothing stored": {},
+		"a correction stored": {
+			RoomID: mx + "!a:x", Body: "fixed", Editing: mx + "$e", EditSaved: "hi", Updated: time.UnixMilli(1000),
+		},
 	}
 	type scripts struct{ a, b string }
 	cases := map[string]scripts{
@@ -304,6 +307,10 @@ func (w *twoWindows) assistantAppends(room domain.RoomID) {
 	s := w.store
 	s.mu.Lock()
 	cur := s.drafts[place{room: room}]
+	if cur.Editing != "" { // kith-mcp refuses to append to an edit in progress
+		s.mu.Unlock()
+		return
+	}
 	word := fmt.Sprintf("m%d", w.next())
 	w.added = append(w.added, word)
 	w.clock++
@@ -373,7 +380,7 @@ func (w *twoWindows) check() string {
 			return fmt.Sprintf("window %s holds %q, not the draft stored (%s)", name, local.Body, where)
 		}
 	}
-	held := strings.Fields(stored.Body + " " + strings.Join(w.sent, " "))
+	held := strings.Fields(stored.Body + " " + stored.EditSaved + " " + strings.Join(w.sent, " "))
 	for _, word := range append(slices.Clone(w.typed), w.added...) {
 		if !w.replaced[word] && !slices.Contains(held, word) {
 			return fmt.Sprintf("%q is lost (%s)", word, where)

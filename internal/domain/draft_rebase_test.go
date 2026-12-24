@@ -30,8 +30,8 @@ func TestExtendsNeedsAWordBoundary(t *testing.T) {
 	}
 }
 
-// RebaseDraft for each way the stored draft can move under a write (assistant append, or
-// deleted with its room elsewhere): nothing of the window's is lost.
+// RebaseDraft for each way the stored draft can move under a write (assistant append,
+// another window's correction, or deleted with its room elsewhere): nothing is lost.
 func TestRebaseDraftEveryWayTheStoreMoved(t *testing.T) {
 	t.Parallel()
 	body := func(b string) StoredDraft { return StoredDraft{Body: b} }
@@ -56,6 +56,15 @@ func TestRebaseDraftEveryWayTheStoreMoved(t *testing.T) {
 		{"their words wait for the edit to end", editing("fixed", "hi"), body("hi"), body("hi\n\nreport"), editing("fixed", "hi\n\nreport"), "report"},
 		{"a deleted draft leaves the correction", editing("fixed", "hi w6"), editing("fixed", "hi"), StoredDraft{}, editing("fixed", "hi w6"), ""},
 		{"an edit ended here after the store saw it", body("hi w6"), editing("fixed", "hi"), StoredDraft{}, body("hi w6"), ""},
+		{"two windows correct one message: the newest wins, the other's is set aside", editing("fixed b2", "hi"),
+			editing("fixed", "hi"), editing("fixed a1", "hi"), editing("fixed b2", "hi\n\nfixed a1"), "fixed a1"},
+		{"both wrote the same correction", editing("fixed b2", "hi"), editing("fixed", "hi"), editing("fixed b2", "hi"),
+			editing("fixed b2", "hi"), ""},
+		{"our correction, stored as we read it", editing("fixed b2", "hi"), editing("fixed b", "hi"),
+			editing("fixed b", "hi"), editing("fixed b2", "hi"), ""},
+		{"our edit canceled: nothing set aside", body("hi"), editing("fixed b", "hi"), editing("fixed b", "hi"), body("hi"), ""},
+		{"a correction begun elsewhere, unseen here", body("hi w6"), body("hi"), editing("fixed a1", "hi"),
+			body("hi w6\n\nfixed a1"), "fixed a1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
