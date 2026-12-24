@@ -31,7 +31,7 @@ import (
 )
 
 // layout is the schema's version (PRAGMA user_version); a file of another is rebuilt.
-const layout = 4
+const layout = 5
 
 const schema = `
 CREATE TABLE meta (
@@ -155,6 +155,15 @@ CREATE TABLE positions (
 	epoch  TEXT NOT NULL,
 	change INTEGER NOT NULL
 ) WITHOUT ROWID;
+-- reads: the rooms read while the bridge was out of reach, the newest read of each,
+-- sent once it answers (Read).
+CREATE TABLE reads (
+	room    INTEGER PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+	event   TEXT NOT NULL,
+	profile TEXT NOT NULL,
+	private INTEGER NOT NULL,
+	marked  INTEGER NOT NULL
+);
 `
 
 // setup is the store's connections: the cache's own (internal/db).
