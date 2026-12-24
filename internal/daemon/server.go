@@ -66,6 +66,10 @@ type Daemon struct {
 	Log *slog.Logger
 	// Version is kithd's build (buildinfo.Short), which Status and Beat carry.
 	Version string
+	// Preview scales a picture to fit a side as a JPEG (LoadImageRequest.max_side), and
+	// fails for anything it does not read as a picture. kithd's, so the clients linking
+	// this package link no image code.
+	Preview func(data []byte, side int) ([]byte, error)
 }
 
 // missing names the parts d lacks.
@@ -77,6 +81,7 @@ func (d *Daemon) missing() []string {
 		"CheckConfig": d.CheckConfig == nil, "Config": d.Config == nil,
 		"Scheduler": d.Scheduler == nil, "Logins": d.Logins == nil, "Uploads": d.Uploads == nil, "Log": d.Log == nil,
 		"Paired": d.Paired == nil, "Languages": d.Languages == nil, "BackupWarning": d.BackupWarning == nil,
+		"Preview": d.Preview == nil,
 	} {
 		if absent {
 			out = append(out, name)

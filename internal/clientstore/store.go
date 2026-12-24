@@ -31,7 +31,7 @@ import (
 )
 
 // layout is the schema's version (PRAGMA user_version); a file of another is rebuilt.
-const layout = 3
+const layout = 4
 
 const schema = `
 CREATE TABLE meta (
@@ -49,7 +49,8 @@ CREATE TABLE rooms (
 );
 -- ord is the bridge's order among messages of one time (Message.seq); seq is the
 -- store's own numbering of its changes. body to redacted are what search reads of the
--- message (Searched), the rowid what its full-text index keys.
+-- message (Searched), the rowid what its full-text index keys. image names the picture it
+-- carries (Message.Image), '' none.
 CREATE TABLE messages (
 	room        INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
 	event       TEXT NOT NULL,
@@ -63,11 +64,13 @@ CREATE TABLE messages (
 	mentioned   INTEGER NOT NULL,
 	file        INTEGER NOT NULL,
 	redacted    INTEGER NOT NULL,
+	image       TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (room, event)
 );
 CREATE INDEX messages_at ON messages(room, at, ord);
 CREATE INDEX messages_age ON messages(at);
 CREATE INDEX messages_seq ON messages(seq);
+CREATE INDEX messages_pictures ON messages(at) WHERE image <> '';
 -- text is the bytes of every message held, kept as rows come and go, which the bound
 -- is held to.
 CREATE TABLE text (
@@ -101,6 +104,33 @@ END;
 CREATE TRIGGER messages_fts_change AFTER UPDATE OF body ON messages WHEN old.body IS NOT new.body BEGIN
 	INSERT INTO messages_fts(messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
 	INSERT INTO messages_fts(rowid, body) VALUES (new.rowid, new.body);
+END;
+-- A held picture's preview as the bridge scaled it (LoadImage max_side), at its message's
+-- time; empty data is a picture the bridge has none of. Deleted with its message, and as
+-- the message comes to carry another picture or none (an edit, a deletion).
+CREATE TABLE previews (
+	room  INTEGER NOT NULL,
+	event TEXT NOT NULL,
+	at    INTEGER NOT NULL,
+	data  BLOB NOT NULL,
+	PRIMARY KEY (room, event),
+	FOREIGN KEY (room, event) REFERENCES messages(room, event) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX previews_age ON previews(at);
+CREATE TRIGGER messages_image AFTER UPDATE OF image ON messages WHEN old.image IS NOT new.image BEGIN
+	DELETE FROM previews WHERE room = new.room AND event = new.event;
+END;
+-- preview_bytes is the bytes of every preview held, which the preview bound is held to.
+CREATE TABLE preview_bytes (
+	id    INTEGER PRIMARY KEY CHECK (id = 1),
+	bytes INTEGER NOT NULL
+);
+INSERT INTO preview_bytes (id, bytes) VALUES (1, 0);
+CREATE TRIGGER previews_add AFTER INSERT ON previews BEGIN
+	UPDATE preview_bytes SET bytes = bytes + length(new.data) WHERE id = 1;
+END;
+CREATE TRIGGER previews_drop AFTER DELETE ON previews BEGIN
+	UPDATE preview_bytes SET bytes = bytes - length(old.data) WHERE id = 1;
 END;
 CREATE TABLE answers (
 	method   TEXT NOT NULL,
@@ -302,13 +332,15 @@ func roomID(ctx context.Context, tx *sql.Tx, room string) (int64, error) {
 }
 
 // Message is one message as the bridge last sent it: its event ID, its time, its order
-// among the room's messages of that time (the bridge's Message.seq), and the bytes the
-// proxy keeps of it.
+// among the room's messages of that time (the bridge's Message.seq), the bytes the
+// proxy keeps of it, and the picture it carries, named so another picture is another
+// name ("" none), whose preview is fetched (Pictures).
 type Message struct {
 	Event   string
 	At      time.Time
 	Order   int64
 	Message []byte
+	Image   string
 	Searched
 }
 
@@ -412,11 +444,11 @@ func put(ctx context.Context, tx *sql.Tx, room string, msgs []Message, keep int6
 	}
 	// Compiled once a page: with the search index's triggers, compiling is most of an insert.
 	insert, err := tx.PrepareContext(ctx, `INSERT INTO messages (room, event, at, ord, seq, message,
-			body, sender, sender_name, mentioned, file, redacted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			body, sender, sender_name, mentioned, file, redacted, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (room, event) DO UPDATE SET at = excluded.at, ord = excluded.ord, seq = excluded.seq,
 			message = excluded.message, body = excluded.body, sender = excluded.sender,
 			sender_name = excluded.sender_name, mentioned = excluded.mentioned, file = excluded.file,
-			redacted = excluded.redacted
+			redacted = excluded.redacted, image = excluded.image
 		WHERE messages.seq <= ?`)
 	if err != nil {
 		return fmt.Errorf("clientstore: keep messages: %w", err)
@@ -426,7 +458,7 @@ func put(ctx context.Context, tx *sql.Tx, room string, msgs []Message, keep int6
 		m := &msgs[i]
 		next++
 		if _, err := insert.ExecContext(ctx, id, m.Event, m.At.UnixMilli(), m.Order, next, m.Message,
-			m.Body, m.Sender, m.SenderName, m.Mentioned, m.File, m.Redacted, keep); err != nil {
+			m.Body, m.Sender, m.SenderName, m.Mentioned, m.File, m.Redacted, m.Image, keep); err != nil {
 			return fmt.Errorf("clientstore: keep message %s: %w", m.Event, err)
 		}
 	}
@@ -444,6 +476,10 @@ const (
 	// floorKey keeps the time, in Unix milliseconds, before which the bound trimmed
 	// every message: a page is not filled further back.
 	floorKey = "floor"
+	// previewBoundKey and previewFloorKey are boundKey and floorKey for the previews:
+	// no preview is fetched for a picture older than the floor.
+	previewBoundKey = "preview_bound"
+	previewFloorKey = "preview_floor"
 )
 
 // querier is a database or a transaction, to read from.
@@ -711,7 +747,7 @@ func (s *Store) Trim(ctx context.Context) error {
 		if bytes <= bound {
 			return nil
 		}
-		upTo, ok, err := oldestToFree(ctx, tx, bytes-bound/10*trimTo)
+		upTo, ok, err := oldestToFree(ctx, tx, "SELECT at, length(message) FROM messages ORDER BY at", bytes-bound/10*trimTo)
 		if err != nil || !ok {
 			return err
 		}
@@ -726,10 +762,11 @@ func (s *Store) Trim(ctx context.Context) error {
 	})
 }
 
-// oldestToFree is the time up to which the oldest messages, every one of each
-// millisecond, hold need bytes; false when there are none.
-func oldestToFree(ctx context.Context, tx *sql.Tx, need int64) (int64, bool, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT at, length(message) FROM messages ORDER BY at")
+// oldestToFree is the time up to which the oldest rows, every one of each millisecond,
+// hold need bytes; false when there are none. query reads each row's time and size,
+// oldest first.
+func oldestToFree(ctx context.Context, tx *sql.Tx, query string, need int64) (int64, bool, error) {
+	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return 0, false, fmt.Errorf("clientstore: the oldest messages: %w", err)
 	}

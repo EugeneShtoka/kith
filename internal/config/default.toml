@@ -1261,9 +1261,12 @@ standby_connect_gmessages_every = "240h"
 # What a client's kith-proxy keeps of the bridge's history, so the window, the
 # terminal and kith-mcp read it while the bridge is out of reach: every room's
 # messages back to the oldest the bridge holds, until text_max_mb, the oldest trimmed
-# first across every room. A device's own [cache] overrides this key by key.
+# first across every room; and a small preview of every picture in them, newest first,
+# until previews_max_mb, the oldest trimmed first. A device's own [cache] overrides
+# this key by key.
 [cache]
 text_max_mb = 1024
+previews_max_mb = 256
 # Your own commands: `/zoom` runs the executable `zoom` in `dir`, and its stdout lands
 # in the composer for you to send or not. A non-zero exit, timeout or empty output
 # leaves the composer untouched and says why. Built-ins of the same name win.

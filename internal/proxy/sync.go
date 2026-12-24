@@ -214,6 +214,7 @@ func (s *syncer) runProfiles(ctx context.Context, profiles []string) {
 	}
 	wg.Go(func() { s.refresh(ctx, profiles) })
 	wg.Go(func() { s.fill(ctx) })
+	wg.Go(func() { s.previews(ctx) })
 	wg.Go(func() {
 		if err := s.configChanged(ctx, profiles); err == nil {
 			cancel() // the profiles changed: start over with the new ones
@@ -678,9 +679,11 @@ func rowsOf(msgs []*v1.Message, skip string) ([]clientstore.Message, error) {
 	return rows, nil
 }
 
-// rowOf is m, encoded as b, as the store keeps it: with what search reads of it.
+// rowOf is m, encoded as b, as the store keeps it: with what search reads of it, and
+// the picture it carries.
 func rowOf(m *v1.Message, b []byte) clientstore.Message {
 	return clientstore.Message{Event: m.GetId(), At: m.GetTimestamp().AsTime(), Order: m.GetSeq(), Message: b,
+		Image: imageOf(m),
 		Searched: clientstore.Searched{
 			Body: m.GetBody(), Sender: m.GetSender(), SenderName: m.GetSenderName(),
 			Mentioned: m.GetMentioned(), File: m.GetMedia() != nil, Redacted: m.GetRedacted(),

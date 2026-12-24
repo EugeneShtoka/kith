@@ -111,7 +111,7 @@ async function start(): Promise<void> {
 
   serveApp();
   const media = new Media(
-    (room, event) => gate.media(room, event),
+    (room, event, maxSide) => gate.media(room, event, maxSide),
     (room, person) => gate.picture(room, person),
   );
   protocol.handle(mediaScheme, (request) => media.answer(request.url, request.headers.get("Range")));

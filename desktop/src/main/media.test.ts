@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { mediaURL, pictureURL } from "../shared/media";
 import { type Frame, Gate } from "./gate";
-import { byteRange, Media } from "./media";
+import { byteRange, Media, previewSide } from "./media";
 import { FakeKithd } from "./testing/kithd";
 
 const window: Frame = { url: "app://kith/index.html", parent: null };
@@ -18,9 +18,9 @@ beforeEach(async () => {
   gate = new Gate(kithd.transport());
   loads = 0;
   media = new Media(
-    (room, event) => {
+    (room, event, maxSide) => {
       loads++;
-      return gate.media(room, event);
+      return gate.media(room, event, maxSide);
     },
     (room, person) => {
       loads++;
@@ -44,6 +44,19 @@ describe("kith-media:", () => {
     expect(await bytes(url)).toEqual(new Uint8Array([1, 2, 3]));
     expect(loads).toBe(1);
     expect(kithd.reached).toEqual(["Device:", "LoadImage:Home"]);
+  });
+
+  it("answers a picture that does not load whole with its preview, kept only until it does", async () => {
+    await gate.call(window, "Device", new Uint8Array());
+    kithd.previews.set("$p:x", new Uint8Array([9])); // the bridge out of reach: kith-proxy's preview
+    const url = mediaURL("!r:x", "$p:x", "v1");
+    expect(await bytes(url)).toEqual(new Uint8Array([9]));
+    expect(kithd.previewSides).toEqual([previewSide]);
+    kithd.pictures.set("$p:x", new Uint8Array([1, 2, 3])); // the bridge back
+    expect(await bytes(url)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await bytes(url)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(loads).toBe(3); // whole, preview, whole; then kept
+    expect((await media.answer(mediaURL("!r:x", "$none:x", "v1"))).status).toBe(502);
   });
 
   it("holds the content in its key: a picture an edit replaced is never the old bytes", async () => {

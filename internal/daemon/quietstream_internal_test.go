@@ -13,6 +13,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/logging"
+	"github.com/EugeneShtoka/kith/internal/preview"
 	"github.com/EugeneShtoka/kith/internal/schedule"
 )
 
@@ -52,6 +53,7 @@ func TestAQuietStreamOutlivesTheAnswerTimeout(t *testing.T) {
 		Uploads:     uploads,
 		Log:         logging.Discard(),
 		Languages:   NewLanguages(filepath.Join(t.TempDir(), "languages.toml"), streams.LanguagesOwed, logging.Discard()),
+		Preview:     preview.Scale,
 		BackupWarning: NewBackupWarning(filepath.Join(t.TempDir(), "backup-warnings.toml"),
 			streams.BackupWarningChanged, logging.Discard()),
 		Paired: NewDevices(filepath.Join(t.TempDir(), "devices.toml"), func() (RosterStore, error) { return nil, errors.New("no store") },

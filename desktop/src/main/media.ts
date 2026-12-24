@@ -1,3 +1,5 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+
 import { mediaOf, pictureOf } from "../shared/media";
 
 /**
@@ -24,6 +26,12 @@ export function byteRange(header: string, size: number): [number, number] | null
 export const mediaCacheBytes = 64 << 20;
 
 /**
+ * The longer side of the preview asked for a picture that does not load whole: while
+ * the bridge is out of reach, kith-proxy keeps one for every picture it holds.
+ */
+export const previewSide = 320;
+
+/**
  * Media answers kith-media: URLs with the attachment's bytes, or a picture, kept
  * in memory by the whole URL: its version says what the attachment is, so a picture an
  * edit replaced is a URL of its own, never the old bytes.
@@ -33,7 +41,7 @@ export class Media {
   private size = 0;
 
   constructor(
-    private readonly load: (room: string, event: string) => Promise<Uint8Array>,
+    private readonly load: (room: string, event: string, maxSide?: number) => Promise<Uint8Array>,
     private readonly picture: (room: string, person: string) => Promise<Uint8Array>,
   ) {}
 
@@ -57,10 +65,16 @@ export class Media {
         bytes = await (named
           ? this.load(named.room, named.event)
           : this.picture(pictured?.room ?? "", pictured?.person ?? ""));
+        this.keep(url, bytes);
       } catch (err) {
-        return new Response(err instanceof Error ? err.message : String(err), { status: 502 });
+        // The bridge out of reach: the preview kith-proxy holds, not kept, so the whole
+        // picture is shown once it loads again.
+        const offline = named !== undefined && ConnectError.from(err).code === Code.Unavailable;
+        bytes = offline ? await this.load(named.room, named.event, previewSide).catch(() => undefined) : undefined;
+        if (bytes === undefined) {
+          return new Response(err instanceof Error ? err.message : String(err), { status: 502 });
+        }
       }
-      this.keep(url, bytes);
     }
     const headers = { "Cache-Control": "no-store", "Accept-Ranges": "bytes" };
     const part = range === null ? undefined : byteRange(range, bytes.length);

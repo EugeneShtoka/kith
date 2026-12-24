@@ -393,7 +393,11 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
   first, then each room's older ones, the room with the newest message first, until
   `[cache] text_max_mb` (1024 by default, in `config.toml` for every device and in
   `device.toml` over it): past it, the oldest messages across every room go first, and
-  the file gives back what they held the next time the proxy starts. Once the bridge
+  the file gives back what they held the next time the proxy starts. It also keeps a
+  preview of every picture in those messages, at most 320 pixels a side, newest first,
+  until `[cache] previews_max_mb` (256 by default), past which the oldest go first; a
+  picture the bridge cannot read as one has none.
+  Offline, the window shows a picture's preview in its place. Once the bridge
   has not answered for 10 seconds, the clients here read that copy: the rooms open, the
   timeline scrolls back as far as the copy holds, search finds what the copy holds, and
   anything that needs the bridge (sending, history older than the copy, a person's
