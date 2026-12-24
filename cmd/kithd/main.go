@@ -34,6 +34,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/mediaarchive"
 	"github.com/EugeneShtoka/kith/internal/mesh"
 	"github.com/EugeneShtoka/kith/internal/modelsetup"
+	"github.com/EugeneShtoka/kith/internal/preview"
 	"github.com/EugeneShtoka/kith/internal/route"
 	"github.com/EugeneShtoka/kith/internal/schedule"
 	"github.com/EugeneShtoka/kith/internal/session"
@@ -569,7 +570,6 @@ func serve(
 	if err != nil {
 		return err
 	}
-
 	var wg sync.WaitGroup
 	var syncErr error
 	// Before Serve answers: a client polling Status must not see a daemon waiting for
@@ -610,6 +610,7 @@ func serve(
 		Config:        cfgFile,
 		Paired:        w.paired,
 		Version:       buildinfo.Short(),
+		Preview:       preview.Scale,
 	})
 	// Cancel (not backend.Stop) and join: a sync still decrypting needs the store, and
 	// when Serve failed the parent ctx is still live.

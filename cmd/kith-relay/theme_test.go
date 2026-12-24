@@ -27,6 +27,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/logging"
+	"github.com/EugeneShtoka/kith/internal/preview"
 	"github.com/EugeneShtoka/kith/internal/schedule"
 	"github.com/EugeneShtoka/kith/internal/setup"
 	"github.com/EugeneShtoka/kith/internal/themespec"
@@ -105,6 +106,7 @@ func serveThemeKithd(t *testing.T, cfgPath string, paired ...*ecdsa.PrivateKey) 
 		Log:       logging.Discard(),
 		Paired:    devices,
 		Languages: daemon.NewLanguages(filepath.Join(dir, "languages.toml"), log.streams.LanguagesOwed, logging.Discard()),
+		Preview:   preview.Scale,
 		BackupWarning: daemon.NewBackupWarning(filepath.Join(dir, "backup-warnings.toml"),
 			log.streams.BackupWarningChanged, logging.Discard()),
 	}

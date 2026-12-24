@@ -83,6 +83,7 @@ func serve(t *testing.T, socket string, cfg config.Config) kithd {
 		_ = daemon.Serve(ctx, ln, &daemon.Daemon{
 			Backend: backend, Streams: streams, Names: daemon.NewNames(backend, config.Config{}, nil), MessageLog: noMessages{}, State: daemon.NewState(), Notifications: n,
 			Languages:     daemon.NewLanguages(filepath.Join(dir, "languages.toml"), streams.LanguagesOwed, logging.Discard()),
+			Preview:       func(data []byte, _ int) ([]byte, error) { return data, nil },
 			BackupWarning: daemon.NewBackupWarning(filepath.Join(dir, "backup-warnings.toml"), streams.BackupWarningChanged, logging.Discard()),
 			Reload:        func(context.Context) error { return nil },
 			CheckConfig:   func(context.Context, config.Config) error { return nil },

@@ -7257,9 +7257,12 @@ func (x *EmojiScoresResponse) GetScores() map[string]int32 {
 }
 
 type LoadImageRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	EventId       string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	RoomId  string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	EventId string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// Above 0, a preview: the image scaled to fit max_side pixels a side, as a JPEG. An
+	// attachment that is no image kithd can read is refused (INVALID_ARGUMENT).
+	MaxSide       int32 `protobuf:"varint,3,opt,name=max_side,json=maxSide,proto3" json:"max_side,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7306,6 +7309,13 @@ func (x *LoadImageRequest) GetEventId() string {
 		return x.EventId
 	}
 	return ""
+}
+
+func (x *LoadImageRequest) GetMaxSide() int32 {
+	if x != nil {
+		return x.MaxSide
+	}
+	return 0
 }
 
 type LoadImageResponse struct {
@@ -22795,10 +22805,11 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x06scores\x18\x01 \x03(\v2+.backend.v1.EmojiScoresResponse.ScoresEntryR\x06scores\x1a9\n" +
 	"\vScoresEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"F\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"a\n" +
 	"\x10LoadImageRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
-	"\bevent_id\x18\x02 \x01(\tR\aeventId\"'\n" +
+	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12\x19\n" +
+	"\bmax_side\x18\x03 \x01(\x05R\amaxSide\"'\n" +
 	"\x11LoadImageResponse\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\"E\n" +
 	"\x12LoadPictureRequest\x12\x17\n" +

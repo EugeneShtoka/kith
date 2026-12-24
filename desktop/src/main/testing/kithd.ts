@@ -74,6 +74,9 @@ export class FakeKithd {
   readonly changes: Row[] = [];
   /** What LoadImage answers, by event. */
   readonly pictures = new Map<string, Uint8Array>();
+  /** What LoadImage asking max_side answers, by event, with the side asked. */
+  readonly previews = new Map<string, Uint8Array>();
+  previewSides: number[] = [];
   /** What LoadPicture answers, by room, or by room and person ("room/person"). */
   readonly roomPictures = new Map<string, Uint8Array>();
   /** Uploads staged (StartUpload), by ID: the name, the bytes, which bytes chunks covered. */
@@ -405,7 +408,13 @@ export class FakeKithd {
           return {};
         },
         loadImage: (req) => {
-          const data = this.pictures.get(req.eventId);
+          if (req.maxSide > 0) {
+            this.previewSides.push(req.maxSide);
+          }
+          const data = (req.maxSide > 0 ? this.previews : this.pictures).get(req.eventId);
+          if (data === undefined && this.previews.has(req.eventId)) {
+            throw new ConnectError("the bridge is out of reach", Code.Unavailable); // a held proxy
+          }
           if (data === undefined) {
             throw new ConnectError(`no picture ${req.eventId}`, Code.NotFound);
           }

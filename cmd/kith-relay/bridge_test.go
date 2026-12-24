@@ -37,6 +37,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/keystore"
 	"github.com/EugeneShtoka/kith/internal/logging"
 	"github.com/EugeneShtoka/kith/internal/mesh"
+	"github.com/EugeneShtoka/kith/internal/preview"
 	"github.com/EugeneShtoka/kith/internal/schedule"
 	"github.com/EugeneShtoka/kith/internal/sealeddb"
 	"github.com/EugeneShtoka/kith/internal/setup"
@@ -211,6 +212,7 @@ func serveBridge(t *testing.T, paired ...*ecdsa.PrivateKey) *bridgeKithd {
 		Log:       logging.Discard(),
 		Paired:    b.paired,
 		Languages: daemon.NewLanguages(filepath.Join(dir, "languages.toml"), b.messages.streams.LanguagesOwed, logging.Discard()),
+		Preview:   preview.Scale,
 		BackupWarning: daemon.NewBackupWarning(filepath.Join(dir, "backup-warnings.toml"),
 			b.messages.streams.BackupWarningChanged, logging.Discard()),
 	}

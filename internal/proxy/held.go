@@ -440,3 +440,20 @@ func (h *held) FollowStream(ctx context.Context, _ *connect.Request[v1.FollowStr
 func (h *held) Verifications(ctx context.Context, _ *connect.Request[v1.VerificationsRequest], st *connect.ServerStream[v1.VerificationsResponse]) error {
 	return quiet(ctx, st)
 }
+
+// LoadImage is a picture's preview, when one asked with max_side and the store keeps
+// one; the whole attachment is never held.
+func (h *held) LoadImage(ctx context.Context, r *connect.Request[v1.LoadImageRequest]) (*connect.Response[v1.LoadImageResponse], error) {
+	if r.Msg.GetMaxSide() <= 0 {
+		return nil, connect.NewError(connect.CodeUnavailable, errOffline)
+	}
+	room := r.Msg.GetRoomId()
+	if err := h.admit(ctx, r.Header().Get(profileHeader), room); err != nil {
+		return nil, err
+	}
+	data, ok, err := h.store.Preview(ctx, room, r.Msg.GetEventId())
+	if err != nil || !ok {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.Join(errOffline, err))
+	}
+	return connect.NewResponse(&v1.LoadImageResponse{Data: data}), nil
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/logging"
+	"github.com/EugeneShtoka/kith/internal/preview"
 	"github.com/EugeneShtoka/kith/internal/schedule"
 )
 
@@ -74,6 +75,9 @@ func complete(t *testing.T, d *daemon.Daemon) *daemon.Daemon {
 	}
 	if d.BackupWarning == nil {
 		d.BackupWarning = daemon.NewBackupWarning(filepath.Join(dir, "backup-warnings.toml"), d.Streams.BackupWarningChanged, d.Log)
+	}
+	if d.Preview == nil {
+		d.Preview = preview.Scale
 	}
 	if d.Paired == nil {
 		d.Paired = daemon.NewDevices(filepath.Join(dir, "devices.toml"), meshAt(t, filepath.Join(dir, "mesh.db"), storeKey(t)), identityOf(t, newDeviceKey(t)), d.Log)

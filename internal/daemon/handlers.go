@@ -458,6 +458,11 @@ func (s *server) EmojiScores(ctx context.Context, r *req[v1.EmojiScoresRequest])
 
 func (s *server) LoadImage(ctx context.Context, r *req[v1.LoadImageRequest]) (*resp[v1.LoadImageResponse], error) {
 	data, err := s.Backend.LoadImage(ctx, roomID(r.Msg.GetRoomId()), eventID(r.Msg.GetEventId()))
+	if side := r.Msg.GetMaxSide(); err == nil && side > 0 {
+		if data, err = s.Preview(data, int(side)); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	}
 	return reply(&v1.LoadImageResponse{Data: data}, err)
 }
 

@@ -793,6 +793,9 @@ message EmojiScoresResponse {
 message LoadImageRequest {
   string room_id = 1;
   string event_id = 2;
+  // Above 0, a preview: the image scaled to fit max_side pixels a side, as a JPEG. An
+  // attachment that is no image kithd can read is refused (INVALID_ARGUMENT).
+  int32 max_side = 3;
 }
 
 message LoadImageResponse {

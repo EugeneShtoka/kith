@@ -203,11 +203,16 @@ func keptConfig(ctx context.Context, store *clientstore.Store) config.Config {
 	return config.Config{}
 }
 
-// defaultTextMaxMB is [cache] text_max_mb's default.
-const defaultTextMaxMB = 1024
+// defaultTextMaxMB and defaultPreviewsMaxMB are [cache] text_max_mb's and
+// previews_max_mb's defaults.
+const (
+	defaultTextMaxMB     = 1024
+	defaultPreviewsMaxMB = 256
+)
 
-// holdToBound holds store to [cache] text_max_mb for this device: device.toml's over the
-// bridges' config as the store kept it last; the default where neither sets it.
+// holdToBound holds store to [cache] text_max_mb and previews_max_mb for this device:
+// device.toml's over the bridges' config as the store kept it last; the default where
+// neither sets it.
 //
 // shortcut: the bridges' [cache] changing applies at the next start, as [failover]'s
 // does; follow ConfigChanged if that shows.
@@ -215,14 +220,24 @@ func holdToBound(ctx context.Context, store *clientstore.Store, dev config.Devic
 	if store == nil {
 		return nil
 	}
-	mb := dev.Cache.Over(keptConfig(ctx, store).Cache).TextMaxMB
-	if mb <= 0 {
-		mb = defaultTextMaxMB
+	cache := dev.Cache.Over(keptConfig(ctx, store).Cache)
+	text, previews := cache.TextMaxMB, cache.PreviewsMaxMB
+	if text <= 0 {
+		text = defaultTextMaxMB
 	}
-	if err := store.SetBound(ctx, int64(mb)<<20); err != nil {
+	if previews <= 0 {
+		previews = defaultPreviewsMaxMB
+	}
+	if err := store.SetBound(ctx, int64(text)<<20); err != nil {
 		return err
 	}
-	return store.Trim(ctx)
+	if err := store.SetPreviewBound(ctx, int64(previews)<<20); err != nil {
+		return err
+	}
+	if err := store.Trim(ctx); err != nil {
+		return err
+	}
+	return store.TrimPreviews(ctx)
 }
 
 // failoverTimes is [failover] for this device: device.toml's over the bridges' config
@@ -283,7 +298,7 @@ func keptStore(ctx context.Context, storage domain.Storage, storeKey func(domain
 		return nil
 	}
 	if err := holdToBound(ctx, store, dev); err != nil {
-		log.Warn("holding the store to [cache] text_max_mb", "err", err)
+		log.Warn("holding the store to [cache] text_max_mb and previews_max_mb", "err", err)
 	}
 	return store
 }

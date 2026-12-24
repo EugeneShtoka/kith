@@ -104,6 +104,15 @@ linters:
             - "github.com/charmbracelet/x/ansi"
             - "github.com/EugeneShtoka/kith/internal/themespec"
 
+        # Scales pictures down: the standard library's decoders and x/image's.
+        preview-is-a-leaf:
+          files:
+            - "**/internal/preview/**"
+          allow:
+            - "$gostd"
+            - "github.com/EugeneShtoka/kith/internal/preview"
+            - "golang.org/x/image"
+
         # Pure: the standard library, its own sanitizer and grapheme segmentation.
         domain-is-pure:
           files:
@@ -1003,6 +1012,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/mesh"
             - "github.com/EugeneShtoka/kith/internal/meta"
             - "github.com/EugeneShtoka/kith/internal/modelsetup"
+            # LoadImage's max_side previews, scaled here so the wire links no image code.
+            - "github.com/EugeneShtoka/kith/internal/preview"
             - "github.com/EugeneShtoka/kith/internal/route"
             - "github.com/EugeneShtoka/kith/internal/schedule"
             - "github.com/EugeneShtoka/kith/internal/session"

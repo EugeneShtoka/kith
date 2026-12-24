@@ -499,12 +499,12 @@ export class Gate {
 
   /**
    * media is the bytes of a message's attachment, in the window's profile (LoadImage):
-   * what kith-media:// pictures and saved files are. The window does not call LoadImage
-   * itself; main does, for it.
+   * what kith-media:// pictures and saved files are; with maxSide, a picture's preview
+   * that fits it. The window does not call LoadImage itself; main does, for it.
    */
-  async media(room: string, event: string): Promise<Uint8Array> {
+  async media(room: string, event: string, maxSide = 0): Promise<Uint8Array> {
     const method = backend.loadImage;
-    const request = create(method.input, { roomId: room, eventId: event });
+    const request = create(method.input, { roomId: room, eventId: event, maxSide });
     const response = await this.transport.unary(method, undefined, undefined, this.header(method), request);
     return response.message.data;
   }
