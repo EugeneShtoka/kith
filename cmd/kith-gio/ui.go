@@ -218,6 +218,7 @@ type timeline struct {
 	drawn        bool
 	list         widget.List
 	sel          domain.EventID // the main timeline's cursor
+	threadSel    domain.EventID // the open thread's
 	jump         domain.EventID // a linked message to select once loaded
 	cacheOut     bool           // the jump read the cache back to its start: older is the network's
 	unreadFrom   domain.EventID // the read receipt's message as the room opened: "New" goes under it
@@ -1639,7 +1640,7 @@ func (u *ui) layoutMessage(ctx context.Context, gtx C, t *timeline, list []int, 
 		body = append(body, u.threadSummaries(ctx, gtx, t, m)...)
 	}
 	rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutMessageRow(ctx, gtx, t, st, m, head, inThread, body) }))
-	if inThread || u.pane != paneTimeline || m.ID != t.sel {
+	if selected := inThread && u.pane == paneThread && m.ID == t.threadSel || !inThread && u.pane == paneTimeline && m.ID == t.sel; !selected {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 	}
 	rec := op.Record(gtx.Ops)
@@ -1781,7 +1782,9 @@ func (u *ui) layoutMessageRow(ctx context.Context, gtx C, t *timeline, st *msgSt
 				return u.copyable(gtx, &st.touch, text(m), func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, body...)
 				}, func() {
-					if !inThread {
+					if inThread {
+						t.threadSel, u.pane = m.ID, paneThread
+					} else {
 						t.sel, u.pane = m.ID, paneTimeline
 					}
 				}, held)

@@ -353,7 +353,10 @@ func (u *ui) leaveThread() {
 	u.setAside(place{room: u.current, thread: t.thread})
 	u.threadComposer.SetText("")
 	delete(u.mentions, &u.threadComposer)
-	t.thread = ""
+	t.thread, t.threadSel = "", ""
+	if u.pane == paneThread {
+		u.pane = paneTimeline
+	}
 }
 
 // switchDraft keeps the room being left's words to be written, and puts the opened

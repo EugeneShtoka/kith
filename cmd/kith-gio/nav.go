@@ -24,15 +24,17 @@ import (
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
-// pane is where the keys act: the rail, the room list, the timeline, or a composer
-// (the composer while one of the window's fields has the focus).
+// pane is where the keys act: the rail, the room list, the timeline, the open thread,
+// or a composer (the composer while one of the window's fields has the focus).
 type pane int
 
 const (
 	paneRail pane = iota
 	paneRooms
 	paneTimeline
+	paneThread
 	paneComposer
+	panes // how many there are
 )
 
 // actions are the [keys] paths the window takes, in priority order: of two bound to one
@@ -77,11 +79,15 @@ type confirmation struct {
 // them all (Tab too once named, which Gio otherwise keeps for moving the focus). What
 // it changes shows on the next frame.
 func (u *ui) keys(ctx context.Context, gtx C) {
+	was := u.typingIn
 	u.typingIn = u.focusedField(gtx)
 	typing := u.typingIn != nil
-	if typing && !u.blur { // a field losing the focus next frame keeps the pane moved to
+	switch {
+	case typing && !u.blur: // a field losing the focus next frame keeps the pane moved to
 		u.pane = paneComposer
-	} else if u.pane == paneComposer {
+	case u.pane == paneComposer && was == &u.threadComposer && u.timeline.thread != "":
+		u.pane = paneThread
+	case u.pane == paneComposer:
 		u.pane = paneTimeline
 	}
 	const mods = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper
@@ -169,7 +175,7 @@ func (u *ui) press(ctx context.Context, gtx C, name string, typing bool) {
 	}
 	paths := u.keymap.press(name, typing)
 	if u.voting != nil {
-		if !typing && u.pane == paneTimeline && slices.ContainsFunc(paths, func(path string) bool { return u.choosePoll(ctx, path) }) {
+		if !typing && (u.pane == paneTimeline || u.pane == paneThread) && slices.ContainsFunc(paths, func(path string) bool { return u.choosePoll(ctx, path) }) {
 			return
 		}
 		u.voting = nil // any other key takes the keys off the poll, and does what it does
@@ -221,7 +227,7 @@ func (u *ui) do(ctx context.Context, gtx C, path string, count int) bool {
 	case strings.HasPrefix(path, "command."):
 		return u.commandKey(ctx, strings.TrimPrefix(path, "command."))
 	case strings.HasPrefix(path, "timeline."):
-		return u.pane == paneTimeline && u.onMessage(ctx, gtx, path)
+		return (u.pane == paneTimeline || u.pane == paneThread) && u.onMessage(ctx, gtx, path)
 	}
 	return u.windowKey(ctx, path)
 }
@@ -255,13 +261,13 @@ func (u *ui) windowKey(ctx context.Context, path string) bool {
 	case "focus_rail", "focus_rooms", "focus_timeline", "focus_composer":
 		u.toPane(map[string]pane{"focus_rail": paneRail, "focus_rooms": paneRooms, "focus_timeline": paneTimeline, "focus_composer": paneComposer}[path])
 	case "focus_next", "focus_prev":
-		step := 1
+		step := pane(1)
 		if path == "focus_prev" {
-			step = 3
+			step = panes - 1
 		}
-		next := (u.pane + pane(step)) % 4
-		if next == paneRail && !u.railShown {
-			next = (next + pane(step)) % 4
+		next := (u.pane + step) % panes
+		for next == paneRail && !u.railShown || next == paneThread && u.timeline.thread == "" {
+			next = (next + step) % panes
 		}
 		u.toPane(next)
 	case "insert.send", "insert.attach", "insert.cancel", "spell.open_insert":
@@ -346,8 +352,9 @@ func (u *ui) navKey(ctx context.Context, path string, count int) bool {
 		return u.navOpen(ctx)
 	case "nav.back":
 		switch {
-		case u.pane == paneTimeline && u.timeline.thread != "":
+		case u.pane == paneThread || u.pane == paneTimeline && u.timeline.thread != "":
 			u.leaveThread()
+			u.toPane(paneTimeline)
 		case u.pane == paneTimeline:
 			u.toPane(paneRooms)
 		case u.pane == paneRooms && u.railShown:
@@ -411,6 +418,11 @@ func (u *ui) jump(ctx context.Context, n string) bool {
 	return true
 }
 
+// toComposer moves the keys into ed, the room's composer or the thread's.
+func (u *ui) toComposer(ed *widget.Editor) {
+	u.pane, u.focus = paneComposer, ed
+}
+
 // toPane moves the keys to p: a composer takes the focus, any other pane takes it from
 // the fields, and its cursor starts where the window is.
 func (u *ui) toPane(p pane) {
@@ -429,9 +441,9 @@ func (u *ui) toPane(p pane) {
 				u.roomAt = u.rooms[shown[0]].ID
 			}
 		}
-	case paneTimeline:
-		if t := &u.timeline; t.sel == "" && len(t.shown) > 0 {
-			t.sel = t.msgs[t.shown[len(t.shown)-1]].ID
+	case paneTimeline, paneThread:
+		if c := u.cursor(); *c.sel == "" && len(c.list) > 0 {
+			*c.sel = c.t.msgs[c.list[len(c.list)-1]].ID
 		}
 	default: // the rail's cursor stays where it was
 	}
@@ -439,7 +451,7 @@ func (u *ui) toPane(p pane) {
 }
 
 // move is a [keys.nav] motion in the pane's list: the rail's rows, the room list, or the
-// main timeline's messages.
+// messages of the main timeline or the open thread.
 func (u *ui) move(path string, count int) bool {
 	switch u.pane {
 	case paneRail:
@@ -462,13 +474,13 @@ func (u *ui) move(path string, count int) bool {
 		u.roomAt, u.threadAt = u.rooms[rows[to].room].ID, rows[to].key()
 		above := u.inviteRows() // the invitations listed before the rooms
 		reveal(&u.roomList.List, above+to, above+len(rows))
-	case paneTimeline:
-		t := &u.timeline
-		if len(t.shown) == 0 {
+	case paneTimeline, paneThread:
+		c := u.cursor()
+		if len(c.list) == 0 {
 			return false
 		}
-		to, _ := moved(path, count, t.selAt(), t.list.Position.Count, len(t.shown))
-		t.selectAt(to)
+		to, _ := moved(path, count, c.at(), c.view.Position.Count, len(c.list))
+		c.selectAt(to)
 	default:
 		return false
 	}
@@ -488,28 +500,54 @@ func reveal(l *layout.List, k, n int) {
 	}
 }
 
-// selAt is the selected message's place in the main timeline, its newest when none or
-// gone.
-func (t *timeline) selAt() int {
-	k := slices.IndexFunc(t.shown, func(i int) bool { return t.msgs[i].ID == t.sel })
+// msgCursor is the messages the keys move among, as indexes of t.msgs, and which of them
+// is selected: the main timeline's, or the open thread's while the keys are on it.
+type msgCursor struct {
+	t    *timeline
+	list []int
+	sel  *domain.EventID
+	view *widget.List
+	// ed is the composer an answer to the selected message is written in.
+	ed  *widget.Editor
+	aim *aim
+}
+
+// cursor is the messages the keys are on.
+func (u *ui) cursor() msgCursor { return u.cursorOf(u.pane == paneThread) }
+
+// cursorOf is the open thread's messages, or the main timeline's.
+func (u *ui) cursorOf(thread bool) msgCursor {
+	t := &u.timeline
+	if thread {
+		return msgCursor{t: t, list: t.threadIndexes(), sel: &t.threadSel, view: &t.threadList, ed: &u.threadComposer, aim: &u.threadAim}
+	}
+	return msgCursor{t: t, list: t.shown, sel: &t.sel, view: &t.list, ed: &u.composer, aim: &u.aim}
+}
+
+// at is the selected message's place in the list, its newest when none or gone.
+func (c msgCursor) at() int {
+	k := slices.IndexFunc(c.list, func(i int) bool { return c.t.msgs[i].ID == *c.sel })
 	if k < 0 {
-		return len(t.shown) - 1
+		return len(c.list) - 1
 	}
 	return k
 }
 
-// selectAt selects the k-th message of the main timeline, scrolling to it.
-func (t *timeline) selectAt(k int) {
-	t.sel = t.msgs[t.shown[k]].ID
-	reveal(&t.list.List, k, len(t.shown))
+// msg is the list's k-th message.
+func (c msgCursor) msg(k int) domain.Message { return c.t.msgs[c.list[k]] }
+
+// selectAt selects the list's k-th message, scrolling to it.
+func (c msgCursor) selectAt(k int) {
+	*c.sel = c.msg(k).ID
+	reveal(&c.view.List, k, len(c.list))
 }
 
 // seek selects the nearest message from the selected one in direction dir (1 newer, -1
 // older) that match holds for; false for none.
-func (t *timeline) seek(dir int, match func(domain.Message) bool) bool {
-	for k := t.selAt() + dir; k >= 0 && k < len(t.shown); k += dir {
-		if match(t.msgs[t.shown[k]]) {
-			t.selectAt(k)
+func (c msgCursor) seek(dir int, match func(domain.Message) bool) bool {
+	for k := c.at() + dir; k >= 0 && k < len(c.list); k += dir {
+		if match(c.msg(k)) {
+			c.selectAt(k)
 			return true
 		}
 	}
@@ -535,12 +573,16 @@ func (u *ui) senderKey(ctx context.Context, path string, m domain.Message) (ok, 
 
 // onMessage is a [keys.timeline] action on the selected message.
 func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
-	t := &u.timeline
-	if len(t.shown) == 0 {
+	return u.onMessageIn(ctx, gtx, u.cursor(), path)
+}
+
+// onMessageIn is onMessage on c's selected message.
+func (u *ui) onMessageIn(ctx context.Context, gtx C, c msgCursor, path string) bool {
+	if len(c.list) == 0 {
 		return false
 	}
-	m := t.msgs[t.shown[t.selAt()]]
-	if ok, known := u.seekKey(path, m); known {
+	m := c.msg(c.at())
+	if ok, known := u.seekKey(c, path, m); known {
 		return ok
 	}
 	if ok, known := u.mediaKey(ctx, path, m); known {
@@ -551,10 +593,10 @@ func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 	}
 	switch path {
 	case "timeline.insert":
-		u.toPane(paneComposer)
+		u.toComposer(c.ed)
 	case "timeline.reply":
-		u.aim.replyTo, u.aim.editing = m.ID, ""
-		u.toPane(paneComposer)
+		c.aim.replyTo, c.aim.editing = m.ID, ""
+		u.toComposer(c.ed)
 	case "timeline.react":
 		u.picking = &picker{target: m.ID}
 	case "timeline.history":
@@ -564,7 +606,7 @@ func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 	case "timeline.redact":
 		return u.redactKey(ctx, m)
 	case "timeline.edit":
-		u.editKey(m)
+		u.editKey(c, m)
 	case "timeline.copy_text":
 		u.copy(gtx, text(m), "Copied the message")
 	case "timeline.copy_url", "timeline.open_url", "timeline.open_url_focus":
@@ -582,37 +624,35 @@ func (u *ui) onMessage(ctx context.Context, gtx C, path string) bool {
 // seekKey is a [keys.timeline] action moving the selection from m: to what it answers,
 // to the next or previous mention, attachment or day. known is false for any other
 // action; ok whether the selection moved.
-func (u *ui) seekKey(path string, m domain.Message) (ok, known bool) {
-	t := &u.timeline
+func (u *ui) seekKey(c msgCursor, path string, m domain.Message) (ok, known bool) {
 	switch path {
 	case "timeline.go_reply":
-		return m.ReplyTo != "" && t.seek(-1, func(h domain.Message) bool { return h.ID == m.ReplyTo }), true
+		return m.ReplyTo != "" && c.seek(-1, func(h domain.Message) bool { return h.ID == m.ReplyTo }), true
 	case "timeline.next_mention", "timeline.prev_mention":
-		return t.seek(direction(path), func(h domain.Message) bool { return h.Mentioned }), true
+		return c.seek(direction(path), func(h domain.Message) bool { return h.Mentioned }), true
 	case "timeline.next_attachment", "timeline.prev_attachment":
-		return t.seek(direction(path), func(h domain.Message) bool { return h.Media != nil }), true
+		return c.seek(direction(path), func(h domain.Message) bool { return h.Media != nil }), true
 	case "timeline.prev_day":
-		u.prevDay(m)
+		prevDay(c, m)
 		return true, true
 	case "timeline.next_day":
-		return t.seek(1, func(h domain.Message) bool { return !sameDay(h.Timestamp, m.Timestamp) }), true
+		return c.seek(1, func(h domain.Message) bool { return !sameDay(h.Timestamp, m.Timestamp) }), true
 	}
 	return false, false
 }
 
 // prevDay selects the start of m's day, or from there the start of the day before.
-func (u *ui) prevDay(m domain.Message) {
-	t := &u.timeline
-	k := t.selAt()
-	for k > 0 && sameDay(t.msgs[t.shown[k-1]].Timestamp, m.Timestamp) {
+func prevDay(c msgCursor, m domain.Message) {
+	k := c.at()
+	for k > 0 && sameDay(c.msg(k-1).Timestamp, m.Timestamp) {
 		k--
 	}
-	if k == t.selAt() && k > 0 {
-		day := t.msgs[t.shown[k-1]].Timestamp
-		for k--; k > 0 && sameDay(t.msgs[t.shown[k-1]].Timestamp, day); k-- {
+	if k == c.at() && k > 0 {
+		day := c.msg(k - 1).Timestamp
+		for k--; k > 0 && sameDay(c.msg(k-1).Timestamp, day); k-- {
 		}
 	}
-	t.selectAt(k)
+	c.selectAt(k)
 }
 
 // mediaKey is a [keys.timeline] action on m's attachment: save, view or play it. known
@@ -664,18 +704,18 @@ func (u *ui) redactKey(ctx context.Context, m domain.Message) bool {
 	return true
 }
 
-// editKey puts m's words in the composer to edit, when m is your own text message.
-func (u *ui) editKey(m domain.Message) {
+// editKey puts m's words in c's composer to edit, when m is your own text message.
+func (u *ui) editKey(c msgCursor, m domain.Message) {
 	if !u.selves[m.Sender] || m.Redacted || m.Media != nil {
 		u.note, u.noteAt = "Only your own text messages can be edited", time.Now()
 		return
 	}
-	if u.aim.editing == "" {
-		u.aim.editSaved = u.composer.Text()
+	if c.aim.editing == "" {
+		c.aim.editSaved = c.ed.Text()
 	}
-	u.aim.editing, u.aim.replyTo = m.ID, ""
-	u.composer.SetText(m.Body)
-	u.toPane(paneComposer)
+	c.aim.editing, c.aim.replyTo = m.ID, ""
+	c.ed.SetText(m.Body)
+	u.toComposer(c.ed)
 }
 
 // downloadKey saves m's file to ~/Downloads, once at a time; false for no file.
