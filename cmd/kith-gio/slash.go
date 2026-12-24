@@ -108,7 +108,7 @@ func (u *ui) doCommand(ctx context.Context, ed *widget.Editor, root domain.Event
 	replyTo := u.aimOf(ed).replyTo
 	switch name {
 	case "/me", "/plain":
-		go u.send(ctx, room, domain.Draft{Body: arg, ThreadRoot: root, ReplyTo: replyTo, Mentions: mentions, Emote: name == "/me", Plain: name == "/plain"})
+		go u.send(ctx, room, domain.Draft{Body: arg, ThreadRoot: root, ReplyTo: replyTo, Mentions: mentions, Emote: name == "/me", Plain: name == "/plain" || !u.markdown})
 	case "/at", "/in":
 		at, words, err := scheduleTime(name[1:], arg, time.Now())
 		if err != nil {

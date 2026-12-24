@@ -2097,7 +2097,7 @@ func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID)
 		}
 	}
 	ed.SetText("")
-	draft := domain.Draft{Body: body, ThreadRoot: root, Mentions: u.mentions[ed]}
+	draft := domain.Draft{Body: body, ThreadRoot: root, Mentions: u.mentions[ed], Plain: !u.markdown}
 	delete(u.mentions, ed)
 	draft.ReplyTo, draft.Edits = a.replyTo, a.editing
 	if a.editing != "" {
