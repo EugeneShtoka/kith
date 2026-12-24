@@ -113,7 +113,7 @@ func (p *proxy) run(ctx context.Context) {
 }
 
 // watch asks the bridges whether one answers every probeEvery, and switches the proxy
-// by hysteresis. The first bridge, the one joined, refusing this device's key has the
+// by hysteresis, sending the reads made offline as it goes live. The first bridge, the one joined, refusing this device's key has the
 // store deleted (decision 8): a machine unpaired keeps nothing it was unpaired from;
 // stop then ends the syncer.
 func (p *proxy) watch(ctx context.Context, stop context.CancelFunc) {
@@ -143,7 +143,14 @@ func (p *proxy) watch(ctx context.Context, stop context.CancelFunc) {
 		if held && !isHeld && !p.state.heardAt().IsZero() {
 			p.keepHeard(ctx, p.state.heardAt())
 		}
+		live := isHeld && !held
+		if live {
+			p.sendReads(ctx)
+		}
 		p.state.set(held, now)
+		if live {
+			p.sendReads(ctx) // a read kept by a call that began held as the first round went
+		}
 		select {
 		case <-ctx.Done():
 			return

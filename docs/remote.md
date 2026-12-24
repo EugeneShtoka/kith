@@ -404,7 +404,10 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
   card) fails as it does with the bridge out of reach. Search offline differs from
   kithd's in three ways: people the profile hides (a tag that hides them) are not left
   out, a search for starred messages fails until the bridge answers, and a sender is
-  named as their newest message held names them. Once the bridge has answered again for 5 seconds, the clients are switched
+  named as their newest message held names them. A room read offline (opened, or
+  marked read) shows read at once and is sent once the bridge answers, unless it was
+  marked unread elsewhere meanwhile, which stands; marking a room unread needs the
+  bridge. Once the bridge has answered again for 5 seconds, the clients are switched
   back; the message stream goes on where it stood, nothing read again. While offline the window says "Offline:
   showing what this device held at" and when it last heard the bridge, the terminal
   client's status line says "offline · as of" that time, and kith-mcp adds a note
