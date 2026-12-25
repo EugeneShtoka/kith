@@ -1,6 +1,7 @@
 package clientstore_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -219,7 +220,7 @@ func TestSendersRankByCountThenRecency(t *testing.T) {
 	ctx := t.Context()
 	got := func(rooms []string, all bool, profile string, limit int) []clientstore.Sender {
 		t.Helper()
-		senders, err := s.Senders(ctx, rooms, all, profile, limit)
+		senders, err := s.Senders(ctx, rooms, all, profile, nil, limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,5 +234,31 @@ func TestSendersRankByCountThenRecency(t *testing.T) {
 	}
 	if s := got([]string{"!c"}, false, "Home", 0); len(s) != 0 {
 		t.Errorf("!c in Home = %v, want none", s)
+	}
+}
+
+// Lists of hidden senders and stars longer than SQLite's 32,766 bound variables still
+// answer, as kithd's do: each is one value.
+func TestLongHiddenAndStarListsStillAnswer(t *testing.T) {
+	t.Parallel()
+	s := searchStore(t, map[string][]clientstore.Message{
+		"!a": {said("$kept", 1, "hello", "@x", "X"), said("$hid", 2, "hello", "@h", "H")},
+	})
+	const n = 40000
+	hidden := make([]string, 0, n+1)
+	stars := make([]clientstore.Star, 0, n+1)
+	for i := range n {
+		hidden = append(hidden, fmt.Sprintf("@%d:x", i))
+		stars = append(stars, clientstore.Star{Room: "!a", Event: fmt.Sprintf("$%d", i)})
+	}
+	hidden = append(hidden, "@h")
+	stars = append(stars, clientstore.Star{Room: "!a", Event: "$kept"}, clientstore.Star{Room: "!a", Event: "$hid"})
+	got := found(t, s, clientstore.Search{Match: domain.MatchQuery("hello"), AllRooms: true, Hidden: hidden, Starred: stars})
+	if !slices.Equal(got, []string{"$kept"}) {
+		t.Errorf("found %v, want $kept: starred, its sender not hidden", got)
+	}
+	senders, err := s.Senders(t.Context(), nil, true, "", hidden, 0)
+	if err != nil || len(senders) != 1 || senders[0].ID != "@x" {
+		t.Errorf("senders = %v, %v; want @x alone", senders, err)
 	}
 }

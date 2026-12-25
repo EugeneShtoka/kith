@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"connectrpc.com/connect"
@@ -16,35 +15,41 @@ import (
 // snippetTokens is how long a hit's excerpt is, as kithd's (internal/db).
 const snippetTokens = 12
 
-// errNoStars is a search for starred messages while the bridge is out of reach: the
-// store does not keep which messages carry a star.
-var errNoStars = errors.New("kith-proxy: the bridge is out of reach, and starred messages are searched there")
-
 // SearchMessages searches the messages the store holds, in the rooms the profile asked
-// holds, as kithd searches its cache. Its senders hidden in the profile are not left
-// out: the store does not know them.
+// holds, as kithd searches its cache: whom the profile hides left out, and starred
+// messages by the stars kept. Neither kept yet refuses the search, rather than show
+// whom the profile hides.
 func (h *held) SearchMessages(ctx context.Context, r *connect.Request[v1.SearchMessagesRequest]) (*connect.Response[v1.SearchMessagesResponse], error) {
 	q := r.Msg
-	if q.GetStarred() {
-		return nil, connect.NewError(connect.CodeUnavailable, errNoStars)
-	}
-	scope, err := h.scope(ctx, r.Header().Get(profileHeader))
+	header := r.Header().Get(profileHeader)
+	scope, err := h.scope(ctx, header)
 	if err != nil {
 		return nil, err
 	}
 	filter := domain.SearchFilter{
 		Terms: q.GetQuery(), Sender: q.GetSender(), Senders: q.GetSenders(), Mentioned: q.GetMentioned(),
-		HasFile: q.GetHasFile(), Tracked: q.GetTracked(), Words: q.GetWords(),
+		HasFile: q.GetHasFile(), Tracked: q.GetTracked(), Words: q.GetWords(), Starred: q.GetStarred(),
 		Since: atMillis(q.GetSince()), Until: atMillis(q.GetUntil()),
 	}
 	match := domain.MatchQuery(filter.Terms)
 	if match == "" && filter.Empty() {
 		return connect.NewResponse(&v1.SearchMessagesResponse{}), nil
 	}
+	hidden, err := h.hidden(ctx, header)
+	if err != nil {
+		return nil, err
+	}
+	var stars []clientstore.Star
+	if filter.Starred {
+		if stars, err = h.stars(ctx, header); err != nil {
+			return nil, err
+		}
+	}
 	found, err := h.store.Search(ctx, clientstore.Search{
 		Match: match, Rooms: q.GetRoomIds(), AllRooms: q.GetAllRooms(), Profile: scope,
 		Sender: filter.Sender, Senders: filter.Senders, Mentioned: filter.Mentioned, File: filter.HasFile,
 		Tracked: filter.Tracked, Words: filter.Words, Since: filter.Since, Until: filter.Until,
+		Hidden: hidden, Starred: stars,
 		Limit: int(q.GetLimit()), Start: domain.HighlightStart, End: domain.HighlightEnd, Tokens: snippetTokens,
 	})
 	if err != nil {
@@ -76,14 +81,19 @@ func (h *held) SearchMessages(ctx context.Context, r *connect.Request[v1.SearchM
 	return connect.NewResponse(&v1.SearchMessagesResponse{Hits: hits}), nil
 }
 
-// SearchSenders is who wrote in the rooms asked that the profile holds, as kithd ranks
-// them, each by the name on their newest message held.
+// SearchSenders is who wrote in the rooms asked that the profile holds, whom it hides
+// left out, as kithd ranks them, each by the name on their newest message held.
 func (h *held) SearchSenders(ctx context.Context, r *connect.Request[v1.SearchSendersRequest]) (*connect.Response[v1.SearchSendersResponse], error) {
-	scope, err := h.scope(ctx, r.Header().Get(profileHeader))
+	header := r.Header().Get(profileHeader)
+	scope, err := h.scope(ctx, header)
 	if err != nil {
 		return nil, err
 	}
-	senders, err := h.store.Senders(ctx, r.Msg.GetRoomIds(), r.Msg.GetAllRooms(), scope, int(r.Msg.GetLimit()))
+	hidden, err := h.hidden(ctx, header)
+	if err != nil {
+		return nil, err
+	}
+	senders, err := h.store.Senders(ctx, r.Msg.GetRoomIds(), r.Msg.GetAllRooms(), scope, hidden, int(r.Msg.GetLimit()))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
@@ -92,6 +102,33 @@ func (h *held) SearchSenders(ctx context.Context, r *connect.Request[v1.SearchSe
 		members = append(members, &v1.Member{UserId: s.ID, DisplayName: s.Name})
 	}
 	return connect.NewResponse(&v1.SearchSendersResponse{Members: members}), nil
+}
+
+// hidden is whom the profile header names hides, as kept (HiddenSenders); a client
+// naming none is given the first profile's, as every kept answer.
+func (h *held) hidden(ctx context.Context, header string) ([]string, error) {
+	req := connect.NewRequest(&v1.HiddenSendersRequest{})
+	req.Header().Set(profileHeader, header)
+	res, err := h.HiddenSenders(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg.GetUserIds(), nil
+}
+
+// stars is the starred messages kept (Starred), never nil.
+func (h *held) stars(ctx context.Context, header string) ([]clientstore.Star, error) {
+	req := connect.NewRequest(&v1.StarredRequest{})
+	req.Header().Set(profileHeader, header)
+	res, err := h.Starred(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]clientstore.Star, 0, len(res.Msg.GetMessages()))
+	for _, m := range res.Msg.GetMessages() {
+		out = append(out, clientstore.Star{Room: m.GetRoomId(), Event: m.GetEventId()})
+	}
+	return out, nil
 }
 
 // scope is the profile a search is narrowed to: the one header names, or "" when it

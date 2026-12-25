@@ -6,6 +6,12 @@ import (
 	"unicode"
 )
 
+// Star is one starred message, by its room and event.
+type Star struct {
+	Room  RoomID
+	Event EventID
+}
+
 // SearchHit is one message matching a search: enough to list it and jump to it.
 type SearchHit struct {
 	RoomID  RoomID

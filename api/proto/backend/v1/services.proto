@@ -68,6 +68,28 @@ message StarredInResponse {
   repeated string event_ids = 1;
 }
 
+// Every message that carries your star, in every room.
+message StarredRequest {}
+
+message StarredResponse {
+  repeated StarredMessage messages = 1;
+}
+
+// StarredMessage is one starred message, by its room and event.
+message StarredMessage {
+  string room_id = 1;
+  string event_id = 2;
+}
+
+// Whom the client's profile hides: what search leaves out.
+message HiddenSendersRequest {}
+
+message HiddenSendersResponse {
+  // The IDs the profile hides, everyone's hidden people with its own, never one of
+  // your own accounts.
+  repeated string user_ids = 1;
+}
+
 // Marking whole rooms read without opening them.
 message MarkRoomsReadRequest {
   repeated string room_ids = 1;
@@ -1561,6 +1583,10 @@ enum Change {
   // The warning about the scheduled backups' folder changed (a reload moved the
   // folder, or a client dismissed it): read Status again.
   CHANGE_BACKUP_WARNING = 7;
+  // Which messages carry a star changed: read Starred again.
+  CHANGE_STARRED = 8;
+  // Whom a profile hides changed: read HiddenSenders again.
+  CHANGE_HIDDEN = 9;
 }
 
 message ChangedRequest {}
@@ -2714,6 +2740,12 @@ service BackendService {
   rpc StarMessage(StarMessageRequest) returns (StarMessageResponse);
   // StarredIn lists the starred messages of one room, from the cache.
   rpc StarredIn(StarredInRequest) returns (StarredInResponse);
+  // Starred lists every starred message, from the cache; a client keeps it to search
+  // starred messages while kithd is out of reach.
+  rpc Starred(StarredRequest) returns (StarredResponse);
+  // HiddenSenders lists whom the client's profile hides, as search leaves them out;
+  // a client keeps it to search while kithd is out of reach.
+  rpc HiddenSenders(HiddenSendersRequest) returns (HiddenSendersResponse);
   // CanonicalParent resolves the space a room lives in (canonical m.space.parent).
   rpc CanonicalParent(CanonicalParentRequest) returns (CanonicalParentResponse);
   // LastMessages is when each room last had a message, for ordering the list by

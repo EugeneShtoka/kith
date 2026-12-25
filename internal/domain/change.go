@@ -24,4 +24,8 @@ const (
 	// ChangeBackupWarning is the warning about the scheduled backups' folder having
 	// changed (Status).
 	ChangeBackupWarning
+	// ChangeStarred is which messages carry a star having changed (Starred).
+	ChangeStarred
+	// ChangeHidden is whom a profile hides having changed (HiddenSenders).
+	ChangeHidden
 )

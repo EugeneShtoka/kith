@@ -401,10 +401,11 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
   has not answered for 10 seconds, the clients here read that copy: the rooms open, the
   timeline scrolls back as far as the copy holds, search finds what the copy holds, and
   anything that needs the bridge (sending, history older than the copy, a person's
-  card) fails as it does with the bridge out of reach. Search offline differs from
-  kithd's in three ways: people the profile hides (a tag that hides them) are not left
-  out, a search for starred messages fails until the bridge answers, and a sender is
-  named as their newest message held names them. A room read offline (opened, or
+  card) fails as it does with the bridge out of reach. Search offline leaves out the
+  people the profile hides and finds starred messages, as kithd's does, from the lists
+  the proxy keeps of both; until it has kept them once, search offline fails rather
+  than show whom the profile hides. It differs in one way: a sender is named as their
+  newest message held names them. A room read offline (opened, or
   marked read) shows read at once and is sent once the bridge answers, unless it was
   marked unread elsewhere meanwhile, which stands; marking a room unread needs the
   bridge. Once the bridge has answered again for 5 seconds, the clients are switched

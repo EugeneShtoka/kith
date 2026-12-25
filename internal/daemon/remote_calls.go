@@ -250,6 +250,16 @@ func (r *Remote) Unignore(ctx context.Context, mxid string) error {
 }
 
 // Ignored lists the MXIDs this account currently ignores on Matrix.
+func (r *Remote) Starred(ctx context.Context) ([]domain.Star, error) {
+	resp, err := call(ctx, "list starred", r.c.Starred, &v1.StarredRequest{})
+	return pc.ProtoToStars(resp.GetMessages()), err
+}
+
+func (r *Remote) HiddenSenders(ctx context.Context) ([]string, error) {
+	resp, err := call(ctx, "list hidden senders", r.c.HiddenSenders, &v1.HiddenSendersRequest{})
+	return resp.GetUserIds(), err
+}
+
 func (r *Remote) Ignored(ctx context.Context) ([]string, error) {
 	res, err := call(ctx, "list ignored users", r.c.Ignored, &v1.IgnoredRequest{})
 	if err != nil {
