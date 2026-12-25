@@ -1232,7 +1232,7 @@ func (u *ui) filtered() []int {
 		room := &u.rooms[i]
 		switch {
 		case strings.TrimSpace(typed) == "":
-			if u.inRow(room.ID) {
+			if u.inRow(room.ID) || room.ID == u.current && u.stickyRow() {
 				shown = append(shown, i)
 			}
 		case holdsAll(typed, u.roomName(*room), room.DisplayName(), strings.Join(room.Members, " "), string(room.ID)):
