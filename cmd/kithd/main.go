@@ -850,7 +850,7 @@ func newWorkers(log *slog.Logger, cfg config.Config, backend served) (*workers, 
 	names.UseLogger(log)
 	notifications.UseNames(names)
 	if backend.cache != nil {
-		useCache(backend, notifications, languages)
+		useCache(backend, notifications, languages, streams)
 		// Before any network writes: clients' message streams read each change, and a
 		// write that may name someone differently builds the names again.
 		backend.cache.OnChanged(streams.MessagesChanged)
@@ -959,7 +959,8 @@ func heartbeat(log *slog.Logger, backend served, streams *daemon.Streams, notifi
 // useCache wires notifications and the cache together, before any network writes:
 // retention follows [storage] by room place, and reloads; what is cached unannounced
 // is judged by the filters too, and history arriving puts off the owed dictionary offer.
-func useCache(backend served, notifications *daemon.Notifications, languages *daemon.Languages) {
+// Clients hear whom a profile hides and the stars changed, for the search they keep.
+func useCache(backend served, notifications *daemon.Notifications, languages *daemon.Languages, streams *daemon.Streams) {
 	notifications.UseMemberNames(backend.cache.RoomMemberName)
 	notifications.UseHidden(backend.cache.Hides)
 	// After the first list: nothing is counted yet. Later changes recount the rooms
@@ -967,10 +968,15 @@ func useCache(backend served, notifications *daemon.Notifications, languages *da
 	backend.cache.OnHiddenChange(func(ctx context.Context, rooms []domain.RoomID) {
 		backend.RecountUnread(ctx, rooms)
 		notifications.MoveWithHidden(ctx, rooms)
+		streams.HiddenChanged()
 	})
 	// A profile's own hiding changes only its counts: the rooms are counted again and
 	// each profile's stream takes its people out (ProfileUnread). Nothing is moved.
-	backend.cache.OnProfileHiddenChange(backend.RecountUnread)
+	backend.cache.OnProfileHiddenChange(func(ctx context.Context, rooms []domain.RoomID) {
+		backend.RecountUnread(ctx, rooms)
+		streams.HiddenChanged()
+	})
+	backend.cache.OnStarredChange(streams.StarredChanged)
 	backend.cache.UseKeep(notifications.MessagesKept)
 	backend.cache.OnArrived(func(room domain.RoomID, since time.Time) {
 		notifications.Arrived(room, since)

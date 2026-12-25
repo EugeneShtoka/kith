@@ -35,6 +35,8 @@ func (Nop) MarkRoomUnread(context.Context, domain.RoomID, bool) error           
 func (Nop) SetRoomArchived(context.Context, domain.RoomID, bool) error             { return nil }
 func (Nop) StarMessage(context.Context, domain.RoomID, domain.EventID, bool) error { return nil }
 func (Nop) StarredIn(context.Context, domain.RoomID) ([]domain.EventID, error)     { return nil, nil }
+func (Nop) Starred(context.Context) ([]domain.Star, error)                         { return nil, nil }
+func (Nop) HiddenSenders(context.Context) ([]string, error)                        { return nil, nil }
 func (Nop) TagVerdicts(context.Context) ([]domain.TagVerdict, error)               { return nil, nil }
 func (Nop) MarkTag(context.Context, domain.TagVerdict) error                       { return nil }
 func (Nop) RetagVerdicts(context.Context, string, string) error                    { return nil }
