@@ -57,9 +57,32 @@ type draftBridge struct {
 	store *mesh.Store
 	back  *draftBackend
 	srv   daemon.DraftsServer
-	// text is what the window shows, base the stored draft it last read.
-	text string
-	base domain.StoredDraft
+	// text is the window's words, base the stored draft it last read; while editing it
+	// corrects draftEdit with fix, and text is the draft the edit returns to.
+	text    string
+	fix     string
+	editing bool
+	base    domain.StoredDraft
+}
+
+// draftEdit is the message the windows correct.
+const draftEdit = domain.EventID("$mine")
+
+// draft is what the window shows, as a stored draft.
+func (b *draftBridge) draft() domain.StoredDraft {
+	if b.editing {
+		return domain.StoredDraft{RoomID: draftRoom, Body: b.fix, Editing: draftEdit, EditSaved: b.text}
+	}
+	return domain.StoredDraft{RoomID: draftRoom, Body: b.text}
+}
+
+// show has the window show d.
+func (b *draftBridge) show(d domain.StoredDraft) {
+	b.editing = d.Editing != ""
+	b.text, b.fix = domain.DraftWords(d), ""
+	if b.editing {
+		b.fix = d.Body
+	}
 }
 
 // newDraftBridge is a bridge whose store is its own mesh's genesis and whose cache
@@ -136,12 +159,13 @@ func (b *draftBridge) meshDraft() domain.MeshDraft {
 // stored.
 func (b *draftBridge) save() {
 	b.t.Helper()
-	_, stored, err := b.srv.Save(b.t.Context(), domain.StoredDraft{RoomID: draftRoom, Body: b.text}, b.base, true)
+	_, stored, err := b.srv.Save(b.t.Context(), b.draft(), b.base, true)
 	if err != nil {
 		b.t.Fatalf("save on %s: %v", b.name, err)
 	}
 	stored.RoomID = draftRoom
-	b.base, b.text = stored, stored.Body
+	b.base = stored
+	b.show(stored)
 }
 
 // appendWords is kith-mcp adding words after what the cache holds, as appendDraft
@@ -166,9 +190,9 @@ func (b *draftBridge) appendWords(words string) {
 // reread is the window taking the stored draft (CHANGE_DRAFTS), when nothing it shows
 // is unsaved.
 func (b *draftBridge) reread() {
-	if b.text == b.base.Body {
+	if domain.SameDraft(b.draft(), b.base) {
 		b.base = b.stored()
-		b.text = b.base.Body
+		b.show(b.base)
 	}
 }
 
@@ -274,21 +298,48 @@ func draftSteps() []draftStep {
 	var steps []draftStep
 	for i, name := range []string{"a", "b"} {
 		steps = append(steps,
+			// Typing goes into the correction while a message is corrected.
 			draftStep{"type(" + name + ")", func(_ *testing.T, s *draftScenario) {
 				b := s.b[i]
-				b.text = domain.JoinDraft(b.text, s.word())
+				if b.editing {
+					b.fix = domain.JoinDraft(b.fix, s.word())
+				} else {
+					b.text = domain.JoinDraft(b.text, s.word())
+				}
 			}},
 			draftStep{"rewrite(" + name + ")", func(_ *testing.T, s *draftScenario) {
 				b := s.b[i]
-				s.dropped = append(s.dropped, strings.Fields(b.text)...)
-				b.text = s.word()
+				if b.editing {
+					s.dropped = append(s.dropped, strings.Fields(b.fix)...)
+					b.fix = s.word()
+				} else {
+					s.dropped = append(s.dropped, strings.Fields(b.text)...)
+					b.text = s.word()
+				}
+			}},
+			// The window starts correcting draftEdit (its text a word of its own).
+			draftStep{"correct(" + name + ")", func(_ *testing.T, s *draftScenario) {
+				if b := s.b[i]; !b.editing {
+					b.editing, b.fix = true, s.word()
+				}
 			}},
 			draftStep{"save(" + name + ")", func(_ *testing.T, s *draftScenario) { s.b[i].save() }},
-			draftStep{"append(" + name + ")", func(_ *testing.T, s *draftScenario) { s.b[i].appendWords(s.word()) }},
+			// kith-mcp refuses to append while a message is corrected, as appendDraft does.
+			draftStep{"append(" + name + ")", func(_ *testing.T, s *draftScenario) {
+				if b := s.b[i]; b.stored().Editing == "" {
+					b.appendWords(s.word())
+				}
+			}},
+			// Sending a correction ends the edit; the draft it returns to stays.
 			draftStep{"send(" + name + ")", func(_ *testing.T, s *draftScenario) {
 				b := s.b[i]
-				s.sent = append(s.sent, strings.Fields(b.text)...)
-				b.text = ""
+				if b.editing {
+					s.sent = append(s.sent, strings.Fields(b.fix)...)
+					b.editing, b.fix = false, ""
+				} else {
+					s.sent = append(s.sent, strings.Fields(b.text)...)
+					b.text = ""
+				}
 				b.save()
 			}},
 			draftStep{"reread(" + name + ")", func(_ *testing.T, s *draftScenario) { s.b[i].reread() }},
@@ -312,7 +363,7 @@ func draftSteps() []draftStep {
 func (s *draftScenario) quiesce(t *testing.T) {
 	t.Helper()
 	for _, b := range s.b {
-		if b.text != b.base.Body {
+		if !domain.SameDraft(b.draft(), b.base) {
 			b.save()
 		}
 	}
@@ -342,11 +393,11 @@ func (s *draftScenario) checkQuiet(t *testing.T, trail string) {
 		if !domain.SameDraft(md.Draft, br.stored()) || md.Owed || md.Moved {
 			t.Errorf("%s: %s's cache holds %q, the mesh %q (owed %v, moved %v)", trail, br.name, br.stored().Body, md.Draft.Body, md.Owed, md.Moved)
 		}
-		if br.text != br.stored().Body {
-			t.Errorf("%s: %s's window shows %q, the cache holds %q", trail, br.name, br.text, br.stored().Body)
+		if !domain.SameDraft(br.draft(), br.stored()) {
+			t.Errorf("%s: %s's window shows %+v, the cache holds %+v", trail, br.name, br.draft(), br.stored())
 		}
 	}
-	held := strings.Fields(a.stored().Body)
+	held := strings.Fields(a.stored().Body + " " + a.stored().EditSaved)
 	for _, w := range s.written {
 		if !slices.Contains(held, w) && !slices.Contains(s.sent, w) && !slices.Contains(s.dropped, w) {
 			t.Errorf("%s: %s is lost: the draft holds %q, sent %v", trail, w, a.stored().Body, s.sent)
@@ -375,13 +426,23 @@ var draftStarts = []struct {
 	{"a send against typing", []string{"type(a)", "save(a)", "rest(a)", "sync", "rest(b)", "reread(b)", "send(a)", "rest(a)", "type(b)", "save(b)"}},
 	{"a rewrite against an append", []string{"type(a)", "save(a)", "rest(a)", "sync", "rest(b)", "rewrite(a)", "save(a)", "rest(a)", "append(b)", "rest(b)"}},
 	{"a room left mid-save", []string{"type(a)", "leave(a)", "type(b)", "save(b)"}},
+	// Both sides correct one message while cut off from each other.
+	{"two corrections partitioned", []string{
+		"type(a)", "save(a)", "rest(a)", "sync", "rest(b)", "reread(b)",
+		"correct(a)", "type(a)", "save(a)", "rest(a)", "correct(b)", "type(b)", "save(b)", "rest(b)",
+	}},
+	// One side corrects a message while the other types its draft.
+	{"a correction against typing", []string{
+		"type(a)", "save(a)", "rest(a)", "sync", "rest(b)", "reread(b)",
+		"correct(a)", "save(a)", "rest(a)", "type(b)", "save(b)", "rest(b)",
+	}},
 }
 
 // TestDraftsSurviveEveryInterleavingAcrossBridges is drafts' class test across bridges
 // (merges writers), as TestDraftsSurviveEveryInterleaving is a window's on one: two
-// bridges, each with a window and kith-mcp, partitioned until a sync, from each named
-// start every further step, then quiet. No typed or appended word is lost, and every
-// bridge reads the same draft.
+// bridges, each with a window (which may correct a message) and kith-mcp, partitioned
+// until a sync, from each named start every further step, then quiet. No typed or
+// appended word is lost, and every bridge reads the same draft.
 func TestDraftsSurviveEveryInterleavingAcrossBridges(t *testing.T) {
 	t.Parallel()
 	steps := draftSteps()

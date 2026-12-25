@@ -36,6 +36,39 @@ func TestFoldDraftKeepsEveryVersionsWords(t *testing.T) {
 	}
 }
 
+// FoldDraft keeps the newest version's correction and every other version's
+// correction as words, after the newest's: a correction is never dropped.
+func TestFoldDraftKeepsEveryCorrection(t *testing.T) {
+	t.Parallel()
+	body := func(b string) domain.StoredDraft { return domain.StoredDraft{Body: b} }
+	fix := func(correction, saved string) domain.StoredDraft {
+		return domain.StoredDraft{Body: correction, Editing: "$e", EditSaved: saved}
+	}
+	v := func(d domain.StoredDraft, over string) domain.DraftVersion {
+		return domain.DraftVersion{Draft: d, Over: over}
+	}
+	for _, tc := range []struct {
+		name     string
+		versions []domain.DraftVersion
+		want     domain.StoredDraft
+	}{
+		{"two corrections of one message", []domain.DraftVersion{v(fix("fixed a", "hi"), "hi"), v(fix("fixed b", "hi"), "hi")},
+			fix("fixed b", "hi\n\nfixed a")},
+		{"the same correction on both", []domain.DraftVersion{v(fix("fixed", "hi"), "hi"), v(fix("fixed", "hi"), "hi")},
+			fix("fixed", "hi")},
+		{"a correction against typing", []domain.DraftVersion{v(fix("fixed", "hi"), "hi"), v(body("hi there"), "hi")},
+			body("hi there\n\nfixed")},
+		{"typing against a correction", []domain.DraftVersion{v(body("hi there"), "hi"), v(fix("fixed", "hi"), "hi")},
+			fix("fixed", "hi\n\nthere")},
+		{"a correction against a send", []domain.DraftVersion{v(fix("fixed", "hi"), "hi"), v(body(""), "hi")},
+			body("fixed")},
+	} {
+		if got := domain.FoldDraft(tc.versions); !domain.SameDraft(got, tc.want) {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TakeDraft takes a draft moved elsewhere whole while nothing changed here, and keeps
 // what changed here first otherwise.
 func TestTakeDraftKeepsWhatChangedHere(t *testing.T) {
