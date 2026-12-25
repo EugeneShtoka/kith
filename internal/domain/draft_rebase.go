@@ -11,7 +11,8 @@ import "strings"
 // RebaseDraft is what to store when a window writes draft over base, the version it last
 // read (zero: none), and the store holds current; and the words another writer added
 // since, which the window has yet to see. They go after the window's words: in the
-// words, or while a message is corrected, in the draft the edit returns to. A stored
+// words, or while a message is corrected, in the draft the edit returns to; so does a
+// correction another writer stored that this write replaces (setAside). A stored
 // draft that no longer holds base (its room was left elsewhere, or it was begun on both
 // sides) is kept whole beside the window's words, so neither is lost.
 //
@@ -22,8 +23,20 @@ import "strings"
 func RebaseDraft(draft, base, current StoredDraft, unanswered []StoredDraft) (StoredDraft, string) {
 	over := descentOf(current, base, unanswered)
 	mine := draftWords(draft)
-	theirs := addedOver(draftWords(current), draftWords(over), mine)
+	theirs := JoinDraft(addedOver(draftWords(current), draftWords(over), mine), setAside(draft, over, current))
 	return withDraftWords(draft, JoinDraft(mine, theirs)), theirs
+}
+
+// setAside is the correction another writer stored that this write replaces: the
+// newest write's correction wins, and the other's text is kept as words, so neither
+// window's correction is lost and the one stored stays whole. "" when current holds no
+// correction, or this window's own (written over it, or writing it).
+func setAside(draft, over, current StoredDraft) string {
+	if current.Editing == "" || current.Body == draft.Body ||
+		(current.Editing == over.Editing && current.Body == over.Body) {
+		return ""
+	}
+	return current.Body
 }
 
 // descentOf is the version current was written over, as far as the window can tell: one
