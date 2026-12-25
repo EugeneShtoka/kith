@@ -91,6 +91,12 @@ static char *mpSkip(JNIEnv *env, jobject mp, jint ms) {
 	return failed(env);
 }
 
+// mpVolume sets mp's volume, 0 to 1, on both sides.
+static char *mpVolume(JNIEnv *env, jobject mp, jfloat v) {
+	(*env)->CallVoidMethod(env, mp, method(env, "setVolume", "(FF)V"), v, v);
+	return failed(env);
+}
+
 static void mpRelease(JNIEnv *env, jobject mp) {
 	(*env)->CallVoidMethod(env, mp, method(env, "release", "()V"));
 	(*env)->ExceptionClear(env);
@@ -255,6 +261,8 @@ func (p *player) control(asked [][]any) error {
 				if err = C.mpSpeed(env, p.mp, C.jfloat(c[2].(float64))); err == nil {
 					p.paused.Store(false)
 				}
+			case c[0] == "set_property" && c[1] == "volume": // {"set_property", "volume", 0 to 100}
+				err = C.mpVolume(env, p.mp, C.jfloat(c[2].(float64)/100))
 			default:
 				err = C.CString(fmt.Sprint(c, " is not one Android plays"))
 			}
