@@ -46,3 +46,33 @@ func TestFilterFindsRoomsByEveryWordAndPlaces(t *testing.T) {
 		}
 	}
 }
+
+// A sticky row keeps the open room listed after it leaves the row, until another room
+// is opened: Unread keeps the room read on opening. A row that is not sticky does not.
+func TestAStickyRowKeepsTheOpenRoomListed(t *testing.T) {
+	const a, b, c = domain.RoomID("matrix:!a:x"), domain.RoomID("matrix:!b:x"), domain.RoomID("matrix:!c:x")
+	for _, tc := range []struct {
+		name    string
+		sticky  bool
+		current domain.RoomID
+		want    []int
+	}{
+		{"sticky, the open room read", true, a, []int{0, 2}},
+		{"sticky, another room opened", true, b, []int{1, 2}},
+		{"sticky, the open room still unread", true, c, []int{2}},
+		{"sticky, no room open", true, "", []int{2}},
+		{"not sticky", false, a, []int{2}},
+	} {
+		u := &ui{
+			rooms:   []domain.Room{{ID: a}, {ID: b}, {ID: c}},
+			current: tc.current,
+			rail: rail{
+				rows:  []domain.RailRow{{Key: "tag:Unread", Label: "Unread", Sticky: tc.sticky}},
+				holds: []map[domain.RoomID]bool{{c: true}},
+			},
+		}
+		if got := u.filtered(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: rooms %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

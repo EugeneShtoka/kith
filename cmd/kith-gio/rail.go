@@ -80,6 +80,12 @@ func (u *ui) inRow(room domain.RoomID) bool {
 	return u.rail.holds[u.rail.sel][room]
 }
 
+// stickyRow is whether the selected row keeps the open room listed until another is
+// opened, as a sticky tag asks: Unread, so a room read on opening stays in the list.
+func (u *ui) stickyRow() bool {
+	return len(u.rail.rows) > 0 && u.rail.rows[u.rail.sel].Sticky
+}
+
 // rowUnread sums the unread of a row's rooms, silenced ones left out, as the desktop
 // does (rail.ts rowUnread).
 func (u *ui) rowUnread(i int) (count, mentions int) {
