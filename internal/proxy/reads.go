@@ -174,14 +174,15 @@ func (h *held) UnreadStream(ctx context.Context, r *connect.Request[v1.UnreadStr
 	if err != nil {
 		return err
 	}
-	if err := st.Send(nil); err != nil {
-		return fmt.Errorf("kith-proxy: open a stream: %w", err)
-	}
 	said := map[string]clientstore.Read{} // the reads kept before the stream opened are in the answer
 	if reads, err := h.store.Reads(ctx); err == nil {
 		for _, r := range reads {
 			said[r.Room] = r
 		}
+	}
+	// Opened only once said is taken: a read kept after the client sees the stream open is told.
+	if err := st.Send(nil); err != nil {
+		return fmt.Errorf("kith-proxy: open a stream: %w", err)
 	}
 	for {
 		wake := h.kept.wait()

@@ -55,6 +55,11 @@ const (
 	// BackendServiceStarredInProcedure is the fully-qualified name of the BackendService's StarredIn
 	// RPC.
 	BackendServiceStarredInProcedure = "/backend.v1.BackendService/StarredIn"
+	// BackendServiceStarredProcedure is the fully-qualified name of the BackendService's Starred RPC.
+	BackendServiceStarredProcedure = "/backend.v1.BackendService/Starred"
+	// BackendServiceHiddenSendersProcedure is the fully-qualified name of the BackendService's
+	// HiddenSenders RPC.
+	BackendServiceHiddenSendersProcedure = "/backend.v1.BackendService/HiddenSenders"
 	// BackendServiceCanonicalParentProcedure is the fully-qualified name of the BackendService's
 	// CanonicalParent RPC.
 	BackendServiceCanonicalParentProcedure = "/backend.v1.BackendService/CanonicalParent"
@@ -548,6 +553,12 @@ type BackendServiceClient interface {
 	StarMessage(context.Context, *connect.Request[v1.StarMessageRequest]) (*connect.Response[v1.StarMessageResponse], error)
 	// StarredIn lists the starred messages of one room, from the cache.
 	StarredIn(context.Context, *connect.Request[v1.StarredInRequest]) (*connect.Response[v1.StarredInResponse], error)
+	// Starred lists every starred message, from the cache; a client keeps it to search
+	// starred messages while kithd is out of reach.
+	Starred(context.Context, *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error)
+	// HiddenSenders lists whom the client's profile hides, as search leaves them out;
+	// a client keeps it to search while kithd is out of reach.
+	HiddenSenders(context.Context, *connect.Request[v1.HiddenSendersRequest]) (*connect.Response[v1.HiddenSendersResponse], error)
 	// CanonicalParent resolves the space a room lives in (canonical m.space.parent).
 	CanonicalParent(context.Context, *connect.Request[v1.CanonicalParentRequest]) (*connect.Response[v1.CanonicalParentResponse], error)
 	// LastMessages is when each room last had a message, for ordering the list by
@@ -1077,6 +1088,18 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+BackendServiceStarredInProcedure,
 			connect.WithSchema(backendServiceMethods.ByName("StarredIn")),
+			connect.WithClientOptions(opts...),
+		),
+		starred: connect.NewClient[v1.StarredRequest, v1.StarredResponse](
+			httpClient,
+			baseURL+BackendServiceStarredProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("Starred")),
+			connect.WithClientOptions(opts...),
+		),
+		hiddenSenders: connect.NewClient[v1.HiddenSendersRequest, v1.HiddenSendersResponse](
+			httpClient,
+			baseURL+BackendServiceHiddenSendersProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("HiddenSenders")),
 			connect.WithClientOptions(opts...),
 		),
 		canonicalParent: connect.NewClient[v1.CanonicalParentRequest, v1.CanonicalParentResponse](
@@ -2100,6 +2123,8 @@ type backendServiceClient struct {
 	setRoomArchived       *connect.Client[v1.SetRoomArchivedRequest, v1.SetRoomArchivedResponse]
 	starMessage           *connect.Client[v1.StarMessageRequest, v1.StarMessageResponse]
 	starredIn             *connect.Client[v1.StarredInRequest, v1.StarredInResponse]
+	starred               *connect.Client[v1.StarredRequest, v1.StarredResponse]
+	hiddenSenders         *connect.Client[v1.HiddenSendersRequest, v1.HiddenSendersResponse]
 	canonicalParent       *connect.Client[v1.CanonicalParentRequest, v1.CanonicalParentResponse]
 	lastMessages          *connect.Client[v1.LastMessagesRequest, v1.LastMessagesResponse]
 	latestMessages        *connect.Client[v1.LatestMessagesRequest, v1.LatestMessagesResponse]
@@ -2308,6 +2333,16 @@ func (c *backendServiceClient) StarMessage(ctx context.Context, req *connect.Req
 // StarredIn calls backend.v1.BackendService.StarredIn.
 func (c *backendServiceClient) StarredIn(ctx context.Context, req *connect.Request[v1.StarredInRequest]) (*connect.Response[v1.StarredInResponse], error) {
 	return c.starredIn.CallUnary(ctx, req)
+}
+
+// Starred calls backend.v1.BackendService.Starred.
+func (c *backendServiceClient) Starred(ctx context.Context, req *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error) {
+	return c.starred.CallUnary(ctx, req)
+}
+
+// HiddenSenders calls backend.v1.BackendService.HiddenSenders.
+func (c *backendServiceClient) HiddenSenders(ctx context.Context, req *connect.Request[v1.HiddenSendersRequest]) (*connect.Response[v1.HiddenSendersResponse], error) {
+	return c.hiddenSenders.CallUnary(ctx, req)
 }
 
 // CanonicalParent calls backend.v1.BackendService.CanonicalParent.
@@ -3174,6 +3209,12 @@ type BackendServiceHandler interface {
 	StarMessage(context.Context, *connect.Request[v1.StarMessageRequest]) (*connect.Response[v1.StarMessageResponse], error)
 	// StarredIn lists the starred messages of one room, from the cache.
 	StarredIn(context.Context, *connect.Request[v1.StarredInRequest]) (*connect.Response[v1.StarredInResponse], error)
+	// Starred lists every starred message, from the cache; a client keeps it to search
+	// starred messages while kithd is out of reach.
+	Starred(context.Context, *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error)
+	// HiddenSenders lists whom the client's profile hides, as search leaves them out;
+	// a client keeps it to search while kithd is out of reach.
+	HiddenSenders(context.Context, *connect.Request[v1.HiddenSendersRequest]) (*connect.Response[v1.HiddenSendersResponse], error)
 	// CanonicalParent resolves the space a room lives in (canonical m.space.parent).
 	CanonicalParent(context.Context, *connect.Request[v1.CanonicalParentRequest]) (*connect.Response[v1.CanonicalParentResponse], error)
 	// LastMessages is when each room last had a message, for ordering the list by
@@ -3699,6 +3740,18 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		BackendServiceStarredInProcedure,
 		svc.StarredIn,
 		connect.WithSchema(backendServiceMethods.ByName("StarredIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceStarredHandler := connect.NewUnaryHandler(
+		BackendServiceStarredProcedure,
+		svc.Starred,
+		connect.WithSchema(backendServiceMethods.ByName("Starred")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backendServiceHiddenSendersHandler := connect.NewUnaryHandler(
+		BackendServiceHiddenSendersProcedure,
+		svc.HiddenSenders,
+		connect.WithSchema(backendServiceMethods.ByName("HiddenSenders")),
 		connect.WithHandlerOptions(opts...),
 	)
 	backendServiceCanonicalParentHandler := connect.NewUnaryHandler(
@@ -4727,6 +4780,10 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceStarMessageHandler.ServeHTTP(w, r)
 		case BackendServiceStarredInProcedure:
 			backendServiceStarredInHandler.ServeHTTP(w, r)
+		case BackendServiceStarredProcedure:
+			backendServiceStarredHandler.ServeHTTP(w, r)
+		case BackendServiceHiddenSendersProcedure:
+			backendServiceHiddenSendersHandler.ServeHTTP(w, r)
 		case BackendServiceCanonicalParentProcedure:
 			backendServiceCanonicalParentHandler.ServeHTTP(w, r)
 		case BackendServiceLastMessagesProcedure:
@@ -5102,6 +5159,14 @@ func (UnimplementedBackendServiceHandler) StarMessage(context.Context, *connect.
 
 func (UnimplementedBackendServiceHandler) StarredIn(context.Context, *connect.Request[v1.StarredInRequest]) (*connect.Response[v1.StarredInResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.StarredIn is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) Starred(context.Context, *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.Starred is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) HiddenSenders(context.Context, *connect.Request[v1.HiddenSendersRequest]) (*connect.Response[v1.HiddenSendersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.HiddenSenders is not implemented"))
 }
 
 func (UnimplementedBackendServiceHandler) CanonicalParent(context.Context, *connect.Request[v1.CanonicalParentRequest]) (*connect.Response[v1.CanonicalParentResponse], error) {
