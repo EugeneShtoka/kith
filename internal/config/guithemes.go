@@ -72,6 +72,28 @@ func LoadGUIThemes(dir string) (map[string]GUIThemeFile, error) {
 	return out, nil
 }
 
+// ParseGUITheme reads one theme file's text, as LoadGUIThemes reads each.
+func ParseGUITheme(text []byte) (GUIThemeFile, error) {
+	out := map[string]GUIThemeFile{}
+	if err := decodeTheme(out, "theme", text); err != nil {
+		return GUIThemeFile{}, err
+	}
+	return out["theme"], nil
+}
+
+// SaveGUITheme writes text as the theme name in dir, in the place of one of its name.
+// The caller checks the theme (setup.GUIThemeFiles); a name that would leave dir is
+// refused here too.
+func SaveGUITheme(dir, name string, text []byte) error {
+	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {
+		return fmt.Errorf("config: theme name %q", name)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("config: the themes folder: %w", err)
+	}
+	return writeAtomic(filepath.Join(dir, name+".toml"), string(text))
+}
+
 // decodeTheme adds the theme in file (its name the file's, without .toml) to out.
 func decodeTheme(out map[string]GUIThemeFile, file string, data []byte) error {
 	var t GUIThemeFile

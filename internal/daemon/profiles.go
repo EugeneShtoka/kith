@@ -77,7 +77,7 @@ var reaches = map[string]profileReach{
 	"DetectLanguages": passes, "InstallDictionary": passes, "InstallFrequencies": passes,
 	"DetectModel": passes, "InstallModel": passes, "CheckSpelling": passes, "LearnWord": passes,
 	"AllowRareWord": passes, "SetDND": passes, "ClearDND": passes, "DND": passes,
-	"RescanFilters": passes, "RescanPeople": passes, "ReloadConfig": passes, "CheckConfig": passes, "ThemeFiles": passes,
+	"RescanFilters": passes, "RescanPeople": passes, "ReloadConfig": passes, "CheckConfig": passes, "ThemeFiles": passes, "SaveThemeFile": passes,
 	"GetConfig": passes, "Identities": passes, "SetIdentity": passes, "PreviewGroupings": passes, "ApplyGroupings": passes,
 	"ChatImportSenders": passes, "ApplyChatImport": passes, "UpdateConfig": passes,
 	"ConfigChanged": passes, "StartUpload": passes, "PutUpload": passes,

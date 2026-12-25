@@ -28,4 +28,6 @@ const (
 	ChangeStarred
 	// ChangeHidden is whom a profile hides having changed (HiddenSenders).
 	ChangeHidden
+	// ChangeThemeFiles is a theme file having been saved (ThemeFiles).
+	ChangeThemeFiles
 )

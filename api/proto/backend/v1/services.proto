@@ -1587,6 +1587,8 @@ enum Change {
   CHANGE_STARRED = 8;
   // Whom a profile hides changed: read HiddenSenders again.
   CHANGE_HIDDEN = 9;
+  // A theme file was saved: read ThemeFiles again.
+  CHANGE_THEME_FILES = 10;
 }
 
 message ChangedRequest {}
@@ -2220,6 +2222,13 @@ message ThemeFilesRequest {}
 message ThemeFilesResponse {
   repeated ThemeFile themes = 1; // by name
 }
+
+message SaveThemeFileRequest {
+  string name = 1; // the file's, without .toml
+  string text = 2; // the file as written: base and roles, comments kept
+}
+
+message SaveThemeFileResponse {}
 
 // ThemeFile is one theme: the mode it starts from and its roles' colors.
 message ThemeFile {
@@ -3147,6 +3156,10 @@ service BackendService {
   // the files in the themes folder beside the daemon's config, one there taking the
   // place of a shipped one of its name.
   rpc ThemeFiles(ThemeFilesRequest) returns (ThemeFilesResponse);
+  // SaveThemeFile writes a theme file into the themes folder beside the daemon's config,
+  // in the place of one of its name, and tells the clients (CHANGE_THEME_FILES). One
+  // that does not check is refused (INVALID_ARGUMENT).
+  rpc SaveThemeFile(SaveThemeFileRequest) returns (SaveThemeFileResponse);
   // PreviewGroupings is what copying each of an account's groupings (Telegram's
   // folders) into the tag of its name would change, among that account's rooms.
   rpc PreviewGroupings(PreviewGroupingsRequest) returns (PreviewGroupingsResponse);

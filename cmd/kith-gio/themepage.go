@@ -239,6 +239,7 @@ func (u *ui) changeTheme(ctx context.Context, key string, own bool, now string) 
 
 // themeClicks acts on the Theme's rows before the page is drawn.
 func (u *ui) themeClicks(ctx context.Context, gtx C, p *settingsPage) {
+	u.themeFileClicks(ctx, gtx, p)
 	t := p.layers()
 	for key, r := range p.theme.rows {
 		own := t.ownsKey(key)
@@ -263,6 +264,29 @@ func (u *ui) themeClicks(ctx context.Context, gtx C, p *settingsPage) {
 			if r.choices[i].Clicked(gtx) {
 				u.changeTheme(ctx, key, own, u.themeChoices(key)[i])
 				r.pick.open = false
+			}
+		}
+	}
+}
+
+// themeFileClicks acts on the Theme's import and gallery.
+func (u *ui) themeFileClicks(ctx context.Context, gtx C, p *settingsPage) {
+	f := &p.themeFiles
+	if f.importBtn.Clicked(gtx) {
+		u.importTheme(ctx, p)
+	}
+	if f.galleryBtn.Clicked(gtx) {
+		if f.gallery == nil {
+			f.gallery = &themeGallery{}
+			go u.readGallery(ctx, p, f.gallery)
+		} else {
+			f.gallery = nil
+		}
+	}
+	if g := f.gallery; g != nil {
+		for i := range g.entries {
+			if g.entries[i].add.Clicked(gtx) {
+				u.addFromGallery(ctx, p, &g.entries[i])
 			}
 		}
 	}
@@ -310,6 +334,7 @@ func (u *ui) themeRows(p *settingsPage) []layout.Widget {
 	}
 	t := p.layers()
 	rows = append(rows, u.themeChoiceRow(p, t, "mode", "Mode"), u.themeChoiceRow(p, t, "faces", "Faces"))
+	rows = append(rows, u.themeFileRows(p)...)
 	for _, mode := range []string{"light", "dark"} {
 		rows = append(rows, u.detail(strings.ToUpper(mode[:1])+mode[1:]))
 		for _, role := range config.GUIThemeRoles() {
@@ -340,6 +365,40 @@ func (u *ui) themeRows(p *settingsPage) []layout.Widget {
 	}
 	for _, key := range people {
 		rows = append(rows, u.colorRow(p, t, key, strings.TrimPrefix(key, config.GUIThemePeople+".")))
+	}
+	return rows
+}
+
+// themeFileRows are the Theme's import and gallery buttons and, once asked, the
+// gallery's themes, each with its Add.
+func (u *ui) themeFileRows(p *settingsPage) []layout.Widget {
+	f := &p.themeFiles
+	gap := rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
+	rows := []layout.Widget{func(gtx C) D {
+		return u.row(gtx,
+			rigid(func(gtx C) D { return u.button(gtx, &f.importBtn, "Import a theme file", true, false) }), gap,
+			rigid(func(gtx C) D { return u.button(gtx, &f.galleryBtn, "Theme gallery", true, f.gallery != nil) }),
+		)
+	}}
+	g := f.gallery
+	switch {
+	case g == nil:
+	case !g.read:
+		rows = append(rows, u.detail("Reading the gallery"))
+	case len(g.entries) == 0:
+		rows = append(rows, u.detail("The gallery has no themes."))
+	}
+	if g != nil {
+		for i := range g.entries {
+			e := &g.entries[i]
+			label := "Add"
+			if _, ok := u.pal.themes[e.name]; ok {
+				label = "Update"
+			}
+			rows = append(rows, func(gtx C) D {
+				return u.row(gtx, rigid(material.Body1(u.th, e.name+"  ").Layout), rigid(func(gtx C) D { return u.button(gtx, &e.add, label, true, false) }))
+			})
+		}
 	}
 	return rows
 }

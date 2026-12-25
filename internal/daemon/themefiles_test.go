@@ -65,3 +65,56 @@ func TestThemeFilesServesTheShippedAndTheConfigsOwn(t *testing.T) {
 		t.Fatal("the remote read a folder holding a bad theme")
 	}
 }
+
+// SaveThemeFile writes a theme beside the config, as written, in the place of one of
+// its name, and tells the clients; one that does not check, or a name that would leave
+// the folder, writes nothing.
+func TestSaveThemeFileWritesItAndTellsTheClients(t *testing.T) {
+	w := settingsServed(t, config.Config{})
+	dir := config.GUIThemesDir(w.path)
+	remote := daemon.NewRemote(w.h.path)
+	changes, err := w.c.Changed(t.Context(), connect.NewRequest(&v1.ChangedRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = changes.Close() })
+	_ = changes.ResponseHeader() // subscribed once the headers come
+
+	text := "# Dusk: warm on dark.\nbase = \"dark\"\naccent = \"#ff8800\"\n"
+	if err = remote.SaveThemeFile(t.Context(), "dusk", []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	if !changes.Receive() || changes.Msg().GetChange() != v1.Change_CHANGE_THEME_FILES {
+		t.Fatalf("the clients were told %v, %v", changes.Msg(), changes.Err())
+	}
+	if got, rerr := os.ReadFile(filepath.Join(dir, "dusk.toml")); rerr != nil || string(got) != text {
+		t.Fatalf("dusk.toml holds %q, %v; want it as written", got, rerr)
+	}
+	if err = remote.SaveThemeFile(t.Context(), "dusk", []byte("base = \"light\"\n")); err != nil {
+		t.Fatal(err)
+	}
+	themes, err := remote.ThemeFiles(t.Context())
+	if err != nil || themes["dusk"].Base != "light" {
+		t.Fatalf("dusk saved again is served as %+v, %v", themes["dusk"], err)
+	}
+
+	for _, bad := range []struct{ name, text string }{
+		{"grey", "base = \"grey\"\n"},
+		{"loud", "base = \"dark\"\naccent = \"red\"\n"},
+		{"extra", "base = \"dark\"\nsparkle = \"#ffffff\"\n"},
+		{"../escape", "base = \"dark\"\n"},
+		{"Upper", "base = \"dark\"\n"},
+		{"", "base = \"dark\"\n"},
+	} {
+		_, err := w.c.SaveThemeFile(t.Context(), connect.NewRequest(&v1.SaveThemeFileRequest{Name: bad.name, Text: bad.text}))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%q: %v, want invalid argument", bad.name, err)
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(w.path), "*", "*"))
+	escaped, _ := filepath.Glob(filepath.Join(filepath.Dir(w.path), "*.toml"))
+	// Only dusk.toml in the themes folder, and only the config beside it.
+	if len(files) != 1 || len(escaped) != 1 {
+		t.Fatalf("after the refusals the folders hold %v and %v", files, escaped)
+	}
+}

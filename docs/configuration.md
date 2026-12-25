@@ -530,7 +530,10 @@ The desktop, the Gio window and the Android app all draw them. The Gio window an
 Android read the files from kithd, so a theme in the folder beside the bridge's config
 reaches every device; kith-proxy keeps them for when the bridge is out of reach. More
 themes, and how to add yours, are in
-[kith-themes](https://github.com/EugeneShtoka/kith-themes).
+[kith-themes](https://github.com/EugeneShtoka/kith-themes). In the Gio window and on
+Android, **Settings → Theme → Theme gallery** lists them and adds one to that folder,
+and **Import a theme file** adds a file of your own; either is then listed in **Mode**.
+A theme of the same name is replaced.
 
 ```toml
 # ~/.config/kith/themes/dusk.toml

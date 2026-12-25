@@ -192,6 +192,7 @@ var namedFields = map[protoreflect.FullName]nameKind{
 	"backend.v1.RemoveDeviceRequest.id": notARoom, "backend.v1.ConfirmPairingRequest.token": notARoom,
 	"backend.v1.CheckConfigRequest.config": notARoom, "backend.v1.UpdateConfigRequest.base_revision": notARoom,
 	"backend.v1.UpdateConfigRequest.config": notARoom, "backend.v1.InstallDictionaryRequest.tag": notARoom,
+	"backend.v1.SaveThemeFileRequest.name": notARoom, "backend.v1.SaveThemeFileRequest.text": notARoom,
 	"backend.v1.InstallFrequenciesRequest.tag": notARoom, "backend.v1.InstallModelRequest.tag": notARoom,
 	// A backups folder whose warning is dismissed.
 	"backend.v1.DismissBackupWarningRequest.dir": notARoom,

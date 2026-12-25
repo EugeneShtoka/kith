@@ -1251,6 +1251,24 @@ func (s *server) ThemeFiles(context.Context, *req[v1.ThemeFilesRequest]) (*resp[
 	return connect.NewResponse(out), nil
 }
 
+// SaveThemeFile writes a theme file beside the config and tells the clients; one that
+// does not check is refused (INVALID_ARGUMENT).
+func (s *server) SaveThemeFile(_ context.Context, r *req[v1.SaveThemeFileRequest]) (*resp[v1.SaveThemeFileResponse], error) {
+	name, text := r.Msg.GetName(), []byte(r.Msg.GetText())
+	t, err := config.ParseGUITheme(text)
+	if err == nil {
+		err = setup.GUIThemeFiles(map[string]config.GUIThemeFile{name: t})
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err = config.SaveGUITheme(config.GUIThemesDir(s.Config.path), name, text); err != nil {
+		return nil, rpcErr(err)
+	}
+	s.Streams.ThemeFilesChanged()
+	return connect.NewResponse(&v1.SaveThemeFileResponse{}), nil
+}
+
 // UpdateConfig writes a client's configuration, refusing one based on an older file
 // (ABORTED) or one the daemon would not run with (INVALID_ARGUMENT), and broadcasts it.
 func (s *server) UpdateConfig(ctx context.Context, r *req[v1.UpdateConfigRequest]) (*resp[v1.UpdateConfigResponse], error) {
