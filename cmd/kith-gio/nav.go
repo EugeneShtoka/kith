@@ -167,6 +167,10 @@ func (u *ui) press(ctx context.Context, gtx C, name string, typing bool) {
 	}
 	if card := u.card(ctx, gtx); card != nil {
 		for _, path := range u.keymap.press(name, false) {
+			if path == "jump_to" && (u.settings != nil || u.people != nil || u.person != nil) {
+				u.goTo()
+				break
+			}
 			if card(path) {
 				break
 			}
@@ -211,6 +215,13 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 	return nil
 }
 
+// goTo focuses the room list's Go to field, closing Settings and People, which cover
+// it or take its keys.
+func (u *ui) goTo() {
+	u.settings, u.people, u.person = nil, nil, nil
+	u.focus = &u.filter
+}
+
 // do acts on path in the pane the keys are in; false when it does not apply there.
 func (u *ui) do(ctx context.Context, gtx C, path string, count int) bool {
 	switch {
@@ -245,7 +256,7 @@ func (u *ui) windowKey(ctx context.Context, path string) bool {
 		}
 		u.focus = &u.search
 	case "jump_to":
-		u.focus = &u.filter
+		u.goTo()
 	case "jump_back":
 		if u.at == 0 {
 			return false

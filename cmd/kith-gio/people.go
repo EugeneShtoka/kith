@@ -169,13 +169,17 @@ func writeField(ctx context.Context, b *daemon.Remote, who *v1.PersonCardRequest
 	}
 }
 
-// peopleButton is the toolbar's People: the list.
+// peopleButton is the toolbar's People: the list, or back from it.
 func (u *ui) peopleButton(ctx context.Context) layout.Widget {
 	return func(gtx C) D {
 		if u.nav.people.Clicked(gtx) {
-			u.openPeople(ctx)
+			if u.people == nil {
+				u.openPeople(ctx)
+			} else {
+				u.people, u.person = nil, nil
+			}
 		}
-		return u.button(gtx, &u.nav.people, "People", true, false)
+		return u.toolbarIcon(gtx, &u.nav.people, peopleIcon, "People", u.people != nil)
 	}
 }
 
