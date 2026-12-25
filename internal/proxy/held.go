@@ -185,6 +185,10 @@ func (h *held) GetConfig(ctx context.Context, r *connect.Request[v1.GetConfigReq
 	return answer[v1.GetConfigRequest, v1.GetConfigResponse](ctx, h, "GetConfig", r)
 }
 
+func (h *held) ThemeFiles(ctx context.Context, r *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error) {
+	return answer[v1.ThemeFilesRequest, v1.ThemeFilesResponse](ctx, h, "ThemeFiles", r)
+}
+
 func (h *held) ConfigSettings(ctx context.Context, r *connect.Request[v1.ConfigSettingsRequest]) (*connect.Response[v1.ConfigSettingsResponse], error) {
 	return answer[v1.ConfigSettingsRequest, v1.ConfigSettingsResponse](ctx, h, "ConfigSettings", r)
 }

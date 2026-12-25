@@ -2215,6 +2215,19 @@ message GetConfigResponse {
   string revision = 2;
 }
 
+message ThemeFilesRequest {}
+
+message ThemeFilesResponse {
+  repeated ThemeFile themes = 1; // by name
+}
+
+// ThemeFile is one theme: the mode it starts from and its roles' colors.
+message ThemeFile {
+  string name = 1; // the file's, without .toml
+  string base = 2; // "light" or "dark"
+  map<string, string> roles = 3; // a role's #rrggbb, by its name (config.GUIThemeRoles); a role left out is the base's
+}
+
 message UpdateConfigRequest {
   // The revision the change was made on: a file changed since (another window, a hand
   // edit) refuses it with ABORTED, and the client reads the config again.
@@ -3130,6 +3143,10 @@ service BackendService {
   rpc CheckConfig(CheckConfigRequest) returns (CheckConfigResponse);
   // GetConfig is the configuration the daemon runs with, and its file's revision.
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  // ThemeFiles is the graphical themes [gui.theme] mode may name: the ones kith ships and
+  // the files in the themes folder beside the daemon's config, one there taking the
+  // place of a shipped one of its name.
+  rpc ThemeFiles(ThemeFilesRequest) returns (ThemeFilesResponse);
   // PreviewGroupings is what copying each of an account's groupings (Telegram's
   // folders) into the tag of its name would change, among that account's rooms.
   rpc PreviewGroupings(PreviewGroupingsRequest) returns (PreviewGroupingsResponse);

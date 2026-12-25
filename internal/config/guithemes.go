@@ -86,6 +86,16 @@ func decodeTheme(out map[string]GUIThemeFile, file string, data []byte) error {
 	return nil
 }
 
+// SetRole sets the role named name to value; false for no role of that name.
+func (r *GUIRoles) SetRole(name, value string) bool {
+	p := r.role(name)
+	if p == nil {
+		return false
+	}
+	*p = value
+	return true
+}
+
 // Role is the color of the role named name, "" for none set (or no role).
 func (r GUIRoles) Role(name string) string {
 	if p := r.role(name); p != nil {

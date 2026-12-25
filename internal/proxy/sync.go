@@ -133,6 +133,7 @@ func (s *syncer) calls() []keptCall {
 		keep("CachedUnread", m.CachedUnread), keep("LastMessages", m.LastMessages),
 		keep("CachedInvites", m.CachedInvites), keep("Drafts", m.Drafts), keep("Selves", m.Selves),
 		keep("GetConfig", atPrimary(s, backendv1connect.BackendServiceClient.GetConfig)),
+		keep("ThemeFiles", atPrimary(s, backendv1connect.BackendServiceClient.ThemeFiles)),
 		keep("ConfigSettings", atPrimary(s, backendv1connect.BackendServiceClient.ConfigSettings)),
 		keep("Accounts", m.Accounts), keep("Identities", m.Identities),
 		keep("TagVerdicts", atPrimary(s, backendv1connect.BackendServiceClient.TagVerdicts)),

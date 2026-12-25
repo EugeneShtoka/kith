@@ -132,7 +132,7 @@ func attach(path, profile string) (backend *daemon.Remote, local bool, pal palet
 	}
 	dev.Keys.FillDefaults() // a device file that failed to load is all defaults
 	cmds = commandsAt{dir: commandsDir(cfg.Commands.Dir, devicePath), keyring: storage.KeyringService}
-	return backend, source != config.UnreadNotifications, themeOf(cfg, dev), dev, devicePath, cmds, menu, nil
+	return backend, source != config.UnreadNotifications, themeFrom(cfg.GUI.Theme, dev.GUI.Theme, readThemes(context.Background(), backend, nil), schemeUnknown), dev, devicePath, cmds, menu, nil
 }
 
 // readDevice reads the device file at path, refusing one that does not check.
@@ -214,7 +214,7 @@ func run(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev con
 	scale := loadScale(scalePath())
 	var shown atomic.Pointer[ui] // the ui the streams' end is told to
 	var ended atomic.Bool
-	pal = themeFrom(pal.shared, pal.own, schemeFor(ctx, &shown))
+	pal = themeFrom(pal.shared, pal.own, pal.themes, schemeFor(ctx, &shown))
 	streaming := false
 	var left *ui // the ui of the profile moved from
 	for {

@@ -90,6 +90,23 @@ func (r *Remote) GetConfig(ctx context.Context) (config.Snapshot, error) {
 	return config.Snapshot{Config: cfg, Revision: res.GetRevision()}, nil
 }
 
+// ThemeFiles is the themes [gui.theme] mode may name, by name.
+func (r *Remote) ThemeFiles(ctx context.Context) (map[string]config.GUIThemeFile, error) {
+	res, err := call(ctx, "read the themes", r.c.ThemeFiles, &v1.ThemeFilesRequest{})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]config.GUIThemeFile{}
+	for _, f := range res.GetThemes() {
+		t := config.GUIThemeFile{Base: f.GetBase()}
+		for role, c := range f.GetRoles() {
+			t.SetRole(role, c)
+		}
+		out[f.GetName()] = t
+	}
+	return out, nil
+}
+
 // UpdateConfig has the daemon write cfg, made on revision base, and returns the new
 // revision; api.ErrConfigMoved if the file changed since.
 func (r *Remote) UpdateConfig(ctx context.Context, base string, cfg config.Config) (string, error) {

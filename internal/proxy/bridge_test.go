@@ -252,6 +252,15 @@ func (f *fakeBridge) admit(h http.Header, room string) error {
 	return nil
 }
 
+func (f *fakeBridge) ThemeFiles(_ context.Context, r *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error) {
+	if _, _, err := f.profile(r.Header().Get(profileHeader)); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&v1.ThemeFilesResponse{Themes: []*v1.ThemeFile{
+		{Name: "dusk", Base: "dark", Roles: map[string]string{"accent": "#ff8800", "text": "#eeeeee"}},
+	}}), nil
+}
+
 func (f *fakeBridge) GetConfig(_ context.Context, r *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error) {
 	if _, _, err := f.profile(r.Header().Get(profileHeader)); err != nil {
 		return nil, err

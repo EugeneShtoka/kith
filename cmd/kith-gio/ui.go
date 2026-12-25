@@ -692,7 +692,7 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 // next config change or start, as the desktop's.
 func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 	u.mu.Lock()
-	dev, now := u.device, u.pal.scheme
+	dev, now, had := u.device, u.pal.scheme, u.pal.themes
 	u.mu.Unlock()
 	if read, err := readDevice(u.devicePath); err != nil {
 		log.Printf("the device file: %v (its last settings kept)", err)
@@ -700,7 +700,7 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 		read.Keys.FillDefaults()
 		dev = read
 	}
-	pal := themeFrom(snap.Config.GUI.Theme, dev.GUI.Theme, now)
+	pal := themeFrom(snap.Config.GUI.Theme, dev.GUI.Theme, readThemes(ctx, u.backend, had), now)
 	source, serr := setup.UnreadSource(snap.Config.Display.Unread)
 	profiles, perr := setup.Profiles(snap.Config)
 	u.mu.Lock()

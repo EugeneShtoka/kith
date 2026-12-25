@@ -526,6 +526,12 @@ its own, listed in **Settings → Theme → Mode** after `system`, `light` and `
 `[gui.theme.light]` or `[gui.theme.dark]` colors you pick still go over the theme of
 their base.
 
+The desktop, the Gio window and the Android app all draw them. The Gio window and
+Android read the files from kithd, so a theme in the folder beside the bridge's config
+reaches every device; kith-proxy keeps them for when the bridge is out of reach. More
+themes, and how to add yours, are in
+[kith-themes](https://github.com/EugeneShtoka/kith-themes).
+
 ```toml
 # ~/.config/kith/themes/dusk.toml
 base = "dark"
