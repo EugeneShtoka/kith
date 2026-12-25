@@ -18,7 +18,8 @@ type DraftVersion struct {
 // FoldDraft is the draft concurrent versions read as, given oldest first by the mesh's
 // clock so every bridge reads the same: the newest whole (its targets: reply, thread,
 // edit), and after it each other version's words, as RebaseDraft keeps another
-// writer's: what it added over the words it was written over, when the newest had seen
+// writer's (a correction among them, as setAside keeps it): what it added over the
+// words it was written over, when the newest had seen
 // those (written over them too, or holding them); else the whole of it, as those words
 // may survive nowhere else (a version its own bridge wrote and wrote over before the
 // two met). A version that cleared the draft (it was sent) took its words with it: the
@@ -54,7 +55,9 @@ func FoldDraft(versions []DraftVersion) StoredDraft {
 				base = v.Over
 			}
 		}
-		out = withDraftWords(out, JoinDraft(draftWords(out), addedOver(draftWords(v.Draft), base, draftWords(out))))
+		added := addedOver(draftWords(v.Draft), base, draftWords(out))
+		theirs := JoinDraft(added, setAside(versions[newest].Draft, StoredDraft{}, v.Draft))
+		out = withDraftWords(out, JoinDraft(draftWords(out), theirs))
 	}
 	return out
 }
