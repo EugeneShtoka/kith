@@ -96,6 +96,10 @@ var kept = map[string]func(ctx context.Context, c backendv1connect.BackendServic
 		r, err := c.GetConfig(ctx, inProfile(&v1.GetConfigRequest{}, p))
 		return msgOf(r, err)
 	},
+	"ThemeFiles": func(ctx context.Context, c backendv1connect.BackendServiceClient, p string) (proto.Message, error) {
+		r, err := c.ThemeFiles(ctx, inProfile(&v1.ThemeFilesRequest{}, p))
+		return msgOf(r, err)
+	},
 	"Starred": func(ctx context.Context, c backendv1connect.BackendServiceClient, p string) (proto.Message, error) {
 		r, err := c.Starred(ctx, inProfile(&v1.StarredRequest{}, p))
 		return msgOf(r, err)

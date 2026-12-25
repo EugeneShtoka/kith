@@ -447,6 +447,9 @@ const (
 	// BackendServiceGetConfigProcedure is the fully-qualified name of the BackendService's GetConfig
 	// RPC.
 	BackendServiceGetConfigProcedure = "/backend.v1.BackendService/GetConfig"
+	// BackendServiceThemeFilesProcedure is the fully-qualified name of the BackendService's ThemeFiles
+	// RPC.
+	BackendServiceThemeFilesProcedure = "/backend.v1.BackendService/ThemeFiles"
 	// BackendServicePreviewGroupingsProcedure is the fully-qualified name of the BackendService's
 	// PreviewGroupings RPC.
 	BackendServicePreviewGroupingsProcedure = "/backend.v1.BackendService/PreviewGroupings"
@@ -943,6 +946,10 @@ type BackendServiceClient interface {
 	CheckConfig(context.Context, *connect.Request[v1.CheckConfigRequest]) (*connect.Response[v1.CheckConfigResponse], error)
 	// GetConfig is the configuration the daemon runs with, and its file's revision.
 	GetConfig(context.Context, *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error)
+	// ThemeFiles is the graphical themes [gui.theme] mode may name: the ones kith ships and
+	// the files in the themes folder beside the daemon's config, one there taking the
+	// place of a shipped one of its name.
+	ThemeFiles(context.Context, *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error)
 	// PreviewGroupings is what copying each of an account's groupings (Telegram's
 	// folders) into the tag of its name would change, among that account's rooms.
 	PreviewGroupings(context.Context, *connect.Request[v1.PreviewGroupingsRequest]) (*connect.Response[v1.PreviewGroupingsResponse], error)
@@ -1942,6 +1949,12 @@ func NewBackendServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(backendServiceMethods.ByName("GetConfig")),
 			connect.WithClientOptions(opts...),
 		),
+		themeFiles: connect.NewClient[v1.ThemeFilesRequest, v1.ThemeFilesResponse](
+			httpClient,
+			baseURL+BackendServiceThemeFilesProcedure,
+			connect.WithSchema(backendServiceMethods.ByName("ThemeFiles")),
+			connect.WithClientOptions(opts...),
+		),
 		previewGroupings: connect.NewClient[v1.PreviewGroupingsRequest, v1.PreviewGroupingsResponse](
 			httpClient,
 			baseURL+BackendServicePreviewGroupingsProcedure,
@@ -2265,6 +2278,7 @@ type backendServiceClient struct {
 	reloadConfig          *connect.Client[v1.ReloadConfigRequest, v1.ReloadConfigResponse]
 	checkConfig           *connect.Client[v1.CheckConfigRequest, v1.CheckConfigResponse]
 	getConfig             *connect.Client[v1.GetConfigRequest, v1.GetConfigResponse]
+	themeFiles            *connect.Client[v1.ThemeFilesRequest, v1.ThemeFilesResponse]
 	previewGroupings      *connect.Client[v1.PreviewGroupingsRequest, v1.PreviewGroupingsResponse]
 	applyGroupings        *connect.Client[v1.ApplyGroupingsRequest, v1.ApplyGroupingsResponse]
 	previewChatImport     *connect.Client[v1.PreviewChatImportRequest, v1.PreviewChatImportResponse]
@@ -3045,6 +3059,11 @@ func (c *backendServiceClient) GetConfig(ctx context.Context, req *connect.Reque
 	return c.getConfig.CallUnary(ctx, req)
 }
 
+// ThemeFiles calls backend.v1.BackendService.ThemeFiles.
+func (c *backendServiceClient) ThemeFiles(ctx context.Context, req *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error) {
+	return c.themeFiles.CallUnary(ctx, req)
+}
+
 // PreviewGroupings calls backend.v1.BackendService.PreviewGroupings.
 func (c *backendServiceClient) PreviewGroupings(ctx context.Context, req *connect.Request[v1.PreviewGroupingsRequest]) (*connect.Response[v1.PreviewGroupingsResponse], error) {
 	return c.previewGroupings.CallUnary(ctx, req)
@@ -3599,6 +3618,10 @@ type BackendServiceHandler interface {
 	CheckConfig(context.Context, *connect.Request[v1.CheckConfigRequest]) (*connect.Response[v1.CheckConfigResponse], error)
 	// GetConfig is the configuration the daemon runs with, and its file's revision.
 	GetConfig(context.Context, *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error)
+	// ThemeFiles is the graphical themes [gui.theme] mode may name: the ones kith ships and
+	// the files in the themes folder beside the daemon's config, one there taking the
+	// place of a shipped one of its name.
+	ThemeFiles(context.Context, *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error)
 	// PreviewGroupings is what copying each of an account's groupings (Telegram's
 	// folders) into the tag of its name would change, among that account's rooms.
 	PreviewGroupings(context.Context, *connect.Request[v1.PreviewGroupingsRequest]) (*connect.Response[v1.PreviewGroupingsResponse], error)
@@ -4594,6 +4617,12 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 		connect.WithSchema(backendServiceMethods.ByName("GetConfig")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backendServiceThemeFilesHandler := connect.NewUnaryHandler(
+		BackendServiceThemeFilesProcedure,
+		svc.ThemeFiles,
+		connect.WithSchema(backendServiceMethods.ByName("ThemeFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backendServicePreviewGroupingsHandler := connect.NewUnaryHandler(
 		BackendServicePreviewGroupingsProcedure,
 		svc.PreviewGroupings,
@@ -5064,6 +5093,8 @@ func NewBackendServiceHandler(svc BackendServiceHandler, opts ...connect.Handler
 			backendServiceCheckConfigHandler.ServeHTTP(w, r)
 		case BackendServiceGetConfigProcedure:
 			backendServiceGetConfigHandler.ServeHTTP(w, r)
+		case BackendServiceThemeFilesProcedure:
+			backendServiceThemeFilesHandler.ServeHTTP(w, r)
 		case BackendServicePreviewGroupingsProcedure:
 			backendServicePreviewGroupingsHandler.ServeHTTP(w, r)
 		case BackendServiceApplyGroupingsProcedure:
@@ -5727,6 +5758,10 @@ func (UnimplementedBackendServiceHandler) CheckConfig(context.Context, *connect.
 
 func (UnimplementedBackendServiceHandler) GetConfig(context.Context, *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.GetConfig is not implemented"))
+}
+
+func (UnimplementedBackendServiceHandler) ThemeFiles(context.Context, *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("backend.v1.BackendService.ThemeFiles is not implemented"))
 }
 
 func (UnimplementedBackendServiceHandler) PreviewGroupings(context.Context, *connect.Request[v1.PreviewGroupingsRequest]) (*connect.Response[v1.PreviewGroupingsResponse], error) {

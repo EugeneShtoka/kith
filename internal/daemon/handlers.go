@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/devicekey"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/notify"
+	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
 // server implements BackendService over d.Backend, the stream fan-out and daemon state.
@@ -1222,6 +1225,30 @@ func (s *server) GetConfig(context.Context, *req[v1.GetConfigRequest]) (*resp[v1
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return connect.NewResponse(&v1.GetConfigResponse{Config: config.Encode(snap.Config), Revision: snap.Revision}), nil
+}
+
+// ThemeFiles is the themes [gui.theme] mode may name: the shipped ones and those beside
+// the config, refused (FAILED_PRECONDITION) where one is not a theme the window draws.
+func (s *server) ThemeFiles(context.Context, *req[v1.ThemeFilesRequest]) (*resp[v1.ThemeFilesResponse], error) {
+	themes, err := config.LoadGUIThemes(config.GUIThemesDir(s.Config.path))
+	if err == nil {
+		err = setup.GUIThemeFiles(themes)
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	out := &v1.ThemeFilesResponse{}
+	for _, name := range slices.Sorted(maps.Keys(themes)) {
+		t := themes[name]
+		f := &v1.ThemeFile{Name: name, Base: t.Base, Roles: map[string]string{}}
+		for _, role := range config.GUIThemeRoles() {
+			if c := t.Role(role); c != "" {
+				f.Roles[role] = c
+			}
+		}
+		out.Themes = append(out.Themes, f)
+	}
+	return connect.NewResponse(out), nil
 }
 
 // UpdateConfig writes a client's configuration, refusing one based on an older file

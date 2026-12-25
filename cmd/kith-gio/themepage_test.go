@@ -221,7 +221,7 @@ func TestTheSystemsSchemeDrawsSystemMode(t *testing.T) {
 	}
 	var dev config.Device
 	dev.GUI.Theme.Set("mode", "dark")
-	if p := themeFrom(config.GUITheme{}, dev.GUI.Theme, schemeLight); p.background != dark {
+	if p := themeFrom(config.GUITheme{}, dev.GUI.Theme, nil, schemeLight); p.background != dark {
 		t.Fatal("dark mode followed the system's scheme")
 	}
 }

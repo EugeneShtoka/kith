@@ -3,16 +3,22 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"gioui.org/app"
 
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/api/backend/v1/backendv1connect"
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
@@ -83,5 +89,39 @@ func TestAConfigChangeIsDrawnWithoutARestart(t *testing.T) {
 	}
 	if u.pal.background != themeOf(start, read).background {
 		t.Errorf("background %v, want the dark one again", u.pal.background)
+	}
+}
+
+// themeKithd serves one theme file, dusk, until refuse is set.
+type themeKithd struct {
+	backendv1connect.UnimplementedBackendServiceHandler
+	refuse atomic.Bool
+}
+
+func (k *themeKithd) ThemeFiles(context.Context, *connect.Request[v1.ThemeFilesRequest]) (*connect.Response[v1.ThemeFilesResponse], error) {
+	if k.refuse.Load() {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("theme bad: base grey"))
+	}
+	return connect.NewResponse(&v1.ThemeFilesResponse{Themes: []*v1.ThemeFile{
+		{Name: "dusk", Base: "dark", Roles: map[string]string{"background": "#1b1d2b"}},
+	}}), nil
+}
+
+// A config change draws a theme file kithd serves; one kithd refuses to serve leaves
+// the files the window drew by.
+func TestAConfigChangeDrawsTheThemeFilesKithdServes(t *testing.T) {
+	k := &themeKithd{}
+	u := kithdUI(t, k)
+	u.devicePath = filepath.Join(t.TempDir(), "device.toml")
+	dusk := config.Config{GUI: config.GUI{Theme: config.GUITheme{Mode: "dusk"}}, Profiles: []config.Profile{{Name: "Home", Include: []string{"*"}}}}
+	want, _ := hexColor("#1b1d2b")
+	u.configChanged(t.Context(), config.Snapshot{Config: dusk})
+	if u.pal.background != want {
+		t.Fatalf("mode dusk draws background %v, want dusk's %v", u.pal.background, want)
+	}
+	k.refuse.Store(true)
+	u.configChanged(t.Context(), config.Snapshot{Config: dusk})
+	if u.pal.background != want {
+		t.Fatalf("with the files refused, background %v, want dusk's still", u.pal.background)
 	}
 }

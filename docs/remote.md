@@ -387,8 +387,8 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
   clients if you stop it for good. On a machine that joined no bridge it exits at once.
 - **Reading offline.** `kith-proxy` keeps a copy of what the bridge answers, sealed with a
   key of its own in the keyring (`proxy-<instance>.db` in the data directory, one per
-  machine): every profile's rooms, rail, unread counts and the settings the clients
-  start with, and each room's history back to the oldest message kithd's cache holds,
+  machine): every profile's rooms, rail, unread counts, the settings and theme files the
+  clients start with, and each room's history back to the oldest message kithd's cache holds,
   kept current by the bridge's streams. Every room's newest messages are copied
   first, then each room's older ones, the room with the newest message first, until
   `[cache] text_max_mb` (1024 by default, in `config.toml` for every device and in

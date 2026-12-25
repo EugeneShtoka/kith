@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maps"
 	"slices"
 	"strings"
 
@@ -232,7 +233,7 @@ func (u *ui) changeTheme(ctx context.Context, key string, own bool, now string) 
 		}
 		drawn := read.own.Clone()
 		drawn.Keys.FillDefaults()
-		u.useSettings(themeFrom(read.shared.GUI.Theme, read.own.GUI.Theme, u.pal.scheme), drawn)
+		u.useSettings(themeFrom(read.shared.GUI.Theme, read.own.GUI.Theme, u.pal.themes, u.pal.scheme), drawn)
 	}()
 }
 
@@ -246,7 +247,7 @@ func (u *ui) themeClicks(ctx context.Context, gtx C, p *settingsPage) {
 			now := ""
 			if !own {
 				now = cmp.Or(t.value(key), builtInValue(key))
-				if words := themeChoices[key]; now == "" && len(words) > 0 {
+				if words := u.themeChoices(key); now == "" && len(words) > 0 {
 					now = words[0]
 				}
 			}
@@ -260,17 +261,29 @@ func (u *ui) themeClicks(ctx context.Context, gtx C, p *settingsPage) {
 		}
 		for i := range r.choices {
 			if r.choices[i].Clicked(gtx) {
-				u.changeTheme(ctx, key, own, themeChoices[key][i])
+				u.changeTheme(ctx, key, own, u.themeChoices(key)[i])
 				r.pick.open = false
 			}
 		}
 	}
 }
 
-// themeChoices are the words the mode and faces take, "" (unset) first.
-var themeChoices = map[string][]string{
-	"mode":  config.GUIThemeModes(),
-	"faces": config.GUIThemeFaces(),
+// themeChoices are the words the mode or faces (key) takes: the mode's own, then the
+// names of the theme files kithd serves; none for another key.
+func (u *ui) themeChoices(key string) []string {
+	switch key {
+	case "mode":
+		out := config.GUIThemeModes()
+		for _, name := range slices.Sorted(maps.Keys(u.pal.themes)) {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+		return out
+	case "faces":
+		return config.GUIThemeFaces()
+	}
+	return nil
 }
 
 // builtInValue is what key draws as with none picked: a role's built-in color.
@@ -356,7 +369,7 @@ func (u *ui) themeTail(p *settingsPage, t themeLayers, key string, r *themeRow) 
 // themeChoiceRow is the mode's or faces' row: a dropdown of its words, at the one it holds.
 func (u *ui) themeChoiceRow(p *settingsPage, t themeLayers, key, label string) layout.Widget {
 	r := p.theme.row(key)
-	words := themeChoices[key]
+	words := u.themeChoices(key)
 	if len(r.choices) != len(words) {
 		r.choices = make([]widget.Clickable, len(words))
 	}

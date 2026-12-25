@@ -3,11 +3,14 @@
 package main
 
 import (
+	"context"
 	"image/color"
+	"log"
 	"strconv"
 	"strings"
 
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/daemon"
 )
 
 // palette is the desktop's theme: [gui.theme]'s roles for the mode, the device's over
@@ -19,9 +22,10 @@ type palette struct {
 	lost, waiting                                                              color.NRGBA   // the banner's: kithd lost, kithd waiting
 	hues                                                                       []color.NRGBA // --hue-N, initials' faces
 	pictures                                                                   bool          // faces = "pictures"
-	// What it was resolved from: every device's [gui.theme], this device's, and the
-	// system's scheme ("system" mode's).
+	// What it was resolved from: every device's [gui.theme], this device's, the theme
+	// files kithd serves, and the system's scheme ("system" mode's).
 	shared, own config.GUITheme
+	themes      map[string]config.GUIThemeFile
 	scheme      scheme
 }
 
@@ -58,16 +62,18 @@ var builtInHues = map[string][]string{
 	"light": {"#1d4ed8", "#047857", "#b45309", "#7c3aed", "#be185d", "#0e7490", "#4d7c0f", "#a21caf"},
 }
 
-// themeOf resolves the palette, "system" mode as dark until the portal says otherwise.
+// themeOf resolves the palette without theme files, "system" mode as dark until the
+// portal says otherwise.
 func themeOf(cfg config.Config, dev config.Device) palette {
-	return themeFrom(cfg.GUI.Theme, dev.GUI.Theme, schemeUnknown)
+	return themeFrom(cfg.GUI.Theme, dev.GUI.Theme, nil, schemeUnknown)
 }
 
 // themeFrom resolves the palette from every device's theme and this device's (each key
-// this device's over every device's), "system" mode (or a theme file's name, which the
-// window does not draw) as the system's scheme says, dark where it says nothing.
-// shortcut: a theme file named as the mode is drawn as the system's mode, not its colors.
-func themeFrom(shared, own config.GUITheme, s scheme) palette {
+// this device's over every device's) and the theme files, as the desktop does: a mode
+// naming a theme draws in its base, its colors over the built-in ones; "system" draws
+// as the system's scheme says, dark where it says nothing, light's or dark's file over
+// the built-in ones. [gui.theme.<base>]'s colors go over a file's.
+func themeFrom(shared, own config.GUITheme, themes map[string]config.GUIThemeFile, s scheme) palette {
 	get := func(path string) string {
 		if v, ok := own.Get(path); ok && v != "" {
 			return v
@@ -75,15 +81,26 @@ func themeFrom(shared, own config.GUITheme, s scheme) palette {
 		v, _ := shared.Get(path)
 		return v
 	}
-	mode := get("mode")
+	name := get("mode")
+	file, named := themes[name]
+	mode := name
+	if named {
+		mode = file.Base
+	}
 	if mode != "light" && mode != "dark" {
 		mode = "dark"
 		if s == schemeLight {
 			mode = "light"
 		}
 	}
+	if !named {
+		file = themes[mode]
+	}
 	role := func(name string) color.NRGBA {
 		if c, ok := hexColor(get(mode + "." + name)); ok {
+			return c
+		}
+		if c, ok := hexColor(file.Role(name)); ok {
 			return c
 		}
 		c, _ := hexColor(builtIn[mode][name])
@@ -96,13 +113,29 @@ func themeFrom(shared, own config.GUITheme, s scheme) palette {
 		border: role("border"), unreadText: role("unread_text"), mentionText: role("mention_text"),
 		focus: role("focus"), focusText: role("focus_text"), lost: role("lost"), waiting: role("waiting"),
 		pictures: get("faces") != "initials",
-		shared:   shared, own: own, scheme: s,
+		shared:   shared, own: own, themes: themes, scheme: s,
 	}
 	for _, h := range builtInHues[mode] {
 		c, _ := hexColor(h)
 		p.hues = append(p.hues, c)
 	}
 	return p
+}
+
+// readThemes is the theme files kithd serves. Where it serves none (one does not check,
+// a kithd from before them, or one out of reach before kith-proxy kept them) it is had,
+// the ones the window drew by; the shipped ones where it had none.
+func readThemes(ctx context.Context, backend *daemon.Remote, had map[string]config.GUIThemeFile) map[string]config.GUIThemeFile {
+	themes, err := backend.ThemeFiles(ctx)
+	if err == nil {
+		return themes
+	}
+	log.Printf("the theme files: %v (the last ones drawn)", err)
+	if had != nil {
+		return had
+	}
+	shipped, _ := config.LoadGUIThemes("")
+	return shipped
 }
 
 // hexColor reads "#rrggbb".

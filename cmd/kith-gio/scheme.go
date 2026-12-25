@@ -106,7 +106,7 @@ func followPortal(ctx context.Context) (scheme, <-chan scheme) {
 func (u *ui) useScheme(s scheme) {
 	u.mu.Lock()
 	if u.pal.scheme != s {
-		u.useSettings(themeFrom(u.pal.shared, u.pal.own, s), u.device)
+		u.useSettings(themeFrom(u.pal.shared, u.pal.own, u.pal.themes, s), u.device)
 	}
 	u.mu.Unlock()
 	u.w.Invalidate()
