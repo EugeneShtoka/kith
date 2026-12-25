@@ -158,7 +158,7 @@ func (u *ui) sheetClicks(ctx context.Context, gtx C) {
 			u.say("That message is no longer shown") // else the selection falls to the newest
 			return
 		}
-		if t.sel = s.msg; !u.onMessage(ctx, gtx, path) {
+		if t.sel = s.msg; !u.onMessageIn(ctx, gtx, u.cursorOf(false), path) {
 			u.say("Nothing to do on this message")
 		}
 		return
