@@ -537,6 +537,9 @@ A theme of the same name is replaced.
 **Export theme** writes the colors the window draws as a theme file, ready to share or
 to add to the gallery; **Export everything** writes the whole `[gui.theme]`, this
 device's own over every device's, account and person colors too, for your own backup.
+**Import a theme file** reads that file back too: each color goes where picking it in
+Settings would write it, this device's `device.toml` where "only this device" is on for
+it, else every device's config.
 
 ```toml
 # ~/.config/kith/themes/dusk.toml

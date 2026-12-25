@@ -78,9 +78,23 @@ func (u *ui) readLayers(ctx context.Context) (themeLayers, error) {
 // api.ErrConfigMoved) when that file changed since base read it; it returns base with
 // that file as written.
 func (u *ui) writeKey(ctx context.Context, base themeLayers, key string, own bool, now string) (themeLayers, error) {
+	return u.writeKeys(ctx, base, map[string]string{key: now}, own)
+}
+
+// writeKeys writes each of keys (a path's value) into own's file over base, as writeKey
+// writes one; none writes nothing.
+func (u *ui) writeKeys(ctx context.Context, base themeLayers, keys map[string]string, own bool) (themeLayers, error) {
+	if len(keys) == 0 {
+		return base, nil
+	}
+	set := func(l *config.GUITheme) {
+		for key, now := range keys {
+			l.Set(key, now)
+		}
+	}
 	if own {
 		dev, rev, err := config.UpdateDeviceAt(u.devicePath, base.ownRev, func(file config.Device) (config.Device, error) {
-			file.GUI.Theme.Set(key, now)
+			set(&file.GUI.Theme)
 			return file, setup.ValidateDevice(file)
 		})
 		if err != nil {
@@ -90,7 +104,7 @@ func (u *ui) writeKey(ctx context.Context, base themeLayers, key string, own boo
 		return base, nil
 	}
 	cfg := base.shared.Clone()
-	cfg.GUI.Theme.Set(key, now)
+	set(&cfg.GUI.Theme)
 	if err := setup.GUITheme(cfg.GUI.Theme); err != nil {
 		return themeLayers{}, fmt.Errorf("the bridge's config: %w", err)
 	}

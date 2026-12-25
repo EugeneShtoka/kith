@@ -3,10 +3,14 @@
 package main
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"testing"
 
+	"connectrpc.com/connect"
+
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
@@ -113,5 +117,66 @@ func TestExportEverythingWritesTheWholeTheme(t *testing.T) {
 		if have, _ := got.Get(key); have != v {
 			t.Errorf("%s = %q, want %q", key, have, v)
 		}
+	}
+}
+
+// racingKithd is configKithd with another writer's change landing just before the
+// first write, which that write is then refused over.
+type racingKithd struct {
+	*configKithd
+	raced bool
+}
+
+func (k *racingKithd) UpdateConfig(ctx context.Context, r *connect.Request[v1.UpdateConfigRequest]) (*connect.Response[v1.UpdateConfigResponse], error) {
+	if !k.raced {
+		k.raced = true
+		k.setShared("light.text", "#0f0f0f")
+	}
+	return k.configKithd.UpdateConfig(ctx, r)
+}
+
+// Importing an Export everything file writes each key where its row in Settings
+// writes: this device's file for a key "only this device" holds, every device's for
+// the rest. Another writer's change meanwhile is kept, the import written onto it.
+func TestImportingEverythingWritesEachKeyWhereItsRowWrites(t *testing.T) {
+	k := &racingKithd{configKithd: &configKithd{}}
+	u := themeUI(t, k.configKithd, "[gui.theme.dark]\naccent = \"#000001\"\n")
+	u.backend = kithdUI(t, k).backend
+	text := everythingExport(themeFrom(config.GUITheme{
+		Mode: "cobalt", Dark: config.GUIRoles{Accent: "#123456", Text: "#654321"},
+		People: map[string]string{"@a:x": "#ff0000"},
+	}, config.GUITheme{}, nil, schemeDark))
+	imported, ok := everythingIn([]byte(text))
+	if !ok {
+		t.Fatalf("the export is not read as one:\n%s", text)
+	}
+	u.mu.Lock()
+	p := u.settings
+	u.mu.Unlock()
+	u.importEverything(t.Context(), p, imported)
+	if p.themeNote != "Imported 4 theme settings." {
+		t.Fatalf("the page says %q", p.themeNote)
+	}
+	if got := own(t, u, "dark.accent"); got != "#123456" {
+		t.Errorf("this device's dark.accent = %q, want the import's", got)
+	}
+	for _, key := range []string{"mode", "dark.text", "people.@a:x"} {
+		if got := own(t, u, key); got != "" {
+			t.Errorf("this device's file got %s = %q", key, got)
+		}
+	}
+	for key, want := range map[string]string{"mode": "cobalt", "dark.text": "#654321", "people.@a:x": "#ff0000", "light.text": "#0f0f0f", "dark.accent": ""} {
+		if got := k.shared(key); got != want {
+			t.Errorf("every device's %s = %q, want %q", key, got, want)
+		}
+	}
+	if !k.raced {
+		t.Fatal("the other writer never wrote")
+	}
+	if _, ok := everythingIn([]byte("base = \"dark\"\naccent = \"#ffffff\"\n")); ok {
+		t.Error("a theme file was read as an Export everything file")
+	}
+	if _, ok := everythingIn([]byte("not toml at all [")); ok {
+		t.Error("garbage was read as an Export everything file")
 	}
 }

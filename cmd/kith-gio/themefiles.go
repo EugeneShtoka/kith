@@ -17,6 +17,7 @@ import (
 
 	"gioui.org/widget"
 
+	"github.com/EugeneShtoka/kith/internal/api"
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
 )
@@ -74,6 +75,10 @@ func (u *ui) importTheme(ctx context.Context, p *settingsPage) {
 		if err == nil {
 			text, err = readSmall(path)
 		}
+		if t, ok := everythingIn(text); err == nil && ok {
+			u.importEverything(ctx, p, t)
+			return
+		}
 		name := strings.ToLower(strings.TrimSuffix(filepath.Base(path), ".toml"))
 		if err == nil {
 			err = u.backend.SaveThemeFile(ctx, name, text)
@@ -108,6 +113,70 @@ func (u *ui) addFromGallery(ctx context.Context, p *settingsPage, e *galleryEntr
 		}
 		u.themeSaved(p, name, err)
 	}()
+}
+
+// everythingIn is the [gui.theme] text holds, an Export everything file's; false for a
+// theme file, or text that holds no [gui.theme].
+func everythingIn(text []byte) (config.GUITheme, bool) {
+	if _, err := config.ParseGUITheme(text); err == nil {
+		return config.GUITheme{}, false
+	}
+	cfg, err := config.Decode(string(text))
+	if err != nil || len(cfg.GUI.Theme.Keys()) == 0 {
+		return config.GUITheme{}, false
+	}
+	return cfg.GUI.Theme, true
+}
+
+// importEverything writes each key of t where its row in Settings writes it: this
+// device's file where "only this device" is on for it, else every device's; then draws
+// by both, as a change of one key does.
+func (u *ui) importEverything(ctx context.Context, p *settingsPage, t config.GUITheme) {
+	read, err := u.writeImported(ctx, t)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	defer u.w.Invalidate()
+	if err != nil {
+		p.themeNote = "Could not import the theme: " + err.Error()
+		return
+	}
+	p.theme.shared, p.theme.sharedRev, p.read, p.rev = read.shared, read.sharedRev, read.own, read.ownRev
+	p.themeNote = fmt.Sprintf("Imported %d theme settings.", len(t.Keys()))
+	drawn := read.own.Clone()
+	drawn.Keys.FillDefaults()
+	u.useSettings(themeFrom(read.shared.GUI.Theme, read.own.GUI.Theme, u.pal.themes, u.pal.scheme), drawn)
+}
+
+// writeImported writes t's keys over both files as they are now, each file once, read
+// again and written onto when another writer changed one meanwhile (at most changeTries
+// times): the import is asked for whatever they hold.
+func (u *ui) writeImported(ctx context.Context, t config.GUITheme) (themeLayers, error) {
+	for tries := 1; ; tries++ {
+		read, err := u.readLayers(ctx)
+		if err != nil {
+			return themeLayers{}, err
+		}
+		own, shared := map[string]string{}, map[string]string{}
+		for _, key := range t.Keys() {
+			v, _ := t.Get(key)
+			if read.ownsKey(key) {
+				own[key] = v
+			} else {
+				shared[key] = v
+			}
+		}
+		read, err = u.writeKeys(ctx, read, own, true)
+		if err == nil {
+			read, err = u.writeKeys(ctx, read, shared, false)
+		}
+		if err == nil {
+			return read, nil
+		}
+		moved := errors.Is(err, config.ErrDeviceChanged) || errors.Is(err, api.ErrConfigMoved)
+		if !moved || tries >= changeTries {
+			return themeLayers{}, err
+		}
+	}
 }
 
 // themeSaved says on p how saving the theme name went.
