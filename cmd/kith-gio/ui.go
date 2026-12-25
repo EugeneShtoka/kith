@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"gioui.org/app"
 	"gioui.org/font"
 	"gioui.org/io/event"
@@ -232,10 +234,11 @@ type timeline struct {
 
 // picture is an image message's pixels, once fetched.
 type picture struct {
-	op    paint.ImageOp
-	ok    bool
-	err   error
-	drawn uint64 // the frame it was last drawn in, a placeholder or not
+	op      paint.ImageOp
+	ok      bool
+	preview bool // op is kith-proxy's preview, the bridge out of reach
+	err     error
+	drawn   uint64 // the frame it was last drawn in, a placeholder or not
 }
 
 func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string) *ui {
@@ -1836,6 +1839,9 @@ func (u *ui) layoutImage(ctx context.Context, gtx C, t *timeline, m domain.Messa
 	}
 	b := p.op.Size()
 	w, h := fit(b.X, b.Y, maxW, maxH)
+	if p.preview && m.Media.Width > 0 && m.Media.Height > 0 {
+		w, h = fit(m.Media.Width, m.Media.Height, maxW, maxH) // the preview drawn at the whole one's size
+	}
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
 	return widget.Image{Src: p.op, Fit: widget.Contain}.Layout(gtx)
 }
@@ -1857,6 +1863,13 @@ func (u *ui) loadImage(ctx context.Context, room domain.RoomID, id domain.EventI
 		return
 	}
 	data, err := u.backend.LoadImage(ctx, room, id)
+	preview := false
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		// The bridge out of reach: the preview kith-proxy keeps, as the desktop shows it.
+		if small, perr := u.backend.LoadPreview(ctx, room, id, previewSide); perr == nil {
+			data, err, preview = small, nil, true
+		}
+	}
 	var img paint.ImageOp
 	if err == nil {
 		img, err = decode(data, maxW, maxH)
@@ -1866,11 +1879,15 @@ func (u *ui) loadImage(ctx context.Context, room domain.RoomID, id domain.EventI
 		p.err = err
 		log.Printf("image %s: %v", id, err)
 	} else {
-		p.op, p.ok = img, true
+		p.op, p.ok, p.preview = img, true, preview
 	}
 	u.mu.Unlock()
 	u.w.Invalidate()
 }
+
+// previewSide is the longer side of the preview asked for a picture that does not load
+// whole, as the desktop asks it (desktop/src/main/media.ts).
+const previewSide = 320
 
 // decode reads an image scaled down to fit maxW×maxH px, ready to draw. Kept at full
 // size, every photo scrolled past held megabytes for as long as its room was open.

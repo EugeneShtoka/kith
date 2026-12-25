@@ -879,6 +879,13 @@ func (r *Remote) LoadImage(ctx context.Context, roomID domain.RoomID, eventID do
 	return resp.GetData(), err
 }
 
+// LoadPreview returns an image attachment scaled to at most maxSide px a side: while the
+// bridge is out of reach, the preview kith-proxy keeps of it.
+func (r *Remote) LoadPreview(ctx context.Context, roomID domain.RoomID, eventID domain.EventID, maxSide int) ([]byte, error) {
+	resp, err := call(ctx, "load preview", r.c.LoadImage, &v1.LoadImageRequest{RoomId: string(roomID), EventId: string(eventID), MaxSide: pc.ClampInt32(maxSide)})
+	return resp.GetData(), err
+}
+
 // LoadPicture returns a room's picture, or a person's in it, as the daemon's cache keeps it.
 func (r *Remote) LoadPicture(ctx context.Context, roomID domain.RoomID, person string) ([]byte, error) {
 	resp, err := call(ctx, "load picture", r.c.LoadPicture, &v1.LoadPictureRequest{RoomId: string(roomID), Person: person})
