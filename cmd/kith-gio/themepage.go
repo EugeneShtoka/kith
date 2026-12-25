@@ -163,6 +163,7 @@ type themeRow struct {
 	field       widget.Editor
 	shownValue  string // the value the field was last filled with
 	choices     []widget.Clickable
+	pick        dropdown // the mode's or faces' choices
 	only, reset widget.Clickable
 }
 
@@ -260,6 +261,7 @@ func (u *ui) themeClicks(ctx context.Context, gtx C, p *settingsPage) {
 		for i := range r.choices {
 			if r.choices[i].Clicked(gtx) {
 				u.changeTheme(ctx, key, own, themeChoices[key][i])
+				r.pick.open = false
 			}
 		}
 	}
@@ -351,20 +353,20 @@ func (u *ui) themeTail(p *settingsPage, t themeLayers, key string, r *themeRow) 
 	return out
 }
 
-// themeChoiceRow is the mode's or faces' row: its words, the one it holds on.
+// themeChoiceRow is the mode's or faces' row: a dropdown of its words, at the one it holds.
 func (u *ui) themeChoiceRow(p *settingsPage, t themeLayers, key, label string) layout.Widget {
 	r := p.theme.row(key)
 	words := themeChoices[key]
 	if len(r.choices) != len(words) {
 		r.choices = make([]widget.Clickable, len(words))
 	}
-	value := cmp.Or(t.value(key), words[0])
+	on := slices.Index(words, cmp.Or(t.value(key), words[0]))
 	return func(gtx C) D {
-		cells := []cell{rigid(material.Body1(u.th, label+"  ").Layout)}
-		for i, w := range words {
-			cells = append(cells, rigid(func(gtx C) D {
-				return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.choices[i], w, !p.busy, w == value) })
-			}))
+		cells := []cell{
+			rigid(material.Body1(u.th, label+"  ").Layout),
+			rigid(func(gtx C) D {
+				return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.layoutDropdown(gtx, &r.pick, r.choices, words, on, !p.busy) })
+			}),
 		}
 		return u.row(gtx, append(cells, u.themeTail(p, t, key, r)...)...)
 	}
