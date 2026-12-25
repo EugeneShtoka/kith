@@ -201,6 +201,14 @@ func (h *held) TagVerdicts(ctx context.Context, r *connect.Request[v1.TagVerdict
 	return answer[v1.TagVerdictsRequest, v1.TagVerdictsResponse](ctx, h, "TagVerdicts", r)
 }
 
+func (h *held) Starred(ctx context.Context, r *connect.Request[v1.StarredRequest]) (*connect.Response[v1.StarredResponse], error) {
+	return answer[v1.StarredRequest, v1.StarredResponse](ctx, h, "Starred", r)
+}
+
+func (h *held) HiddenSenders(ctx context.Context, r *connect.Request[v1.HiddenSendersRequest]) (*connect.Response[v1.HiddenSendersResponse], error) {
+	return answer[v1.HiddenSendersRequest, v1.HiddenSendersResponse](ctx, h, "HiddenSenders", r)
+}
+
 func (h *held) PersonVerdicts(ctx context.Context, r *connect.Request[v1.PersonVerdictsRequest]) (*connect.Response[v1.PersonVerdictsResponse], error) {
 	return answer[v1.PersonVerdictsRequest, v1.PersonVerdictsResponse](ctx, h, "PersonVerdicts", r)
 }

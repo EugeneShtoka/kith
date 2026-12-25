@@ -481,6 +481,8 @@ var changes = map[domain.Change]v1.Change{
 	domain.ChangeNames:         v1.Change_CHANGE_NAMES,
 	domain.ChangeDrafts:        v1.Change_CHANGE_DRAFTS,
 	domain.ChangeBackupWarning: v1.Change_CHANGE_BACKUP_WARNING,
+	domain.ChangeStarred:       v1.Change_CHANGE_STARRED,
+	domain.ChangeHidden:        v1.Change_CHANGE_HIDDEN,
 }
 
 // ChangeToProto converts what changed in the daemon.
@@ -494,4 +496,22 @@ func ProtoToChange(pb v1.Change) domain.Change {
 		}
 	}
 	return 0
+}
+
+// StarsToProto converts the starred messages.
+func StarsToProto(stars []domain.Star) []*v1.StarredMessage {
+	out := make([]*v1.StarredMessage, 0, len(stars))
+	for _, s := range stars {
+		out = append(out, &v1.StarredMessage{RoomId: string(s.Room), EventId: string(s.Event)})
+	}
+	return out
+}
+
+// ProtoToStars converts the starred messages back.
+func ProtoToStars(pb []*v1.StarredMessage) []domain.Star {
+	out := make([]domain.Star, 0, len(pb))
+	for _, m := range pb {
+		out = append(out, domain.Star{Room: domain.RoomID(m.GetRoomId()), Event: domain.EventID(m.GetEventId())})
+	}
+	return out
 }

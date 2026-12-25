@@ -87,6 +87,11 @@ type Rooms interface {
 	StarMessage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID, starred bool) error
 	// StarredIn returns a room's starred messages, newest star first (cache read).
 	StarredIn(ctx context.Context, roomID domain.RoomID) ([]domain.EventID, error)
+	// Starred returns every starred message, newest star first (cache read).
+	Starred(ctx context.Context) ([]domain.Star, error)
+	// HiddenSenders returns whom ctx's profile hides, as search leaves them out (cache
+	// read).
+	HiddenSenders(ctx context.Context) ([]string, error)
 	// TagVerdicts returns every room a filter moved into a tag, and every release
 	// (cache read).
 	TagVerdicts(ctx context.Context) ([]domain.TagVerdict, error)

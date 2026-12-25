@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -26,8 +25,7 @@ func (f *fakeBridge) deliver(m *v1.Message) {
 // A held search answers as kithd's does where the store can: a hit carries its
 // attachment's name, its mentions and its sender's names; a redacted message is not
 // found; a tracked search keeps only what the word rule matches, naming the word; no
-// terms and no filter is nothing. Starred messages, which the store does not know,
-// are unavailable.
+// terms and no filter is nothing; with no star kept, starred is nothing.
 func TestAHeldSearchAnswersAsKithds(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -79,8 +77,8 @@ func TestAHeldSearchAnswersAsKithds(t *testing.T) {
 	if hits, err := search(&v1.SearchMessagesRequest{}); err != nil || len(hits) != 0 {
 		t.Errorf("searching nothing = %v, %v; want none", hits, err)
 	}
-	if _, err := search(&v1.SearchMessagesRequest{Starred: true}); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Errorf("searching starred = %v, want unavailable", err)
+	if hits, err := search(&v1.SearchMessagesRequest{Starred: true}); err != nil || len(hits) != 0 {
+		t.Errorf("searching starred = %v, %v; want none", hits, err)
 	}
 }
 

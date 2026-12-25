@@ -122,6 +122,13 @@ func (s *Streams) BackupWarningChanged() {
 	s.changes.broadcast(change{what: domain.ChangeBackupWarning})
 }
 
+// StarredChanged tells every attached client that which messages carry a star
+// changed.
+func (s *Streams) StarredChanged() { s.changes.broadcast(change{what: domain.ChangeStarred}) }
+
+// HiddenChanged tells every attached client that whom a profile hides changed.
+func (s *Streams) HiddenChanged() { s.changes.broadcast(change{what: domain.ChangeHidden}) }
+
 // railChanged tells the clients running in profile that its rail changed.
 func (s *Streams) railChanged(profile string) {
 	s.changes.broadcast(change{what: domain.ChangeRail, profile: profile})

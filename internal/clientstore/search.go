@@ -2,6 +2,7 @@ package clientstore
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -30,10 +31,19 @@ type Search struct {
 	Words   []string
 	// Since and Until bound the messages' times, the zero time leaving a side open.
 	Since, Until time.Time
-	Limit        int
+	// Hidden is the senders left out, as kithd leaves out whom the profile hides.
+	Hidden []string
+	// Starred, when not nil, is the starred messages to keep, none being none.
+	Starred []Star
+	Limit   int
 	// Start and End bracket each match in a hit's Snippet, Tokens long.
 	Start, End string
 	Tokens     int
+}
+
+// Star is one starred message, by its room and event.
+type Star struct {
+	Room, Event string
 }
 
 // Hit is a message a search found, and the excerpt of it the search matched: the body
@@ -90,7 +100,7 @@ func (st *Store) Search(ctx context.Context, s Search) ([]Hit, error) {
 // where is s's conditions on messages m after the terms, and their values; false when
 // they match nothing.
 func (s Search) where() (string, []any, bool) {
-	sql, args := scope(s.Rooms, s.AllRooms, s.Profile)
+	sql, args := scope(s.Rooms, s.AllRooms, s.Profile, s.Hidden)
 	if s.Sender != "" {
 		like := "%" + escapeLike(s.Sender) + "%"
 		sql += ` AND (m.sender LIKE ? ESCAPE '\' OR m.sender_name LIKE ? ESCAPE '\')`
@@ -121,6 +131,19 @@ func (s Search) where() (string, []any, bool) {
 		}
 		sql += " AND (" + strings.Join(likes, " OR ") + ")"
 	}
+	if s.Starred != nil {
+		if len(s.Starred) == 0 {
+			return "", nil, false
+		}
+		// One JSON value, not a variable each: SQLite binds at most 32,766.
+		sql += ` AND EXISTS (SELECT 1 FROM rooms r, json_each(?) j
+			WHERE r.id = m.room AND r.room = j.value->>0 AND m.event = j.value->>1)`
+		pairs := make([][2]string, 0, len(s.Starred))
+		for _, st := range s.Starred {
+			pairs = append(pairs, [2]string{st.Room, st.Event})
+		}
+		args = append(args, jsonPairs(pairs))
+	}
 	if !s.Since.IsZero() {
 		sql += " AND m.at >= ?"
 		args = append(args, s.Since.UnixMilli())
@@ -132,9 +155,9 @@ func (s Search) where() (string, []any, bool) {
 	return sql, args, true
 }
 
-// scope is the condition keeping messages m to rooms (or all), and to those profile's
-// last set holds when it is named.
-func scope(rooms []string, all bool, profile string) (string, []any) {
+// scope is the condition keeping messages m to rooms (or all), to those profile's last
+// set holds when it is named, and to senders not hidden.
+func scope(rooms []string, all bool, profile string, hidden []string) (string, []any) {
 	var (
 		sql  string
 		args []any
@@ -149,6 +172,10 @@ func scope(rooms []string, all bool, profile string) (string, []any) {
 		sql += " AND m.room IN (SELECT room FROM sets WHERE profile = ?)"
 		args = append(args, profile)
 	}
+	if len(hidden) > 0 {
+		sql += " AND m.sender NOT IN (SELECT value FROM json_each(?))"
+		args = append(args, jsonList(hidden))
+	}
 	return sql, args
 }
 
@@ -157,13 +184,14 @@ type Sender struct {
 	ID, Name string
 }
 
-// Senders is who wrote in rooms (or all), narrowed to profile's when it is named, as
-// kithd's cache ranks them: who wrote most first, then who wrote last; limit 0 is all.
-func (st *Store) Senders(ctx context.Context, rooms []string, all bool, profile string, limit int) ([]Sender, error) {
+// Senders is who wrote in rooms (or all), narrowed to profile's when it is named,
+// hidden left out, as kithd's cache ranks them: who wrote most first, then who wrote
+// last; limit 0 is all.
+func (st *Store) Senders(ctx context.Context, rooms []string, all bool, profile string, hidden []string, limit int) ([]Sender, error) {
 	if !all && len(rooms) == 0 {
 		return nil, nil
 	}
-	where, args := scope(rooms, all, profile)
+	where, args := scope(rooms, all, profile, hidden)
 	query := ranked(where)
 	if limit > 0 {
 		query += " LIMIT ?"
@@ -194,6 +222,21 @@ func ranked(where string) string {
 	return `WITH said AS (SELECT m.sender, m.sender_name, m.at, m.ord FROM messages m WHERE m.sender <> ''` + where + `)
 		SELECT g.sender, (SELECT n.sender_name FROM said n WHERE n.sender = g.sender ORDER BY n.at DESC, n.ord DESC LIMIT 1)
 		  FROM said g GROUP BY g.sender ORDER BY count(*) DESC, max(g.at) DESC`
+}
+
+// jsonList is ids as JSON text, for json_each.
+func jsonList(ids []string) string { return jsonText(json.Marshal(ids)) }
+
+// jsonPairs is pairs as JSON text, for json_each.
+func jsonPairs(pairs [][2]string) string { return jsonText(json.Marshal(pairs)) }
+
+// jsonText is what json.Marshal gave as text. Its error is unreachable for strings;
+// were it not, the empty text has json_each fail the search rather than match all.
+func jsonText(b []byte, err error) string {
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // marks is "?, ?, ?" for n values.

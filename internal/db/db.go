@@ -32,6 +32,9 @@ type Cache struct {
 	hidden hiddenState
 	// arrived hears each room that gained messages (see OnArrived); nil is silent.
 	arrived func(domain.RoomID, time.Time)
+	// starred hears that a room's starred set changed (see OnStarredChange); nil is
+	// silent.
+	starred func()
 	// changed hears that messages changed (see OnChanged); nil is silent.
 	changed func()
 	// people hears a write that may change how people are named (see OnPeopleChange);
