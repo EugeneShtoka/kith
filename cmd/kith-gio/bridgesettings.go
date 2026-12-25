@@ -55,6 +55,7 @@ type bridgeView struct {
 // bridgeRow is one setting's widgets.
 type bridgeRow struct {
 	choices     []widget.Clickable // a toggle's one, a choice's each
+	pick        dropdown           // a choice's
 	entry       widget.Editor      // a typed setting's, a list's entry to add
 	shownEntry  string             // what entry was last filled with
 	problem     string             // why what was typed is not taken
@@ -340,6 +341,7 @@ func (u *ui) controlClicks(ctx context.Context, gtx C, s *v1.ConfigSetting, r *b
 		for i := range min(len(r.choices), len(words)) {
 			if r.choices[i].Clicked(gtx) {
 				u.changeBridge(ctx, path, &v1.ConfigValue{Value: &v1.ConfigValue_Text{Text: words[i]}})
+				r.pick.open = false
 			}
 		}
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_LIST:
@@ -447,12 +449,13 @@ func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) l
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_CHOICE:
 		words := choicesOf(s)
 		r.choices = sized(r.choices, len(words))
+		labels := make([]string, len(words))
+		for i, w := range words {
+			labels[i] = cmp.Or(w, "none")
+		}
+		on := slices.Index(words, now.GetText())
 		return func(gtx C) D {
-			cells := []cell{label}
-			for i, w := range words {
-				cells = append(cells, button(i, cmp.Or(w, "none"), w == now.GetText()))
-			}
-			return u.row(gtx, cells...)
+			return u.row(gtx, label, rigid(func(gtx C) D { return u.layoutDropdown(gtx, &r.pick, r.choices, labels, on, !p.busy) }))
 		}
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_LIST:
 		entries := now.GetList().GetEntries()

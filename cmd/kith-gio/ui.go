@@ -118,9 +118,12 @@ type ui struct {
 
 	view      uintptr // the Gio window's X11 ID; 0 on Wayland
 	player    *player
-	closeBtn  widget.Clickable
+	closeBtn  widget.Clickable // the dock's stop
 	pauseBtn  widget.Clickable
-	leftWidth int // the room list and its rule, where the room pane starts
+	muteBtn   widget.Clickable
+	speedBtn  widget.Clickable
+	volume    widget.Float // the dock's slider, 0 to 1
+	leftWidth int          // the room list and its rule, where the room pane starts
 
 	keymap   *keymap
 	pane     pane
@@ -1923,8 +1926,9 @@ func fit(w, h, maxW, maxH int) (int, int) {
 	return max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
 }
 
-// layoutPlayer is the dock over the timeline: the attachment's name, play/pause once it
-// plays, a close button, and for a video the 16:9 box its picture is kept over.
+// layoutPlayer is the dock over the timeline: the attachment's name, for a video the 16:9
+// box its picture is kept over, and a bar of play/pause, stop, the sound with its slider,
+// and the speed; stop alone while it fetches or once it could not play.
 func (u *ui) layoutPlayer(gtx C) D {
 	p := u.player
 	if p == nil {
@@ -1937,32 +1941,31 @@ func (u *ui) layoutPlayer(gtx C) D {
 	if u.pauseBtn.Clicked(gtx) {
 		u.playerKey("player.play_pause")
 	}
+	if u.speedBtn.Clicked(gtx) {
+		u.playerKey("player.next_speed")
+	}
+	if u.muteBtn.Clicked(gtx) {
+		p.muted = !p.muted
+	}
+	u.volume.Update(gtx)
+	u.setVolume(p, float64(u.volume.Value), u.volume.Dragging())
 	inset := gtx.Dp(8)
-	state, toggle := "Playing", "Pause"
+	state, toggle, toggleName := "Playing", pauseIcon, "Pause"
 	switch {
 	case p.err != nil:
 		state = "Can't play: " + p.err.Error()
 	case p.file == "":
 		state = "Fetching"
 	case p.paused.Load():
-		state, toggle = "Paused", "Play"
+		state, toggle, toggleName = "Paused", playIcon, "Play"
 	}
+	playing := p.running() && p.err == nil
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	var header int
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
-				dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, material.Body2(u.th, fmt.Sprintf("%s %s: %s%s", state, p.msg.Media.Type, p.msg.Media.Name,
-						p.speedNote(u.device.Display.Media.Audio))).Layout),
-					layout.Rigid(func(gtx C) D {
-						if !p.running() || p.err != nil {
-							return D{}
-						}
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, material.Button(u.th, &u.pauseBtn, toggle).Layout)
-					}),
-					layout.Rigid(material.Button(u.th, &u.closeBtn, "Close").Layout),
-				)
+				dims := material.Body2(u.th, fmt.Sprintf("%s %s: %s", state, p.msg.Media.Type, p.msg.Media.Name)).Layout(gtx)
 				header = dims.Size.Y
 				return dims
 			}),
@@ -1979,8 +1982,32 @@ func (u *ui) layoutPlayer(gtx C) D {
 				u.place(image.Rectangle{Min: at, Max: at.Add(size)})
 				return D{Size: size}
 			}),
+			layout.Rigid(func(gtx C) D { return u.playerBar(gtx, p, playing, toggle, toggleName) }),
 		)
 	})
+}
+
+// playerBar is the dock's bar: play/pause (toggle), stop, the sound with its slider and the
+// speed while it plays; stop alone while not.
+func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, toggleName string) D {
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640)) // as wide as the picture
+	stop := layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.closeBtn, stopIcon, "Stop") })
+	if !playing {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, stop)
+	}
+	sound, soundName := soundIcon, "Mute"
+	if p.muted {
+		sound, soundName = muteIcon, "Unmute"
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.pauseBtn, toggle, toggleName) }),
+		stop,
+		layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.muteBtn, sound, soundName) }),
+		layout.Flexed(1, func(gtx C) D {
+			return layout.Inset{Left: unit.Dp(4), Right: unit.Dp(12)}.Layout(gtx, material.Slider(u.th, &u.volume).Layout)
+		}),
+		layout.Rigid(material.Button(u.th, &u.speedBtn, speedLabel(p.speed)).Layout),
+	)
 }
 
 // layoutEditor is a composer: Enter is a newline and [keys.insert] send sends (see

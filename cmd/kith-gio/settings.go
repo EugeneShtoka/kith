@@ -199,6 +199,7 @@ type settingsPage struct {
 	find      widget.Clickable
 	channels  widget.Clickable              // Android's settings for the app's notifications
 	btns      map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
+	drops     map[string]*dropdown          // each word's, the text size's and each read rule's send
 
 	ruleSend    [][3]widget.Clickable
 	ruleDrop    []widget.Clickable
@@ -304,6 +305,46 @@ func (u *ui) changeSetting(key string, now any) {
 	}()
 }
 
+// drop is key's dropdown, made on first use.
+func (p *settingsPage) drop(key string) *dropdown {
+	if p.drops == nil {
+		p.drops = map[string]*dropdown{}
+	}
+	if p.drops[key] == nil {
+		p.drops[key] = &dropdown{}
+	}
+	return p.drops[key]
+}
+
+// dropdown is a row's choices folded under one button naming the one it holds: a tap
+// opens them under it, and picking one (where it is clicked) or the button again folds them.
+type dropdown struct {
+	toggle widget.Clickable
+	open   bool
+}
+
+// layoutDropdown is d, its choices labels on btns, on the one held (-1 for none).
+func (u *ui) layoutDropdown(gtx C, d *dropdown, btns []widget.Clickable, labels []string, on int, enabled bool) D {
+	if d.toggle.Clicked(gtx) {
+		d.open = !d.open
+	}
+	held := "none"
+	if on >= 0 && on < len(labels) {
+		held = labels[on]
+	}
+	head := func(gtx C) D { return u.button(gtx, &d.toggle, held+" ▾", enabled, d.open) }
+	if !d.open || !enabled {
+		return head(gtx)
+	}
+	rows := []layout.FlexChild{layout.Rigid(head)}
+	for i, l := range labels {
+		rows = append(rows, layout.Rigid(func(gtx C) D {
+			return layout.Inset{Top: unit.Dp(2)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[i], l, enabled, i == on) })
+		}))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+}
+
 // buttons is key's clickables, n of them.
 func (p *settingsPage) buttons(key string, n int) []widget.Clickable {
 	if len(p.btns[key]) != n {
@@ -330,6 +371,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	for i := range p.sizes {
 		if p.sizes[i].Clicked(gtx) {
 			u.scale.set(func(s *windowScale) { s.FontSize = fontSizes[i] })
+			p.drop("size").open = false
 		}
 	}
 	for key, s := range deviceSettings {
@@ -341,6 +383,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 			switch {
 			case s.choices != nil:
 				u.changeSetting(key, s.choices[i].word)
+				p.drop(key).open = false
 			default:
 				on, _ := s.get(p.read).(bool)
 				u.changeSetting(key, !on)
@@ -374,6 +417,7 @@ func (u *ui) ruleClicks(gtx C, p *settingsPage) {
 				next := slices.Clone(rules)
 				next[i].Send = sendFrom(j)
 				u.changeSetting("read_rules", next)
+				p.drop(fmt.Sprint("rule ", i)).open = false
 			}
 		}
 		if p.ruleDrop[i].Clicked(gtx) {
@@ -383,6 +427,7 @@ func (u *ui) ruleClicks(gtx C, p *settingsPage) {
 	for j := range p.ruleNewBtns {
 		if p.ruleNewBtns[j].Clicked(gtx) {
 			p.ruleNew = j
+			p.drop("rule new").open = false
 		}
 	}
 	added, _ := submitted(gtx, &p.ruleMatch)
@@ -604,8 +649,8 @@ func wrap(gtx C, cells []cell) D {
 	return D{Size: image.Pt(w, y)}
 }
 
-// settingRow is a flag's row (a click turns it) or a word's (its choices, the one it
-// holds on).
+// settingRow is a flag's row (a click turns it) or a word's (a dropdown of its choices,
+// and what the one it holds means).
 func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
 	s := deviceSettings[key]
 	value := s.get(p.read)
@@ -619,16 +664,17 @@ func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
 		return func(gtx C) D { return u.cardRow(gtx, &btns[0], false, material.Body1(u.th, mark+s.label).Layout) }
 	}
 	btns := p.buttons(key, len(s.choices))
+	labels, on, what := make([]string, len(s.choices)), -1, ""
+	for i, c := range s.choices {
+		labels[i] = c.word
+		if c.word == value {
+			on, what = i, c.what
+		}
+	}
 	return func(gtx C) D {
-		cells := []cell{rigid(material.Body1(u.th, s.label+"  ").Layout)}
-		what := ""
-		for i, c := range s.choices {
-			if c.word == value {
-				what = c.what
-			}
-			cells = append(cells, rigid(func(gtx C) D {
-				return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[i], c.word, !p.busy, c.word == value) })
-			}))
+		cells := []cell{
+			rigid(material.Body1(u.th, s.label+"  ").Layout),
+			rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop(key), btns, labels, on, !p.busy) }),
 		}
 		if what != "" {
 			cells = append(cells, rigid(u.detail("  "+what)))
@@ -637,15 +683,9 @@ func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
 	}
 }
 
-// sendButtons is a rule's send, as three buttons, at on.
-func (u *ui) sendButtons(gtx C, btns *[3]widget.Clickable, on int, enabled bool) D {
-	cells := make([]cell, len(sends))
-	for j, name := range sends {
-		cells[j] = rigid(func(gtx C) D {
-			return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &btns[j], name, enabled, j == on) })
-		})
-	}
-	return u.row(gtx, cells...)
+// sendButtons is a rule's send, a dropdown of the three, at on.
+func (u *ui) sendButtons(gtx C, d *dropdown, btns *[3]widget.Clickable, on int, enabled bool) D {
+	return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.layoutDropdown(gtx, d, btns[:], sends[:], on, enabled) })
 }
 
 // ruleRows are [[display.read_rule]]: each rule's room and sender, its send and Remove;
@@ -664,7 +704,9 @@ func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
 		rows = append(rows, func(gtx C) D {
 			return u.row(gtx,
 				grow(1, material.Body1(u.th, where+"  "+from).Layout),
-				rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleSend[i], sendOf(r), !p.busy) }),
+				rigid(func(gtx C) D {
+					return u.sendButtons(gtx, p.drop(fmt.Sprint("rule ", i)), &p.ruleSend[i], sendOf(r), !p.busy)
+				}),
 				rigid(func(gtx C) D { return u.button(gtx, &p.ruleDrop[i], "Remove", !p.busy, false) }),
 			)
 		})
@@ -674,7 +716,7 @@ func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
 		return u.row(gtx,
 			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleMatch, "room ID, space:, tag: or place:").Layout) }), gap,
 			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleSender, "sender ID (empty: anyone)").Layout) }), gap,
-			rigid(func(gtx C) D { return u.sendButtons(gtx, &p.ruleNewBtns, p.ruleNew, true) }),
+			rigid(func(gtx C) D { return u.sendButtons(gtx, p.drop("rule new"), &p.ruleNewBtns, p.ruleNew, true) }),
 			rigid(func(gtx C) D { return u.button(gtx, &p.addRule, "Add rule", !p.busy, false) }),
 		)
 	})
@@ -745,18 +787,18 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 		},
 		u.detail("Kept by this window alone, not in device.toml. ctrl+= and ctrl+- zoom it, ctrl+0 sets it back."),
 		func(gtx C) D {
-			cells := []cell{rigid(material.Body1(u.th, "Text size  ").Layout)}
+			labels, on := make([]string, len(fontSizes)), -1
 			for i, px := range fontSizes {
-				label := fmt.Sprintf("%d px", px)
+				labels[i] = fmt.Sprintf("%d px", px)
 				if px == defaultScale.FontSize {
-					label += " (the default)"
+					labels[i] += " (the default)"
 				}
-				cells = append(cells, rigid(func(gtx C) D {
-					return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &p.sizes[i], label, true, px == now) })
-				}))
+				if px == now {
+					on = i
+				}
 			}
-			return u.row(gtx, cells...)
-
+			return u.row(gtx, rigid(material.Body1(u.th, "Text size  ").Layout),
+				rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop("size"), p.sizes[:], labels, on, true) }))
 		},
 	}
 }

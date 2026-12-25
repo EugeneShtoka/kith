@@ -45,7 +45,8 @@ kithd on another machine, joined the way `kith join` joins a laptop
   15's own draws as blank space in the window. Emoji newer than 15.0 are still blank, and
   the font is most of the APK's size.
 - **Voice notes and videos play in Android's own player, a video in the dock.** ▶ plays,
-  the dock's Pause and Play pause and go on, and Close stops; skip and speed are
+  the dock's bar has play/pause, stop, a speaker that mutes, a volume slider, and the
+  speed, which each tap steps through 0.75×, 1×, 1.25×, 1.5× and 2×. Skip is
   [keys.player], so only from a keyboard attached to the phone.
 
 ## Build it
