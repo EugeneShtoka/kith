@@ -246,6 +246,7 @@ func TestAReadMadeOfflineShowsTheRoomRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
+	st.ResponseHeader() // the stream is open: every read from here on is told
 	frames := make(chan *v1.Unread, 4)
 	go func() {
 		for st.Receive() {
