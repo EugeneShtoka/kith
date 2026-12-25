@@ -10,8 +10,18 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/EugeneShtoka/kith/internal/config"
+	"golang.org/x/exp/shiny/materialdesign/icons"
+
 	"github.com/EugeneShtoka/kith/internal/domain"
+)
+
+// The dock's bar.
+var (
+	playIcon  = mustIcon(icons.AVPlayArrow)
+	pauseIcon = mustIcon(icons.AVPause)
+	stopIcon  = mustIcon(icons.AVStop)
+	soundIcon = mustIcon(icons.AVVolumeUp)
+	muteIcon  = mustIcon(icons.AVVolumeOff)
 )
 
 // player is one attachment playing: on a desktop in mpv, a video in a child X window of
@@ -30,6 +40,10 @@ type player struct {
 	// paused is what the last play/pause left, for the dock's button; it still says
 	// playing once a recording has played to its end, where the button plays it again.
 	paused atomic.Bool
+	// volume is what the dock's slider last sent, 0 to 1 (both engines start at full);
+	// muted is the dock's speaker button, which sends 0 and keeps the slider's level.
+	volume float64
+	muted  bool
 
 	engine // what plays it: mpv (player_mpv.go) or Android's MediaPlayer (player_android.go)
 }
@@ -42,11 +56,25 @@ const (
 	speedStep = 0.25
 )
 
+// speeds is what the dock's speed button steps through, from the slowest again past the last.
+var speeds = []float64{0.75, 1, 1.25, 1.5, 2}
+
+// nextSpeed is the dock's speed after s: the first of speeds above it.
+func nextSpeed(s float64) float64 {
+	for _, f := range speeds {
+		if f > s {
+			return f
+		}
+	}
+	return speeds[0]
+}
+
 // play fetches m's attachment and starts it once the next frame places it.
 func (u *ui) play(ctx context.Context, m domain.Message) {
 	u.stopLocked()
-	p := &player{msg: m, video: videoWindow && m.Media.Type == domain.MediaVideo, speed: u.device.Display.Media.Audio.PlaySpeed()}
+	p := &player{msg: m, video: videoWindow && m.Media.Type == domain.MediaVideo, speed: u.device.Display.Media.Audio.PlaySpeed(), volume: 1}
 	u.player = p
+	u.volume.Value = 1
 	go func() {
 		data, err := u.backend.LoadImage(ctx, m.RoomID, m.ID)
 		var file string
@@ -153,25 +181,40 @@ func (u *ui) playerKey(path string) bool {
 		asked = speed(p.speed + speedStep)
 	case "player.normal_speed":
 		asked = speed(audio.PlaySpeed())
+	case "player.next_speed": // the dock's speed button
+		asked = speed(nextSpeed(p.speed))
 	default:
 		return false
 	}
+	u.tell(p, asked)
+	return true
+}
+
+// tell sends the player what is asked, off the frame loop.
+func (u *ui) tell(p *player, asked [][]any) {
 	go func() {
 		if err := p.control(asked); err != nil {
 			u.say("The player did not take it: " + err.Error())
 		}
 		u.w.Invalidate() // the dock's button shows what play/pause left
 	}()
-	return true
 }
 
-// speedNote is how fast the player plays, "" at its speed for the place.
-func (p *player) speedNote(audio config.Audio) string {
-	if p.speed == audio.PlaySpeed() {
-		return ""
+// setVolume sends the player v (0 to 1), or 0 while muted, once dragging the slider
+// ends, unless it plays at that already. mpv's volume is 0 to 100.
+func (u *ui) setVolume(p *player, v float64, dragging bool) {
+	if p.muted {
+		v = 0
 	}
-	return " at " + strconv.FormatFloat(p.speed, 'f', -1, 64) + "×"
+	if dragging || v == p.volume || !p.running() {
+		return
+	}
+	p.volume = v
+	u.tell(p, [][]any{{"set_property", "volume", v * 100}})
 }
+
+// speedLabel is the dock's speed button: how fast it plays.
+func speedLabel(s float64) string { return strconv.FormatFloat(s, 'f', -1, 64) + "×" }
 
 // stopLocked ends the player, its window and its file.
 func (u *ui) stopLocked() {
