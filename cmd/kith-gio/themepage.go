@@ -275,6 +275,13 @@ func (u *ui) themeFileClicks(ctx context.Context, gtx C, p *settingsPage) {
 	if f.importBtn.Clicked(gtx) {
 		u.importTheme(ctx, p)
 	}
+	if f.exportBtn.Clicked(gtx) {
+		name, text := themeExport(u.pal)
+		u.exportFile(ctx, p, name+".toml", text)
+	}
+	if f.everythingBtn.Clicked(gtx) {
+		u.exportFile(ctx, p, "kith-theme-everything.toml", everythingExport(u.pal))
+	}
 	if f.galleryBtn.Clicked(gtx) {
 		if f.gallery == nil {
 			f.gallery = &themeGallery{}
@@ -377,7 +384,9 @@ func (u *ui) themeFileRows(p *settingsPage) []layout.Widget {
 	rows := []layout.Widget{func(gtx C) D {
 		return u.row(gtx,
 			rigid(func(gtx C) D { return u.button(gtx, &f.importBtn, "Import a theme file", true, false) }), gap,
-			rigid(func(gtx C) D { return u.button(gtx, &f.galleryBtn, "Theme gallery", true, f.gallery != nil) }),
+			rigid(func(gtx C) D { return u.button(gtx, &f.galleryBtn, "Theme gallery", true, f.gallery != nil) }), gap,
+			rigid(func(gtx C) D { return u.button(gtx, &f.exportBtn, "Export theme", true, false) }), gap,
+			rigid(func(gtx C) D { return u.button(gtx, &f.everythingBtn, "Export everything", true, false) }),
 		)
 	}}
 	g := f.gallery

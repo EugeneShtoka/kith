@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -92,6 +93,13 @@ func SaveGUITheme(dir, name string, text []byte) error {
 		return fmt.Errorf("config: the themes folder: %w", err)
 	}
 	return writeAtomic(filepath.Join(dir, name+".toml"), string(text))
+}
+
+// EncodeGUITheme is t as a config file's [gui.theme] tables, the keys it sets only.
+func EncodeGUITheme(t GUITheme) string {
+	var cfg Config
+	cfg.GUI.Theme = t
+	return encodeDiff(reflect.ValueOf(cfg), reflect.ValueOf(Config{}), nil)
 }
 
 // decodeTheme adds the theme in file (its name the file's, without .toml) to out.

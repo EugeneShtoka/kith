@@ -86,6 +86,26 @@ func pickerSees(w *app.Window, e event.Event) {
 	docPicker.Load().ListenEvents(e)
 }
 
+// saveFile has Android's document picker make a file, offering name, and writes data
+// into it; it returns the name offered.
+func saveFile(_ context.Context, name string, data []byte) (string, error) {
+	w, err := docPicker.Load().CreateFile(name)
+	if errors.Is(err, explorer.ErrUserDecline) {
+		return "", filedialog.ErrCanceled
+	}
+	if err != nil {
+		return "", fmt.Errorf("the phone's file picker: %w", err)
+	}
+	if _, err = w.Write(data); err != nil {
+		_ = w.Close()
+		return "", fmt.Errorf("writing %s: %w", name, err)
+	}
+	if err = w.Close(); err != nil {
+		return "", fmt.Errorf("writing %s: %w", name, err)
+	}
+	return name, nil
+}
+
 // chooseFile asks Android's document picker for a file and copies it under the app's
 // cache, by its own name: the picker hands over a content:// stream, not a path.
 // shortcut: copies stay until Android clears the app's cache; an unsent one is sent

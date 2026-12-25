@@ -534,6 +534,9 @@ themes, and how to add yours, are in
 Android, **Settings → Theme → Theme gallery** lists them and adds one to that folder,
 and **Import a theme file** adds a file of your own; either is then listed in **Mode**.
 A theme of the same name is replaced.
+**Export theme** writes the colors the window draws as a theme file, ready to share or
+to add to the gallery; **Export everything** writes the whole `[gui.theme]`, this
+device's own over every device's, account and person colors too, for your own backup.
 
 ```toml
 # ~/.config/kith/themes/dusk.toml

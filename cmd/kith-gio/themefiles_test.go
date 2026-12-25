@@ -3,10 +3,12 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
 // The gallery offers the .toml files GitHub lists in its themes folder, each read from
@@ -52,5 +54,64 @@ func TestASavedThemeFileIsDrawn(t *testing.T) {
 	defer u.mu.Unlock()
 	if before == want || u.pal.background != want || u.th.Bg != want {
 		t.Fatalf("background %v before, %v after; want dusk's %v", before, u.pal.background, want)
+	}
+}
+
+// Export theme writes what the window draws as a theme file that checks: read back and
+// named as the mode, it draws the same colors, under the theme's name, else my-<mode>.
+func TestAnExportedThemeDrawsTheSame(t *testing.T) {
+	dusk := config.GUIThemeFile{Base: "light"}
+	dusk.SetRole("accent", "#ff8800")
+	dusk.SetRole("badge", "#333333")
+	themes := map[string]config.GUIThemeFile{"dusk": dusk, "light": {Base: "light"}, "dark": {Base: "dark"}}
+	for _, tc := range []struct {
+		name, want string
+		shared     config.GUITheme
+	}{
+		{"a theme named", "dusk", config.GUITheme{Mode: "dusk", Light: config.GUIRoles{Text: "#101010"}}},
+		{"system", "my-dark", config.GUITheme{Dark: config.GUIRoles{Accent: "#00ff00"}}},
+		{"light", "my-light", config.GUITheme{Mode: "light"}},
+	} {
+		pal := themeFrom(tc.shared, config.GUITheme{}, themes, schemeDark)
+		name, text := themeExport(pal)
+		if name != tc.want {
+			t.Errorf("%s: offered as %q, want %q", tc.name, name, tc.want)
+		}
+		back, err := config.ParseGUITheme([]byte(text))
+		if err == nil {
+			err = setup.GUIThemeFiles(map[string]config.GUIThemeFile{name: back})
+		}
+		if err != nil {
+			t.Fatalf("%s: the export does not check: %v\n%s", tc.name, err, text)
+		}
+		again := themeFrom(config.GUITheme{Mode: name}, config.GUITheme{}, map[string]config.GUIThemeFile{name: back}, schemeLight)
+		if again.mode != pal.mode || !maps.Equal(again.drawn, pal.drawn) {
+			t.Errorf("%s: read back it draws %s %v, want %s %v", tc.name, again.mode, again.drawn, pal.mode, pal.drawn)
+		}
+	}
+}
+
+// Export everything writes the whole [gui.theme], this device's own over every
+// device's, account and person colors too, as a config reads it back.
+func TestExportEverythingWritesTheWholeTheme(t *testing.T) {
+	shared := config.GUITheme{Mode: "dusk", Faces: "initials", Dark: config.GUIRoles{Accent: "#111111", Text: "#222222"},
+		Accounts: map[string]string{"whatsapp:main/": "#25d366"}, People: map[string]string{"@a:x": "#ff0000"}}
+	own := config.GUITheme{Mode: "light", Dark: config.GUIRoles{Accent: "#333333"}, People: map[string]string{"@b:x": "#00ff00"}}
+	back, err := config.Decode(everythingExport(themeFrom(shared, own, nil, schemeDark)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := back.GUI.Theme
+	want := map[string]string{
+		"mode": "light", "faces": "initials", "dark.accent": "#333333", "dark.text": "#222222",
+		"accounts.whatsapp:main/": "#25d366", "people.@a:x": "#ff0000", "people.@b:x": "#00ff00",
+	}
+	if keys := got.Keys(); len(keys) != len(want) {
+		t.Fatalf("the export sets %v, want %v", keys, want)
+	}
+	for key, v := range want {
+		if have, _ := got.Get(key); have != v {
+			t.Errorf("%s = %q, want %q", key, have, v)
+		}
 	}
 }

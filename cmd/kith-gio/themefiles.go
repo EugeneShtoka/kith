@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"gioui.org/widget"
 
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/filedialog"
 )
 
@@ -30,8 +32,9 @@ const (
 
 // themeFiles is the Theme's import and gallery: the buttons, and the gallery once asked.
 type themeFiles struct {
-	importBtn, galleryBtn widget.Clickable
-	gallery               *themeGallery
+	importBtn, galleryBtn    widget.Clickable
+	exportBtn, everythingBtn widget.Clickable
+	gallery                  *themeGallery
 }
 
 // themeGallery is the gallery's listing: read is false until GitHub answers.
@@ -117,6 +120,59 @@ func (u *ui) themeSaved(p *settingsPage, name string, err error) {
 		return
 	}
 	p.themeNote = "Added the theme " + name + ": pick it in Mode."
+}
+
+// exportFile writes text as name where the person picks, and says how it went on p.
+func (u *ui) exportFile(ctx context.Context, p *settingsPage, name, text string) {
+	go func() {
+		path, err := saveFile(ctx, name, []byte(text))
+		if errors.Is(err, filedialog.ErrCanceled) {
+			return
+		}
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		defer u.w.Invalidate()
+		if err != nil {
+			p.themeNote = "Could not export: " + err.Error()
+			return
+		}
+		p.themeNote = "Exported to " + path + "."
+	}()
+}
+
+// themeExport is the theme pal draws as a theme file, and the name it is offered under:
+// the theme the mode names, else "my-" and the mode drawn.
+func themeExport(pal palette) (name, text string) {
+	mode, _ := pal.own.Get("mode")
+	if mode == "" {
+		mode, _ = pal.shared.Get("mode")
+	}
+	name = mode
+	if _, ok := pal.themes[mode]; !ok || mode == "light" || mode == "dark" {
+		name = "my-" + pal.mode
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s: the colors kith drew, exported.\nbase = %q\n", name, pal.mode)
+	for _, role := range config.GUIThemeRoles() {
+		if c, ok := pal.drawn[role]; ok {
+			fmt.Fprintf(&b, "%s = %q\n", role, c)
+		}
+	}
+	return name, b.String()
+}
+
+// everythingExport is the whole [gui.theme] pal is drawn from, as config tables: every
+// device's, with this device's own over it, account and person colors too.
+func everythingExport(pal palette) string {
+	var merged config.GUITheme
+	for _, key := range slices.Concat(pal.shared.Keys(), pal.own.Keys()) {
+		v, _ := pal.shared.Get(key)
+		if own, _ := pal.own.Get(key); own != "" {
+			v = own
+		}
+		merged.Set(key, v)
+	}
+	return "# kith's [gui.theme], exported: every device's, with this device's own over it.\n\n" + config.EncodeGUITheme(merged)
 }
 
 // fetchGallery is the gallery's themes, from GitHub's listing of its folder.
