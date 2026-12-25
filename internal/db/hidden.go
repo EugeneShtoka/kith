@@ -282,6 +282,10 @@ func (c *Cache) profileSet(ctx context.Context) *senderSet {
 	return c.hidden.profiles[domain.ProfileIn(ctx)]
 }
 
+// HiddenSenders is whom ctx's profile hides, as search leaves them out: everyone's
+// hidden people and the profile's own, never one of "me".
+func (c *Cache) HiddenSenders(ctx context.Context) []string { return c.hiddenSenders(ctx) }
+
 // hiddenSenders is the senders the cache holds that are hidden in ctx's profile:
 // everyone's and the profile's own, never one of yours.
 func (c *Cache) hiddenSenders(ctx context.Context) []string {

@@ -72,7 +72,7 @@ func TestChangesSurviveTheRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	seen := map[v1.Change]bool{}
-	for _, c := range []domain.Change{domain.ChangeRooms, domain.ChangeAccounts, domain.ChangeRail, domain.ChangeLanguages, domain.ChangeNames, domain.ChangeBackupWarning} {
+	for _, c := range []domain.Change{domain.ChangeRooms, domain.ChangeAccounts, domain.ChangeRail, domain.ChangeLanguages, domain.ChangeNames, domain.ChangeBackupWarning, domain.ChangeStarred, domain.ChangeHidden} {
 		wire := protoconv.ChangeToProto(c)
 		if wire == v1.Change_CHANGE_UNSPECIFIED || seen[wire] {
 			t.Errorf("change %d: wire form %v is unspecified or shared", c, wire)
@@ -160,5 +160,15 @@ func TestClampInt32(t *testing.T) {
 		if got := protoconv.ClampInt32(tc.in); got != tc.want {
 			t.Errorf("ClampInt32(%d) = %d, want %d", tc.in, got, tc.want)
 		}
+	}
+}
+
+// Starred messages cross the wire by room and event, in order.
+func TestStarsSurviveTheRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	stars := []domain.Star{{Room: "!a:x", Event: "$1"}, {Room: "!b:x", Event: "$2"}}
+	if back := protoconv.ProtoToStars(protoconv.StarsToProto(stars)); !reflect.DeepEqual(back, stars) {
+		t.Errorf("round trip = %v, want %v", back, stars)
 	}
 }

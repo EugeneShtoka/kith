@@ -246,6 +246,20 @@ func (s *Service) StarredIn(ctx context.Context, roomID domain.RoomID) ([]domain
 	})
 }
 
+// Starred is every starred message from the cache mirror.
+func (s *Service) Starred(ctx context.Context) ([]domain.Star, error) {
+	return fromCache(s, "list starred", func(c *db.Cache) ([]domain.Star, error) {
+		return c.AllStarred(ctx)
+	})
+}
+
+// HiddenSenders is whom ctx's profile hides, as the cache's search leaves them out.
+func (s *Service) HiddenSenders(ctx context.Context) ([]string, error) {
+	return fromCache(s, "list hidden senders", func(c *db.Cache) ([]string, error) {
+		return c.HiddenSenders(ctx), nil
+	})
+}
+
 // PersonVerdicts is every person's marks and releases from the cache (Matrix IDs'
 // mirrored from account data).
 func (s *Service) PersonVerdicts(ctx context.Context) ([]domain.PersonVerdict, error) {

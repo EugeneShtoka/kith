@@ -38,14 +38,14 @@ var reaches = map[string]profileReach{
 	// Lists, counts and searches over many rooms.
 	"Rooms": narrows, "RefreshRooms": narrows, "Spaces": narrows, "RefreshSpaces": narrows, "Rail": narrows,
 	"LastMessages": narrows, "LatestMessages": narrows, "TagVerdicts": narrows, "CachedUnread": narrows, "UnreadStream": narrows,
-	"CachedInvites": narrows, "Invites": narrows, "SearchMessages": narrows, "SearchSenders": narrows,
+	"CachedInvites": narrows, "Invites": narrows, "SearchMessages": narrows, "SearchSenders": narrows, "Starred": narrows,
 	"RoomsWith": narrows, "MessagesFrom": narrows, "Drafts": narrows, "ScheduledMessages": narrows,
 	"NotificationStream": narrows, "PreviewChatImport": narrows,
 
 	// One room, space or message, named by the caller: a client naming a profile is
 	// refused one the profile does not hold (admitNamed).
 	"Present": passes, "MarkRead": passes, "MarkRoomsRead": passes, "MarkRoomUnread": passes, "SetRoomArchived": passes,
-	"StarMessage": passes, "StarredIn": passes, "CanonicalParent": passes, "MarkTag": passes,
+	"StarMessage": passes, "StarredIn": passes, "HiddenSenders": passes, "CanonicalParent": passes, "MarkTag": passes,
 	"AddToSpace": passes, "RemoveFromSpace": passes, "FilingPlaces": passes, "FileRoom": passes, "SetRoomName": passes, "CachedTimeline": passes, "Timeline": passes,
 	"MessageHistory": passes, "FetchEvent": passes, "FetchEventSource": passes, "Send": passes,
 	"Redact": passes, "SendFile": passes, "SendTyping": passes, "ListThreads": passes,

@@ -98,6 +98,10 @@ func (w *profileWorld) TagVerdicts(context.Context) ([]domain.TagVerdict, error)
 	return each(w, func(id domain.RoomID) domain.TagVerdict { return domain.TagVerdict{Room: id, Tag: "Moved"} }), nil
 }
 
+func (w *profileWorld) Starred(context.Context) ([]domain.Star, error) {
+	return each(w, func(id domain.RoomID) domain.Star { return domain.Star{Room: id, Event: "$starred"} }), nil
+}
+
 func (w *profileWorld) Drafts(context.Context) ([]domain.StoredDraft, error) {
 	return each(w, func(id domain.RoomID) domain.StoredDraft { return domain.StoredDraft{RoomID: id, Body: "x"} }), nil
 }
@@ -337,6 +341,10 @@ var narrowingProbes = map[string]func(ctx context.Context, r *daemon.Remote, w *
 	"TagVerdicts": func(ctx context.Context, r *daemon.Remote, _ *profileWorld, _ generated) ([]domain.RoomID, error) {
 		verdicts, err := r.TagVerdicts(ctx)
 		return roomsOf(verdicts, func(v domain.TagVerdict) domain.RoomID { return v.Room }), err
+	},
+	"Starred": func(ctx context.Context, r *daemon.Remote, _ *profileWorld, _ generated) ([]domain.RoomID, error) {
+		stars, err := r.Starred(ctx)
+		return roomsOf(stars, func(s domain.Star) domain.RoomID { return s.Room }), err
 	},
 	"Drafts": func(ctx context.Context, r *daemon.Remote, _ *profileWorld, _ generated) ([]domain.RoomID, error) {
 		drafts, err := r.Drafts(ctx)
