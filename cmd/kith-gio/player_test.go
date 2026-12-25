@@ -117,6 +117,42 @@ func TestThePlayerKeysGoToMPV(t *testing.T) {
 	}
 }
 
+// The dock's speed button steps through speeds, from the slowest again past the last, and
+// its slider sends the volume once a drag ends, nothing while muted but 0, and nothing
+// again at the volume it plays at.
+func TestTheDockSendsSpeedAndVolumeToMPV(t *testing.T) {
+	path, got := fakeMPV(t, false)
+	u := &ui{w: new(app.Window), player: &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1.5, volume: 1}}
+	for _, want := range []string{"set_property speed 2", "set_property speed 0.75", "set_property speed 1"} {
+		u.playerKey("player.next_speed")
+		if c := sent(t, got); c != want {
+			t.Errorf("speed button: %q, want %q", c, want)
+		}
+	}
+	p := u.player
+	u.setVolume(p, 0.4, true)
+	u.setVolume(p, 0.4, false)
+	if c := sent(t, got); c != "set_property volume 40" {
+		t.Errorf("slider let go at 0.4: %q", c)
+	}
+	p.muted = true
+	u.setVolume(p, 0.4, false)
+	if c := sent(t, got); c != "set_property volume 0" {
+		t.Errorf("muted: %q", c)
+	}
+	u.setVolume(p, 0.7, false) // moved while muted: still silent, nothing new to send
+	p.muted = false
+	u.setVolume(p, 0.7, false)
+	if c := sent(t, got); c != "set_property volume 70" {
+		t.Errorf("unmuted at 0.7: %q", c)
+	}
+	select {
+	case c := <-got:
+		t.Errorf("sent %q more than asked", c)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 // pausedAfter is what p says once the exchange mpv was last sent ends: control holds talk
 // until then.
 func pausedAfter(p *player) bool {
