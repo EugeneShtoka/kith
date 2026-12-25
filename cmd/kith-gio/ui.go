@@ -1035,7 +1035,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 		u.openLocked(ctx, u.history[u.at])
 	}
 	if u.nav.goTo.Clicked(gtx) {
-		u.focus = &u.filter
+		u.goTo()
 	}
 	if u.nav.scope.Clicked(gtx) {
 		u.searchScope = (u.searchScope + 1) % searchScope(len(scopeNames))
@@ -1232,7 +1232,7 @@ func (u *ui) filtered() []int {
 		room := &u.rooms[i]
 		switch {
 		case strings.TrimSpace(typed) == "":
-			if u.inRow(room.ID) {
+			if u.inRow(room.ID) || room.ID == u.current && u.stickyRow() {
 				shown = append(shown, i)
 			}
 		case holdsAll(typed, u.roomName(*room), room.DisplayName(), strings.Join(room.Members, " "), string(room.ID)):
