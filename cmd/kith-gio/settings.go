@@ -247,7 +247,7 @@ func (u *ui) settingsButton(ctx context.Context) layout.Widget {
 				u.settings = nil
 			}
 		}
-		return u.button(gtx, &u.nav.settings, "Settings", true, u.settings != nil)
+		return u.toolbarIcon(gtx, &u.nav.settings, settingsIcon, "Settings", u.settings != nil)
 	}
 }
 

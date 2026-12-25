@@ -1032,7 +1032,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 		u.openLocked(ctx, u.history[u.at])
 	}
 	if u.nav.goTo.Clicked(gtx) {
-		u.focus = &u.filter
+		u.goTo()
 	}
 	if u.nav.scope.Clicked(gtx) {
 		u.searchScope = (u.searchScope + 1) % searchScope(len(scopeNames))

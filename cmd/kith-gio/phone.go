@@ -28,6 +28,9 @@ var (
 	searchIcon = mustIcon(icons.ActionSearch)
 	backIcon   = mustIcon(icons.NavigationArrowBack)
 	moreIcon   = mustIcon(icons.NavigationMoreVert)
+	// The desktop toolbar's pages.
+	settingsIcon = mustIcon(icons.ActionSettings)
+	peopleIcon   = mustIcon(icons.SocialPeople)
 )
 
 func mustIcon(data []byte) *widget.Icon {
@@ -42,6 +45,17 @@ func mustIcon(data []byte) *widget.Icon {
 func (u *ui) iconButton(gtx C, btn *widget.Clickable, ic *widget.Icon, name string) D {
 	b := material.IconButton(u.th, btn, ic, name)
 	b.Background, b.Color, b.Size, b.Inset = u.pal.bar, u.pal.text, unit.Dp(24), layout.UniformInset(unit.Dp(10))
+	return b.Layout(gtx)
+}
+
+// toolbarIcon is a toolbar button as an icon, the height of the worded ones; an on one is
+// in the selection color.
+func (u *ui) toolbarIcon(gtx C, btn *widget.Clickable, ic *widget.Icon, name string, on bool) D {
+	b := material.IconButton(u.th, btn, ic, name)
+	b.Background, b.Color, b.Size, b.Inset = u.pal.raised, u.pal.text, unit.Dp(18), layout.UniformInset(unit.Dp(5))
+	if on {
+		b.Background = u.pal.selection
+	}
 	return b.Layout(gtx)
 }
 
