@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -188,23 +189,62 @@ func (s *server) People(ctx context.Context, r *req[v1.PeopleRequest]) (*resp[v1
 	q := phonebook.ParseQuery(r.Msg.GetQuery())
 	out := &v1.PeopleResponse{Unreadable: now.unreadableCards()}
 	for _, card := range now.index.Cards() {
-		if !card.Matches(q) || now.hides(card) {
-			continue
+		if card.Matches(q) && !now.hides(card) {
+			out.People = append(out.People, listCard(card, q))
 		}
-		listed := &v1.PersonListed{Card: card.Name, Aliases: card.Field("aliases")}
-		for _, key := range phonebook.IdentifierKeys {
-			if len(card.IDs[key]) > 0 {
-				listed.IdKeys = append(listed.IdKeys, key)
-			}
-		}
-		for _, t := range q.Terms {
-			if f := fieldOf(card, t.Key); f != nil && !slices.ContainsFunc(listed.GetMatched(), func(m *v1.CardField) bool { return m.GetKey() == f.GetKey() }) {
-				listed.Matched = append(listed.Matched, f)
-			}
-		}
-		out.People = append(out.People, listed)
+	}
+	if !q.HasTerms() && len(q.Words) > 0 {
+		out.People = append(out.People, now.namedPeople(q, out.GetPeople())...)
 	}
 	return connect.NewResponse(out), nil
+}
+
+// listCard is card as People lists it, with the keys q's field terms name.
+func listCard(card phonebook.Card, q phonebook.Query) *v1.PersonListed {
+	listed := &v1.PersonListed{Card: card.Name, Aliases: card.Field("aliases")}
+	for _, key := range phonebook.IdentifierKeys {
+		if len(card.IDs[key]) > 0 {
+			listed.IdKeys = append(listed.IdKeys, key)
+		}
+	}
+	for _, t := range q.Terms {
+		if f := fieldOf(card, t.Key); f != nil && !slices.ContainsFunc(listed.GetMatched(), func(m *v1.CardField) bool { return m.GetKey() == f.GetKey() }) {
+			listed.Matched = append(listed.Matched, f)
+		}
+	}
+	return listed
+}
+
+// namedPeople is everyone a name the directory holds calls by every word of q and listed
+// leaves out: a person with a card by it, one with none by an ID of theirs and their best
+// name, sorted by it. Never whom the profile hides.
+func (p phonebookNow) namedPeople(q phonebook.Query, listed []*v1.PersonListed) []*v1.PersonListed {
+	seen := map[string]bool{}
+	for _, l := range listed {
+		seen[l.GetCard()] = true
+	}
+	var cards, people []*v1.PersonListed
+	for _, n := range p.dir.Names() {
+		if !slices.ContainsFunc(q.Words, func(w string) bool { return !strings.Contains(strings.ToLower(n.Name), strings.ToLower(w)) }) {
+			ids := p.dir.Identifiers(n.ID)
+			at := slices.IndexFunc(ids, domain.IsUserID)
+			if at < 0 || seen[ids[0]] || p.hidesPerson(n.ID) {
+				continue
+			}
+			seen[ids[0]] = true
+			if card, ok := p.cardOf(n.ID); ok {
+				if !seen[card.Name] {
+					seen[card.Name] = true
+					cards = append(cards, listCard(card, q))
+				}
+				continue
+			}
+			name, _, _ := p.dir.Name(n.ID)
+			people = append(people, &v1.PersonListed{Person: ids[at], Name: cmp.Or(name, n.Name)})
+		}
+	}
+	slices.SortFunc(people, func(a, b *v1.PersonListed) int { return strings.Compare(a.GetName(), b.GetName()) })
+	return append(cards, people...)
 }
 
 // fieldOf is the card's key, in any case, as the card spells and holds it; nil when it

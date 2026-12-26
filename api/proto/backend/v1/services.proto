@@ -449,14 +449,19 @@ message PeopleRequest {
   string query = 1;
 }
 
-// PersonListed is one card People lists.
+// PersonListed is one card People lists, or a person with no card yet.
 message PersonListed {
+  // card is "" for a person with no card yet.
   string card = 1;
   repeated string aliases = 2;
   // id_keys are the identifier keys the card holds, in phonebook.IdentifierKeys order.
   repeated string id_keys = 3;
   // matched is each key the query's field terms named, as the card holds it.
   repeated CardField matched = 4;
+  // person is, for a person with no card yet, their ID (for PersonCardRequest.person),
+  // and name the name a network gives them.
+  string person = 5;
+  string name = 6;
 }
 
 // UnreadableCard is a card whose front matter kithd cannot read: listed nowhere and
@@ -2834,7 +2839,9 @@ service BackendService {
   // Phonebook
   // People lists the phonebook's cards ([phonebook] dir, read by kithd from its own
   // folder) by name, narrowed by the query as :people narrows it, leaving out everyone
-  // the request's profile hides (people.exclude); and the cards it cannot read.
+  // the request's profile hides (people.exclude); and the cards it cannot read. A query
+  // of words alone also finds people by the names networks give them (the directory):
+  // a person with a card by that card, one with none by their ID and that name.
   rpc People(PeopleRequest) returns (PeopleResponse);
   // PersonCard is one person's card as the folder holds it now, by their ID, by a card
   // People listed, or by a room's one person; with every ID kith knows them by and your

@@ -33,10 +33,12 @@ import (
 // phonebookKithd stands in for kithd's phonebook: one person (their ID, their DM) and
 // their card (none while name is ""), its revision bumped by every write. other, when
 // set, is another writer's change made before a write is checked, n counting the writes
-// asked; a list or a card asked of held waits until its channel closes.
+// asked; a list or a card asked of held waits until its channel closes. known is the
+// name a network gives the person, by which a list finds them while they have no card.
 type phonebookKithd struct {
 	backendv1connect.UnimplementedBackendServiceHandler
 	mu     sync.Mutex
+	known  string
 	person string
 	room   string
 	name   string
@@ -87,8 +89,11 @@ func (k *phonebookKithd) People(_ context.Context, r *connect.Request[v1.PeopleR
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	var people []*v1.PersonListed
-	if strings.Contains(strings.ToLower(k.name), strings.ToLower(q)) {
+	switch {
+	case k.name != "" && strings.Contains(strings.ToLower(k.name), strings.ToLower(q)):
 		people = append(people, &v1.PersonListed{Card: k.name})
+	case k.name == "" && k.known != "" && strings.Contains(strings.ToLower(k.known), strings.ToLower(q)):
+		people = append(people, &v1.PersonListed{Person: k.person, Name: k.known})
 	}
 	return connect.NewResponse(&v1.PeopleResponse{People: people}), nil
 }
@@ -377,5 +382,27 @@ func TestThePeopleListOpensACardWhoseFieldsAreWrittenInPlace(t *testing.T) {
 	defer u.mu.Unlock()
 	if !slices.Equal(c.adding.keys, []string{"birthday", "pets"}) {
 		t.Fatalf("Add a field offers %v", c.adding.keys)
+	}
+}
+
+// A person People lists with no card yet opens by their ID, under the name the list gave.
+func TestThePeopleListOpensAPersonWithNoCardYet(t *testing.T) {
+	k := &phonebookKithd{person: "telegram:7", known: "Linda A"}
+	u := phonebookUI(t, k)
+	u.pal = themeOf(config.Config{}, config.Device{})
+	u.mu.Lock()
+	u.openPeople(t.Context())
+	l := u.people
+	l.query.SetText("linda")
+	u.findPeople(t.Context(), l)
+	u.mu.Unlock()
+	settled(t, u, "the list read", func() bool { return l.read && len(l.people) == 1 })
+	drawPeople(t, u)
+	click(t, u, func() *widget.Clickable { return &l.btns[0] })
+	settled(t, u, "the card read", func() bool { return u.person != nil && (u.person.read != nil || u.person.note != "") })
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if c := u.person; c.note != "" || c.who.GetPerson() != "telegram:7" || c.name != "Linda A" {
+		t.Fatalf("opened %v as %q (%s)", c.who, c.name, c.note)
 	}
 }

@@ -68,7 +68,13 @@ type cardWorld struct{ apitest.Nop }
 
 func (cardWorld) Directory(context.Context) (domain.Directory, error) {
 	return domain.NewDirectory(
-		[]domain.PersonName{{Source: "t", ID: danaMX, Name: "Dana Levi"}, {Source: "t", ID: gilTG, Name: "Gil Amir"}},
+		[]domain.PersonName{
+			{Source: "t", ID: danaMX, Name: "Dana Levi"}, {Source: "t", ID: gilTG, Name: "Gil Amir"},
+			// Gil Ben has no card and work hides his ID; Elijah is Eli, whom work hides by
+			// his card; a name only a number goes by is nobody to open.
+			{Source: "t", ID: "telegram:55", Name: "Gil Ben"}, {Source: "t", ID: eliMX, Name: "Elijah"},
+			{Source: "t", ID: "phone:+15550100009", Name: "Gil Number"},
+		},
 		[]domain.PersonLink{{Source: "t", ID: danaWA, Other: danaMX}},
 	), nil
 }
@@ -719,5 +725,51 @@ func TestNoAnswerNamesTheFolder(t *testing.T) {
 		if strings.Contains(s, filepath.Dir(dir)) {
 			t.Errorf("an answer names the folder: %s", s)
 		}
+	}
+}
+
+// A query of words also finds people by the names networks give them: one with no card
+// by their ID and that name, after the cards; one with a card by the card, once, though
+// its own name lacks the words. Field terms find cards alone. A profile leaves out whom
+// it hides, by their ID or by their card.
+func TestPeopleAreFoundByTheNamesNetworksGiveThem(t *testing.T) {
+	_, as := phonebookServed(t, peopleCards)
+	listed := func(profile, query string) []string {
+		t.Helper()
+		r, err := as(profile).list(t.Context(), query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, p := range r.GetPeople() {
+			if p.GetCard() != "" {
+				out = append(out, "card "+p.GetCard())
+			} else {
+				out = append(out, p.GetName()+" "+p.GetPerson())
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		profile, query string
+		want           []string
+	}{
+		{"home", "gil", []string{"Gil Amir " + gilTG, "Gil Ben telegram:55"}},
+		{"work", "gil", []string{"Gil Amir " + gilTG}},
+		{"home", "gil amir", []string{"Gil Amir " + gilTG}},
+		{"home", "elijah", []string{"card Eli Stone"}},
+		{"work", "elijah", nil},
+		{"home", "dana", []string{"card Dana Levi"}},
+		{"home", "role:architect", []string{"card Noa"}},
+		{"home", "gil role:architect", nil},
+	} {
+		if got := listed(c.profile, c.query); !slices.Equal(got, c.want) {
+			t.Errorf("%s %q listed %q, want %q", c.profile, c.query, got, c.want)
+		}
+	}
+	// The one listed opens by their ID.
+	r, err := as("home").card(t.Context(), &v1.PersonCardRequest{Person: gilTG})
+	if err != nil || r.GetCard().GetCard() != "" {
+		t.Errorf("Gil's card = %v, %v; want a person with no card yet", r.GetCard(), err)
 	}
 }
