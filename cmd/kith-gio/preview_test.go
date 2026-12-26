@@ -69,7 +69,7 @@ func TestAPictureOfflineIsDrawnFromItsPreview(t *testing.T) {
 			u := kithdUI(t, k)
 			u.imageSlots = make(chan struct{}, 1)
 			p := new(picture)
-			u.loadImage(t.Context(), "matrix:!r:x", "$e", p, 360, 300)
+			u.loadImage(t.Context(), "matrix:!r:x", "$e", p, 360, 300, false)
 			if p.ok != c.ok || p.preview != c.drawn {
 				t.Errorf("ok %v preview %v (err %v), want ok %v preview %v", p.ok, p.preview, p.err, c.ok, c.drawn)
 			}
@@ -80,5 +80,21 @@ func TestAPictureOfflineIsDrawnFromItsPreview(t *testing.T) {
 				t.Errorf("asked %v, want %v", k.asked, c.asked)
 			}
 		})
+	}
+}
+
+// A video's poster is its preview alone, the thumbnail kithd scales: the video itself is
+// never asked; with none (the network has no thumbnail, or offline) it stays undrawn,
+// for the ▶ button.
+func TestAVideosPosterAsksOnlyItsPreview(t *testing.T) {
+	for _, kept := range []bool{true, false} {
+		k := &imageKithd{preview: kept}
+		u := kithdUI(t, k)
+		u.imageSlots = make(chan struct{}, 1)
+		p := new(picture)
+		u.loadImage(t.Context(), "matrix:!r:x", "$v", p, 360, 300, true)
+		if p.ok != kept || !slices.Equal(k.asked, []int32{previewSide}) {
+			t.Errorf("thumbnail kept %v: ok %v (err %v) after asking %v, want ok %v after only the preview", kept, p.ok, p.err, k.asked, kept)
+		}
 	}
 }

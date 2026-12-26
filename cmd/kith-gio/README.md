@@ -14,7 +14,8 @@ top bar (rail toggle, back and forward through the rooms opened, Go to), kithd's
 each row's unread, the room list with faces and counts, the room's header, and a timeline
 of sender runs with their pictures (initials on their hue otherwise, as `faces.ts`), day
 dividers, inline images, scrollback paging, thread summaries, "Message deleted", and files
-as Save buttons (to `~/Downloads`). Video and voice notes play in mpv, a video in a child X
+as Save buttons (to `~/Downloads`). A video shows its network's thumbnail with ▶ over it (WhatsApp, Telegram; ▶ and
+its name elsewhere). Video and voice notes play in mpv, a video in a child X
 window of the Gio window (`mpv --wid`) over its own message, which follows the row as the
 list scrolls and hides while the row is not wholly shown (a thread's video plays in a dock
 over the timeline); the bar's fullscreen button puts it over the whole window, Esc or the
