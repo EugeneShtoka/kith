@@ -3185,8 +3185,10 @@ export type LoadImageRequest = Message<"backend.v1.LoadImageRequest"> & {
   eventId: string;
 
   /**
-   * Above 0, a preview: the image scaled to fit max_side pixels a side, as a JPEG. An
-   * attachment that is no image kithd can read is refused (INVALID_ARGUMENT).
+   * Above 0, a preview: the image scaled to fit max_side pixels a side, as a JPEG. A
+   * video's is its network's thumbnail scaled (WhatsApp's in the message, Telegram's
+   * from its servers), the video never fetched for it. An attachment that is no image
+   * kithd can read, or a video without a thumbnail, is refused (INVALID_ARGUMENT).
    *
    * @generated from field: int32 max_side = 3;
    */

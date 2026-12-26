@@ -223,6 +223,16 @@ func (r *Router) LoadImage(ctx context.Context, roomID domain.RoomID, eventID do
 	return onRoom(r, roomID, "media", func(c Media) ([]byte, error) { return c.LoadImage(ctx, roomID, eventID) })
 }
 
+// LoadThumbnail is a video's thumbnail, as Thumbnails says; nil for every attachment of
+// a network that hands over none.
+func (r *Router) LoadThumbnail(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+	data, err := onRoom(r, roomID, "thumbnails", func(c Thumbnails) ([]byte, error) { return c.LoadThumbnail(ctx, roomID, eventID) })
+	if errors.Is(err, api.ErrNotOnNetwork) {
+		return nil, nil
+	}
+	return data, err
+}
+
 // Members is who is in a room.
 func (r *Router) Members(ctx context.Context, roomID domain.RoomID, limit int) ([]domain.Member, error) {
 	return onRoom(r, roomID, "members", func(c People) ([]domain.Member, error) { return c.Members(ctx, roomID, limit) })

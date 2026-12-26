@@ -182,6 +182,12 @@ type (
 	Media interface {
 		LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error)
 	}
+	// Thumbnails is a network that hands over the thumbnail of a video, the picture its
+	// sender's app or its servers made: nil and no error for an attachment that is no
+	// video, whose own bytes are its picture; domain.ErrNoThumbnail for a video without.
+	Thumbnails interface {
+		LoadThumbnail(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error)
+	}
 	// Encryption says which rooms are end-to-end encrypted. A network without it counts
 	// as encrypting every room: agent scope depends on it and must not widen by omission.
 	Encryption interface {
