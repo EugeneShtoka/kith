@@ -196,6 +196,7 @@ type settingsPage struct {
 	themeNote string
 	// themeFiles is the Theme's import and gallery.
 	themeFiles themeFiles
+	icons      placeIcons
 	list       widget.List
 	done       widget.Clickable
 	find       widget.Clickable
@@ -397,6 +398,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	}
 	u.listClicks(gtx, p)
 	u.themeClicks(ctx, gtx, p)
+	u.iconClicks(ctx, gtx, p)
 	u.bridgeClicks(ctx, gtx, p)
 	u.accountsClicks(ctx, gtx)
 	u.devicesClicks(ctx, gtx)
@@ -561,7 +563,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), slices.Concat(u.windowRows(p), u.themeRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
+	), slices.Concat(u.windowRows(p), u.themeRows(p), u.placeIconRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
 	if picksFiles {
 		rows = append(rows, u.importRows()...)
 	}
