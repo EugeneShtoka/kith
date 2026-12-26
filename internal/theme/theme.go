@@ -118,6 +118,16 @@ func (t Theme) Badge(highlight bool) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(c).Bold(true)
 }
 
+// Count styles an unread count as a pill: Badge (BadgeAlert where highlight) behind
+// it, the count in Text, as the windows draw theirs.
+func (t Theme) Count(highlight bool) lipgloss.Style {
+	c := t.Palette.Badge
+	if highlight {
+		c = t.Palette.BadgeAlert
+	}
+	return lipgloss.NewStyle().Background(c).Foreground(t.Palette.Text).Bold(true)
+}
+
 // SpreadColors returns n sender colors stepped around the hue wheel by the golden
 // ratio, skipping those that look close to any avoid color (e.g. pinned identities):
 // themespec.SenderColors, which the desktop's relay hands its window too.

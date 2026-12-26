@@ -84,8 +84,16 @@ func (m Model) listRow(label rowLabel, badge string, highlight bool, inner int, 
 	}
 	drawn := lead + nameCell(label.name, space-room) + trail
 	pad := strings.Repeat(" ", max(space-ansi.StringWidth(drawn)+1, 0))
-	return marker + style.Render(drawn+pad) +
-		m.theme.OnPaneRow(m.theme.Badge(highlight), selected, active).Render(badge)
+	return marker + style.Render(drawn+pad) + m.countCell(badge, highlight, selected, active)
+}
+
+// countCell draws a row's badge: a count as a pill (Count), a silent tag's "·N" in its
+// tint on the row's fill.
+func (m Model) countCell(badge string, highlight, selected, active bool) string {
+	if strings.HasPrefix(badge, "·") {
+		return m.theme.OnPaneRow(m.theme.Badge(highlight), selected, active).Render(badge)
+	}
+	return m.theme.Count(highlight).Render(badge)
 }
 
 // coloredRow is listRow's row past the marker for a name in its own color: same
@@ -113,7 +121,7 @@ func (m Model) coloredRow(label rowLabel, badge string, highlight bool, inner, s
 	if badge == "" {
 		return row
 	}
-	return row + m.theme.OnPaneRow(m.theme.Badge(highlight), selected, active).Render(badge)
+	return row + m.countCell(badge, highlight, selected, active)
 }
 
 // rowLabel is what a list row says: lead stays on the visual left, name is logical
@@ -133,7 +141,7 @@ func (m Model) groupBadge(g group) (badge string, highlight bool) {
 	if notifications == 0 {
 		return "", false
 	}
-	return fmt.Sprintf("●%d", notifications), highlights > 0
+	return countBadge(notifications), highlights > 0
 }
 
 // railDivider spans the rail's interior width (pane width minus its two border columns).
@@ -182,7 +190,7 @@ func (m Model) roomListLine(r roomRow, inner int, selected, active bool) string 
 	case r.isThread():
 		badge := ""
 		if r.thread.Unread > 0 {
-			badge = fmt.Sprintf("●%d", r.thread.Unread)
+			badge = countBadge(r.thread.Unread)
 		}
 		label := rowLabel{lead: m.prefs.device.Threads.RowMark(), name: m.threadRowLabel(r.thread), color: tint}
 		if m.threadDrafted(r.room.ID, r.thread.Root) {
@@ -219,18 +227,21 @@ const (
 )
 
 // unreadBadge is a room's unread marker and whether it highlights the user. Rooms in a
-// silent tag show "·N" untinted; a room marked unread with nothing new shows "●".
+// silent tag show "·N" untinted; a room marked unread with nothing new shows a pill holding "●".
 func (m Model) unreadBadge(room domain.Room) (badge string, highlight bool) {
 	view := m.unreadView()
 	n, highlights := view.count(room)
 	if n == 0 {
 		if view.marked(room) {
-			return "●", false
+			return " ● ", false
 		}
 		return "", false
 	}
 	if view.silenced(room) {
 		return fmt.Sprintf("·%d", n), false
 	}
-	return fmt.Sprintf("●%d", n), highlights > 0
+	return countBadge(n), highlights > 0
 }
+
+// countBadge is an unread count as its pill says it, padded inside the pill.
+func countBadge(n int) string { return fmt.Sprintf(" %d ", n) }

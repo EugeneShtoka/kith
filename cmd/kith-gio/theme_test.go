@@ -64,15 +64,16 @@ func TestTheModeOffersTheThemeFiles(t *testing.T) {
 	}
 }
 
-// A theme that sets the badge role (cobalt) draws each count on it, in the count's own
-// color; one that does not draws the count on unread or mention.
-func TestABadgeIsDrawnOnTheBadgeRoleWhereSet(t *testing.T) {
+// A badge is a pill of unread or mention with the count in its text color (cobalt: yellow
+// or pink, the count green); a theme that sets the badge role draws every pill in it.
+func TestABadgeIsAPillWithItsCountInTheTextColor(t *testing.T) {
 	shipped, err := config.LoadGUIThemes("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cobalt := themeFrom(config.GUITheme{Mode: "cobalt"}, config.GUITheme{}, shipped, schemeDark)
 	dark := themeFrom(config.GUITheme{Mode: "dark"}, config.GUITheme{}, shipped, schemeDark)
+	badged := themeFrom(config.GUITheme{Mode: "dark", Dark: config.GUIRoles{Badge: "#101010"}}, config.GUITheme{}, shipped, schemeDark)
 	hex := func(s string) color.NRGBA { c, _ := hexColor(s); return c }
 	for _, c := range []struct {
 		name    string
@@ -80,8 +81,10 @@ func TestABadgeIsDrawnOnTheBadgeRoleWhereSet(t *testing.T) {
 		mention bool
 		bg, fg  color.NRGBA
 	}{
-		{"cobalt unread", cobalt, false, hex("#1f4662"), hex("#ffc600")},
-		{"cobalt mention", cobalt, true, hex("#1f4662"), hex("#ff628c")},
+		{"cobalt unread", cobalt, false, hex("#ffc600"), hex("#8ff586")},
+		{"cobalt mention", cobalt, true, hex("#ff628c"), hex("#8ff586")},
+		{"badge role unread", badged, false, hex("#101010"), badged.unreadText},
+		{"badge role mention", badged, true, hex("#101010"), badged.mentionText},
 		{"dark unread", dark, false, dark.unread, dark.unreadText},
 		{"dark mention", dark, true, dark.mention, dark.mentionText},
 	} {

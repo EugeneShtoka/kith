@@ -1,6 +1,6 @@
 # Cobalt: the terminal client's cobalt2 ([tui.theme] preset), for the desktop window.
-# Deep blue, green text, yellow and pink highlights; as there, a badge is its count in
-# yellow or pink. Copy it into your config dir's
+# Deep blue, green text, yellow and pink highlights; as there, a badge is a yellow pill
+# (pink where it names you) with its count in the green text. Copy it into your config dir's
 # themes/ folder under another name to make a theme of your own from it.
 base = "dark"
 accent = "#00aaff"
@@ -15,8 +15,7 @@ mention = "#ff628c"
 bar = "#15232d"
 raised = "#1f4662"
 border = "#0050a4"
-unread_text = "#ffc600"
-mention_text = "#ff628c"
-badge = "#1f4662"
+unread_text = "#8ff586"
+mention_text = "#8ff586"
 focus = "#185294"
 focus_text = "#8ff586"
