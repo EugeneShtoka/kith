@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Colors is the nine roles a theme is made of, as color strings (see Palette in
+// Colors is the ten roles a theme is made of, as color strings (see Palette in
 // internal/theme for what each role colors).
 type Colors struct {
 	Accent        string
@@ -21,6 +21,7 @@ type Colors struct {
 	Cursor        string
 	Badge         string
 	BadgeAlert    string
+	BadgeText     string
 	SelectedBG    string
 	SelectedDimBG string
 }
@@ -49,6 +50,7 @@ func cobalt2() Colors {
 		Cursor:        "#ffc600",
 		Badge:         "#ffc600",
 		BadgeAlert:    "#ff628c",
+		BadgeText:     "#0b3d0b", // a dark green, read on the yellow and the pink
 		SelectedBG:    "#185294",
 		SelectedDimBG: "#0d3a58",
 	}
@@ -63,6 +65,7 @@ func gruvbox() Colors {
 		Cursor:        "#fabd2f", // bright_yellow
 		Badge:         "#fabd2f", // bright_yellow
 		BadgeAlert:    "#fb4934", // bright_red
+		BadgeText:     "#282828", // bg0
 		SelectedBG:    "#504945", // bg2
 		SelectedDimBG: "#3c3836", // bg1
 	}
@@ -77,6 +80,7 @@ func nord() Colors {
 		Cursor:        "#ebcb8b", // nord13
 		Badge:         "#ebcb8b", // nord13
 		BadgeAlert:    "#bf616a", // nord11
+		BadgeText:     "#2e3440", // nord0
 		SelectedBG:    "#434c5e", // nord2
 		SelectedDimBG: "#3b4252", // nord1
 	}
@@ -91,6 +95,7 @@ func terminal() Colors {
 		Cursor:        "11", // bright yellow
 		Badge:         "11", // bright yellow
 		BadgeAlert:    "9",  // bright red
+		BadgeText:     "0",  // black
 		SelectedBG:    "8",  // bright black
 		SelectedDimBG: "0",  // black
 	}
@@ -154,6 +159,8 @@ func roleOf(c *Colors, role string) (*string, bool) {
 		return &c.Badge, true
 	case "badge_alert":
 		return &c.BadgeAlert, true
+	case "badge_text":
+		return &c.BadgeText, true
 	case "selected_bg":
 		return &c.SelectedBG, true
 	case "selected_dim_bg":

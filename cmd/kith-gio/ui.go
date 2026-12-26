@@ -1532,10 +1532,7 @@ func (u *ui) layoutPlaceRow(gtx C, i int) D {
 
 // badge is a count in a pill: red when it holds a mention, else the accent.
 func (u *ui) badge(gtx C, text string, mention bool) D {
-	bg, fg := u.pal.unread, u.pal.unreadText
-	if mention {
-		bg, fg = u.pal.mention, u.pal.mentionText
-	}
+	bg, fg := u.pal.badgeColors(mention)
 	l := material.Caption(u.th, text)
 	l.Color, l.Font.Weight = fg, font.Bold
 	m := op.Record(gtx.Ops)

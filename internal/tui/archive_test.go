@@ -45,8 +45,8 @@ func TestBadgeCountsUnreadMessagesNotNotifications(t *testing.T) {
 
 	m := counting(t, config.Display{})
 	badge, highlight := m.unreadBadge(roomByName(t, m, mx+"!a:x"))
-	if badge != "●3" || !highlight {
-		t.Errorf("muted room badge = %q (highlight %v), want ●3 highlighted", badge, highlight)
+	if badge != countBadge(3) || !highlight {
+		t.Errorf("muted room badge = %q (highlight %v), want 3 highlighted", badge, highlight)
 	}
 
 	// The notifications meaning is still available.

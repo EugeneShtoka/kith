@@ -12,7 +12,7 @@ import (
 	"github.com/EugeneShtoka/kith/internal/themespec"
 )
 
-// Palette holds the nine colors a theme is made of, one per role.
+// Palette holds the ten colors a theme is made of, one per role.
 type Palette struct {
 	// Accent: focused pane frame and title.
 	Accent color.Color
@@ -23,9 +23,11 @@ type Palette struct {
 	Muted color.Color
 	// Cursor: selection marker and composer prompt glyph.
 	Cursor color.Color
-	// Badge is an unread count; BadgeAlert one that highlights you (mention/keyword).
+	// Badge is an unread count; BadgeAlert one that highlights you (mention/keyword);
+	// BadgeText the count on either's pill.
 	Badge      color.Color
 	BadgeAlert color.Color
+	BadgeText  color.Color
 	// SelectedBG fills the cursor row in the focused pane, SelectedDimBG in an unfocused one.
 	SelectedBG    color.Color
 	SelectedDimBG color.Color
@@ -116,6 +118,16 @@ func (t Theme) Badge(highlight bool) lipgloss.Style {
 		c = t.Palette.BadgeAlert
 	}
 	return lipgloss.NewStyle().Foreground(c).Bold(true)
+}
+
+// Count styles an unread count as a pill: Badge (BadgeAlert where highlight) behind
+// it, the count in BadgeText, as the windows draw theirs.
+func (t Theme) Count(highlight bool) lipgloss.Style {
+	c := t.Palette.Badge
+	if highlight {
+		c = t.Palette.BadgeAlert
+	}
+	return lipgloss.NewStyle().Background(c).Foreground(t.Palette.BadgeText).Bold(true)
 }
 
 // SpreadColors returns n sender colors stepped around the hue wheel by the golden

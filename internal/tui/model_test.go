@@ -2233,18 +2233,17 @@ func TestUnreadUpdateBadgesRoom(t *testing.T) {
 	if !ok {
 		t.Fatalf("no row for Alpha:\n%s", rooms)
 	}
-	if !strings.Contains(alpha, "●3") {
+	if !strings.Contains(alpha, countBadge(3)) {
 		t.Errorf("room list missing unread badge for Alpha:\n%s", rooms)
 	}
-	// Columns, not bytes: "●" is three bytes.
-	if before, _, ok0 := strings.Cut(alpha, "●3"); ok0 && ansi.StringWidth(before) != roomsWidth-1-ansi.StringWidth("●3") {
+	if before, _, ok0 := strings.Cut(alpha, countBadge(3)); ok0 && ansi.StringWidth(before) != roomsWidth-1-ansi.StringWidth(countBadge(3)) {
 		t.Errorf("the badge is not against the right edge:\n%q", alpha)
 	}
 	bravo, ok := lineWith(rooms, "Bravo")
 	if !ok {
 		t.Fatalf("no row for Bravo:\n%s", rooms)
 	}
-	if strings.Contains(bravo, "●") {
+	if strings.TrimRight(bravo, " │") != strings.TrimRight(strings.TrimRight(bravo, " │"), "0123456789") {
 		t.Errorf("read room Bravo should carry no badge:\n%s", rooms)
 	}
 }
@@ -2268,10 +2267,16 @@ func TestRailBadgesSumTheGroupsRooms(t *testing.T) {
 	}})
 	m = sized(t, m)
 
-	rail := ansi.Strip(m.renderRail(20))
-	for _, want := range []string{"Work", "●5", "●2", "Quiet"} {
+	raw := m.renderRail(20)
+	rail := ansi.Strip(raw)
+	for _, want := range []string{"Work", "Quiet"} {
 		if !strings.Contains(rail, want) {
 			t.Errorf("rail missing %q:\n%s", want, rail)
+		}
+	}
+	for _, n := range []int{5, 2} {
+		if !strings.Contains(raw, pill(m, n, false)) {
+			t.Errorf("rail missing the count %d:\n%s", n, rail)
 		}
 	}
 	for _, tc := range []struct {
@@ -2312,8 +2317,8 @@ func TestRailBadgeTintsForAHighlight(t *testing.T) {
 		t.Errorf("summed %d highlights, want 1", highlights)
 	}
 	badge, highlight := m.groupBadge(g)
-	if badge != "●4" || !highlight {
-		t.Errorf("badge = (%q, %t), want (\"●4\", true) — the highlight tint", badge, highlight)
+	if badge != countBadge(4) || !highlight {
+		t.Errorf("badge = (%q, %t), want (%q, true) — the highlight tint", badge, highlight, countBadge(4))
 	}
 }
 
@@ -2329,7 +2334,7 @@ func TestRailBadgeSurvivesALongGroupName(t *testing.T) {
 	m = sized(t, m)
 
 	rail := ansi.Strip(m.renderRail(20))
-	if !strings.Contains(rail, "●128") {
+	if !strings.Contains(rail, countBadge(128)) {
 		t.Errorf("the count was clipped away by a long name:\n%s", rail)
 	}
 	for line := range strings.SplitSeq(rail, "\n") {
@@ -2600,4 +2605,9 @@ func TestTheCommandMatchersKnowTheirCommands(t *testing.T) {
 			t.Errorf("%s: not recognized (%s)", name, cmdFunc(c.cmd))
 		}
 	}
+}
+
+// pill is the count n as a list row draws it: its pill, styled.
+func pill(m Model, n int, highlight bool) string {
+	return m.theme.Count(highlight).Render(countBadge(n))
 }
