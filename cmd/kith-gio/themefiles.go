@@ -241,7 +241,14 @@ func everythingExport(pal palette) string {
 		}
 		merged.Set(key, v)
 	}
-	return "# kith's [gui.theme], exported: every device's, with this device's own over it.\n\n" + config.EncodeGUITheme(merged)
+	// Over a config decoded from nothing, Encode writes only what differs from the
+	// defaults: the theme.
+	cfg, err := config.Decode("")
+	if err != nil {
+		panic(err) // the empty config always decodes
+	}
+	cfg.GUI.Theme = merged
+	return config.Encode(cfg)
 }
 
 // fetchGallery is the gallery's themes, from GitHub's listing of its folder.
