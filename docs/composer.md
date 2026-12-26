@@ -169,6 +169,12 @@ Anything after the `|` is the caption. A leading `~` is expanded, and nothing el
 
 To save attachments other people sent, use `s` and `S` on the timeline. The [usage guide](usage.md) covers both.
 
+### Voice notes
+
+In the Gio window and on the phone, the send button turns into a mic while the composer is empty. **Hold it to record, and let go to send.** Slide left before letting go to drop the recording; a tap too short to be a note is dropped too. The recording is mono Opus in Ogg: WhatsApp and Telegram get it as their own voice message, Messenger, Instagram and LinkedIn as a voice clip, and other networks as an audio file named `voice message.ogg`. The phone asks for the microphone the first time; the desktop records with `ffmpeg` from the default PulseAudio or PipeWire input, so ffmpeg must be installed with Opus.
+
+Holding the send button while there are words in the composer opens its menu, whose **Send later** opens the form for a clock time or a delay ([Scheduled messages](#scheduled-messages)).
+
 ## Drafts
 
 **A draft belongs to its room, or to its thread.** If you switch rooms, the composer empties. When you come back, everything is where you left it: your words, the caret, mention pills, the reply target, an edit in progress, and the undo history.

@@ -79,6 +79,7 @@ func marked(text []rune, start, end int, name string) (string, int) {
 
 // composerClicks takes the clicks on the main composer's buttons.
 func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attach *widget.Clickable, root domain.EventID) {
+	u.micEvents(ctx, gtx)
 	if u.held(gtx, &u.sendBtn) && u.aim.editing == "" { // an edit is not sent later
 		u.sendMenu = true
 	}
@@ -105,8 +106,12 @@ func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attac
 
 // layoutComposerActions is the row of icons under the main composer: the formatting bar
 // (formatting ed's selection on a click), Attach, Poll, Emoji and Send, whose menu
-// (Send held) offers Send later.
+// (Send held) offers Send later; the mic in Send's place while the composer is empty,
+// and while recording, the recording's row (voice.go).
 func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clickable) D {
+	if u.voice != nil {
+		return u.layoutRecording(gtx)
+	}
 	gap := layout.Rigid(layout.Spacer{Width: unit.Dp(2)}.Layout)
 	icon := func(btn *widget.Clickable, ic *widget.Icon, name string, on bool) layout.FlexChild {
 		return layout.Rigid(func(gtx C) D { return u.footIcon(gtx, btn, ic, name, on) })
@@ -128,6 +133,9 @@ func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clic
 			})
 		}),
 		layout.Rigid(func(gtx C) D {
+			if u.wantsMic() {
+				return u.layoutMic(gtx)
+			}
 			b := material.IconButton(u.th, &u.sendBtn, sendIcon, "Send")
 			b.Background, b.Color, b.Size, b.Inset = u.pal.accent, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
 			dims := b.Layout(gtx)
