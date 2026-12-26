@@ -193,6 +193,8 @@ type ui struct {
 	laterBtn    widget.Clickable // the Send menu's Send later
 	sendMenu    bool             // Send held: its menu shows over it
 	sendShut    widget.Clickable // a tap anywhere else, closing the menu
+	voice       *voiceRec        // a voice note being recorded, nil when none
+	mic         int              // the mic's tag
 	later       *laterForm       // the Later form, nil when closed
 	markdown    bool             // [composer] markdown: the formatting bar shows
 	formats     formatBar

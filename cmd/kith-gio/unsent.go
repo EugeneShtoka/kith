@@ -4,9 +4,11 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -20,8 +22,9 @@ import (
 // desktop's: sent again as it was, under its transaction ID, so it goes out once.
 type unsent struct {
 	room  domain.RoomID
-	draft domain.Draft // a message; for a file its TxnID only
-	file  string       // the path of a file sent, "" for a message
+	draft domain.Draft  // a message; for a file its TxnID only
+	file  string        // the path of a file sent, "" for a message
+	voice time.Duration // a voice note's length: the file is its recording
 	err   string
 	// busy: sent again, the answer not back yet.
 	busy             bool
@@ -30,6 +33,9 @@ type unsent struct {
 
 // what is the failed send as its line names it: the message's first line, or the file.
 func (s *unsent) what() string {
+	if s.voice > 0 {
+		return "Voice note"
+	}
 	if s.file != "" {
 		return filepath.Base(s.file)
 	}
@@ -54,6 +60,19 @@ func (u *ui) sendFile(ctx context.Context, room domain.RoomID, path string) {
 	u.failedSend(s, err)
 }
 
+// sendVoice sends the recording at path as a voice note length long, and removes it
+// once sent; a failure keeps it to be sent again.
+// shortcut: a failed note dismissed leaves its recording in the media folder (a desktop's
+// runtime dir, the phone's cache), which the system clears; remove it there if they pile up.
+func (u *ui) sendVoice(ctx context.Context, room domain.RoomID, path string, length time.Duration) {
+	s := &unsent{room: room, file: path, voice: length, draft: domain.Draft{TxnID: domain.NewTxnID()}}
+	_, err := u.backend.SendVoice(ctx, room, path, length, s.draft.TxnID)
+	if err == nil {
+		_ = os.Remove(path)
+	}
+	u.failedSend(s, err)
+}
+
 // failedSend keeps s when err says it was not sent.
 func (u *ui) failedSend(s *unsent, err error) {
 	if err == nil {
@@ -71,9 +90,14 @@ func (u *ui) sendAgain(ctx context.Context, s *unsent) {
 	s.busy = true
 	go func() {
 		var err error
-		if s.file != "" {
+		switch {
+		case s.voice > 0:
+			if _, err = u.backend.SendVoice(ctx, s.room, s.file, s.voice, s.draft.TxnID); err == nil {
+				_ = os.Remove(s.file)
+			}
+		case s.file != "":
 			_, err = u.backend.SendFile(ctx, s.room, s.file, filepath.Base(s.file), "", s.draft.TxnID)
-		} else {
+		default:
 			_, err = u.backend.Send(ctx, s.room, s.draft)
 		}
 		u.mu.Lock()
