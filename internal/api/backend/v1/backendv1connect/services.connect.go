@@ -631,7 +631,9 @@ type BackendServiceClient interface {
 	// Phonebook
 	// People lists the phonebook's cards ([phonebook] dir, read by kithd from its own
 	// folder) by name, narrowed by the query as :people narrows it, leaving out everyone
-	// the request's profile hides (people.exclude); and the cards it cannot read.
+	// the request's profile hides (people.exclude); and the cards it cannot read. A query
+	// of words alone also finds people by the names networks give them (the directory):
+	// a person with a card by that card, one with none by their ID and that name.
 	People(context.Context, *connect.Request[v1.PeopleRequest]) (*connect.Response[v1.PeopleResponse], error)
 	// PersonCard is one person's card as the folder holds it now, by their ID, by a card
 	// People listed, or by a room's one person; with every ID kith knows them by and your
@@ -3319,7 +3321,9 @@ type BackendServiceHandler interface {
 	// Phonebook
 	// People lists the phonebook's cards ([phonebook] dir, read by kithd from its own
 	// folder) by name, narrowed by the query as :people narrows it, leaving out everyone
-	// the request's profile hides (people.exclude); and the cards it cannot read.
+	// the request's profile hides (people.exclude); and the cards it cannot read. A query
+	// of words alone also finds people by the names networks give them (the directory):
+	// a person with a card by that card, one with none by their ID and that name.
 	People(context.Context, *connect.Request[v1.PeopleRequest]) (*connect.Response[v1.PeopleResponse], error)
 	// PersonCard is one person's card as the folder holds it now, by their ID, by a card
 	// People listed, or by a room's one person; with every ID kith knows them by and your

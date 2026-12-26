@@ -4170,15 +4170,20 @@ func (x *PeopleRequest) GetQuery() string {
 	return ""
 }
 
-// PersonListed is one card People lists.
+// PersonListed is one card People lists, or a person with no card yet.
 type PersonListed struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Card    string                 `protobuf:"bytes,1,opt,name=card,proto3" json:"card,omitempty"`
-	Aliases []string               `protobuf:"bytes,2,rep,name=aliases,proto3" json:"aliases,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// card is "" for a person with no card yet.
+	Card    string   `protobuf:"bytes,1,opt,name=card,proto3" json:"card,omitempty"`
+	Aliases []string `protobuf:"bytes,2,rep,name=aliases,proto3" json:"aliases,omitempty"`
 	// id_keys are the identifier keys the card holds, in phonebook.IdentifierKeys order.
 	IdKeys []string `protobuf:"bytes,3,rep,name=id_keys,json=idKeys,proto3" json:"id_keys,omitempty"`
 	// matched is each key the query's field terms named, as the card holds it.
-	Matched       []*CardField `protobuf:"bytes,4,rep,name=matched,proto3" json:"matched,omitempty"`
+	Matched []*CardField `protobuf:"bytes,4,rep,name=matched,proto3" json:"matched,omitempty"`
+	// person is, for a person with no card yet, their ID (for PersonCardRequest.person),
+	// and name the name a network gives them.
+	Person        string `protobuf:"bytes,5,opt,name=person,proto3" json:"person,omitempty"`
+	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4239,6 +4244,20 @@ func (x *PersonListed) GetMatched() []*CardField {
 		return x.Matched
 	}
 	return nil
+}
+
+func (x *PersonListed) GetPerson() string {
+	if x != nil {
+		return x.Person
+	}
+	return ""
+}
+
+func (x *PersonListed) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
 }
 
 // UnreadableCard is a card whose front matter kithd cannot read: listed nowhere and
@@ -23077,12 +23096,14 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x03ids\x18\x03 \x03(\v2\x15.backend.v1.CardFieldR\x03ids\x12-\n" +
 	"\x06fields\x18\x04 \x03(\v2\x15.backend.v1.CardFieldR\x06fields\"%\n" +
 	"\rPeopleRequest\x12\x14\n" +
-	"\x05query\x18\x01 \x01(\tR\x05query\"\x86\x01\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\"\xb2\x01\n" +
 	"\fPersonListed\x12\x12\n" +
 	"\x04card\x18\x01 \x01(\tR\x04card\x12\x18\n" +
 	"\aaliases\x18\x02 \x03(\tR\aaliases\x12\x17\n" +
 	"\aid_keys\x18\x03 \x03(\tR\x06idKeys\x12/\n" +
-	"\amatched\x18\x04 \x03(\v2\x15.backend.v1.CardFieldR\amatched\"<\n" +
+	"\amatched\x18\x04 \x03(\v2\x15.backend.v1.CardFieldR\amatched\x12\x16\n" +
+	"\x06person\x18\x05 \x01(\tR\x06person\x12\x12\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\"<\n" +
 	"\x0eUnreadableCard\x12\x12\n" +
 	"\x04card\x18\x01 \x01(\tR\x04card\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"~\n" +
