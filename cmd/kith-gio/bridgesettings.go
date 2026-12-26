@@ -208,25 +208,6 @@ func inForce(s *v1.ConfigSetting) *v1.ConfigValue {
 	return s.GetFallback()
 }
 
-// configWords is a value as the page shows it ("on", "2m", "a, b"), "none" for an empty
-// list or text.
-func configWords(v *v1.ConfigValue) string {
-	switch x := v.GetValue().(type) {
-	case *v1.ConfigValue_Flag:
-		if x.Flag {
-			return "on"
-		}
-		return "off"
-	case *v1.ConfigValue_Number:
-		return strconv.FormatInt(x.Number, 10)
-	case *v1.ConfigValue_Text:
-		return cmp.Or(x.Text, "none")
-	case *v1.ConfigValue_List:
-		return cmp.Or(strings.Join(x.List.GetEntries(), ", "), "none")
-	}
-	return "not set"
-}
-
 // bounds is what a number setting may be, in words ("from 1 to 5"); "" for any.
 func bounds(s *v1.ConfigSetting) string {
 	if s.GetKind() != v1.ConfigSettingKind_CONFIG_SETTING_KIND_NUMBER {
@@ -243,23 +224,38 @@ func bounds(s *v1.ConfigSetting) string {
 	return ""
 }
 
-// settingLine is a setting's default, bounds, whether the default is in force, and
-// whether the bridges disagree on it.
+// settingLine is a setting's bounds and whether the bridges disagree on it; "" for
+// neither.
 func settingLine(s *v1.ConfigSetting) string {
-	line := "No default"
-	if s.GetFallback() != nil {
-		line = "Default: " + configWords(s.GetFallback())
-	}
-	if b := bounds(s); b != "" {
-		line += " · " + b
-	}
-	if s.GetValue() == nil {
-		line += " · in force"
-	}
+	line := bounds(s)
 	if s.GetConflict() {
-		line += conflictNote
+		line = strings.TrimPrefix(line+conflictNote, " · ")
 	}
 	return line
+}
+
+// reflowed is a setting's doc, broken by hand for a terminal's width, for a page that
+// wraps it itself: a paragraph's lines are one, a list item (a line indented by up to
+// four spaces) starts its own and takes in the deeper-indented lines under it, and the
+// spaces that lined up columns are one.
+func reflowed(doc string) string {
+	paras := strings.Split(doc, "\n\n")
+	for i, para := range paras {
+		var lines []string
+		for l := range strings.SplitSeq(para, "\n") {
+			indent := len(l) - len(strings.TrimLeft(l, " "))
+			words := strings.Join(strings.Fields(l), " ")
+			switch {
+			case words == "":
+			case len(lines) > 0 && (indent == 0 || indent > 4):
+				lines[len(lines)-1] += " " + words
+			default:
+				lines = append(lines, words)
+			}
+		}
+		paras[i] = strings.Join(lines, "\n")
+	}
+	return strings.Join(paras, "\n\n")
 }
 
 // typedConfig is what the page sets for a typed entry: a whole number within the
@@ -406,25 +402,39 @@ func (u *ui) bridgeRows(p *settingsPage) []layout.Widget {
 	return rows
 }
 
-// bridgeRow is one setting's rows: its control, its default and Reset, and what it does.
+// bridgeRow is one setting's rows: its control with ? beside it, its bounds and Reset
+// when it has them, and what it does once ? is pressed.
 func (u *ui) bridgeRow(p *settingsPage, s *v1.ConfigSetting) []layout.Widget {
 	r := p.bridge.row(s.GetPath())
-	out := []layout.Widget{u.bridgeControl(p, s, r), func(gtx C) D {
-		cells := []cell{rigid(material.Caption(u.th, settingLine(s)).Layout)}
-		if s.GetValue() != nil {
-			cells = append(cells, rigid(func(gtx C) D {
-				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.reset, "Reset", !p.busy, false) })
-			}))
+	control := u.bridgeControl(p, s, r)
+	out := []layout.Widget{func(gtx C) D {
+		if s.GetDoc() == "" {
+			return control(gtx)
 		}
-		if s.GetDoc() != "" {
-			cells = append(cells, rigid(func(gtx C) D {
-				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.what, "What it does", true, r.showDoc) })
-			}))
-		}
-		return u.row(gtx, cells...)
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, control),
+			layout.Rigid(func(gtx C) D {
+				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.toolbarIcon(gtx, &r.what, helpIcon, "What it does", r.showDoc) })
+			}),
+		)
 	}}
+	line := settingLine(s)
+	if line != "" || s.GetValue() != nil {
+		out = append(out, func(gtx C) D {
+			var cells []cell
+			if line != "" {
+				cells = append(cells, rigid(func(gtx C) D {
+					return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, material.Caption(u.th, line).Layout)
+				}))
+			}
+			if s.GetValue() != nil {
+				cells = append(cells, rigid(func(gtx C) D { return u.button(gtx, &r.reset, "Reset", !p.busy, false) }))
+			}
+			return u.row(gtx, cells...)
+		})
+	}
 	if r.showDoc && s.GetDoc() != "" {
-		out = append(out, u.detail(s.GetDoc()))
+		out = append(out, u.detail(reflowed(s.GetDoc())))
 	}
 	return out
 }
