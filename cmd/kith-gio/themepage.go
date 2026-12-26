@@ -13,8 +13,6 @@ import (
 	"strings"
 
 	"gioui.org/layout"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -180,6 +178,7 @@ type themeRow struct {
 	choices     []widget.Clickable
 	pick        dropdown // the mode's or faces' choices
 	only, reset widget.Clickable
+	picker      colorPicker // a color's: its swatch opens it
 }
 
 // row is key's widgets, made on first use.
@@ -274,6 +273,7 @@ func (u *ui) themeClicks(ctx context.Context, gtx C, p *settingsPage) {
 		if submit, _ := submitted(gtx, &r.field); submit {
 			u.changeTheme(ctx, key, own, strings.TrimSpace(r.field.Text()))
 		}
+		u.pickerClicks(ctx, gtx, key, own, cmp.Or(t.value(key), builtInValue(key), "#808080"), &r.picker)
 		for i := range r.choices {
 			if r.choices[i].Clicked(gtx) {
 				u.changeTheme(ctx, key, own, u.themeChoices(key)[i])
@@ -357,35 +357,38 @@ func (u *ui) themeRows(p *settingsPage) []layout.Widget {
 	rows = append(rows, u.themeChoiceRow(p, t, "mode", "Mode"), u.themeChoiceRow(p, t, "faces", "Faces"))
 	rows = append(rows, u.themeFileRows(p)...)
 	for _, mode := range []string{"light", "dark"} {
-		rows = append(rows, u.detail(strings.ToUpper(mode[:1])+mode[1:]))
-		for _, role := range config.GUIThemeRoles() {
-			rows = append(rows, u.colorRow(p, t, mode+"."+role, role))
+		rows = append(rows, u.heading(strings.ToUpper(mode[:1])+mode[1:]+" colors"))
+		for _, g := range roleGroups {
+			rows = append(rows, u.subheading(g.title))
+			for _, r := range g.roles {
+				rows = append(rows, u.colorRow(p, t, mode+"."+r.role, r.name, r.about))
+			}
 		}
 	}
-	rows = append(rows, u.detail("Accounts"))
+	rows = append(rows, u.heading("Accounts"))
 	shownAccounts := map[string]bool{}
 	for _, a := range p.theme.accounts {
 		key := config.GUIThemeAccounts + "." + string(a.On)
 		shownAccounts[key] = true
-		rows = append(rows, u.colorRow(p, t, key, string(a.Network)+" "+a.Name))
+		rows = append(rows, u.colorRow(p, t, key, string(a.Network)+" "+a.Name, ""))
 	}
 	var people []string
 	for _, key := range slices.Concat(t.shared.GUI.Theme.Keys(), t.own.GUI.Theme.Keys()) {
 		switch {
 		case strings.HasPrefix(key, config.GUIThemeAccounts+".") && !shownAccounts[key]:
 			shownAccounts[key] = true // an account kithd no longer serves
-			rows = append(rows, u.colorRow(p, t, key, strings.TrimPrefix(key, config.GUIThemeAccounts+".")))
+			rows = append(rows, u.colorRow(p, t, key, strings.TrimPrefix(key, config.GUIThemeAccounts+"."), ""))
 		case strings.HasPrefix(key, config.GUIThemePeople+".") && !slices.Contains(people, key):
 			people = append(people, key)
 		}
 	}
 	slices.Sort(people)
-	rows = append(rows, u.detail("People"))
+	rows = append(rows, u.heading("People"))
 	if len(people) == 0 {
 		rows = append(rows, u.detail("None picked."))
 	}
 	for _, key := range people {
-		rows = append(rows, u.colorRow(p, t, key, strings.TrimPrefix(key, config.GUIThemePeople+".")))
+		rows = append(rows, u.colorRow(p, t, key, strings.TrimPrefix(key, config.GUIThemePeople+"."), ""))
 	}
 	return rows
 }
@@ -469,7 +472,7 @@ func (u *ui) themeChoiceRow(p *settingsPage, t themeLayers, key, label string) l
 
 // colorRow is one color of the theme: a swatch of what it draws as, its value's field
 // (#rrggbb; Enter writes it, empty takes it out), "only this device" and Reset.
-func (u *ui) colorRow(p *settingsPage, t themeLayers, key, label string) layout.Widget {
+func (u *ui) colorRow(p *settingsPage, t themeLayers, key, label, about string) layout.Widget {
 	r := p.theme.row(key)
 	value := t.value(key)
 	if value != r.shownValue {
@@ -477,19 +480,34 @@ func (u *ui) colorRow(p *settingsPage, t themeLayers, key, label string) layout.
 		r.field.SetText(value)
 	}
 	drawn := cmp.Or(value, builtInValue(key))
-	return func(gtx C) D {
+	line := func(gtx C) D {
 		cells := []cell{
 			grow(1, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D {
-						size := image.Pt(gtx.Dp(22), gtx.Dp(22))
-						if c, ok := hexColor(drawn); ok {
-							paint.FillShape(gtx.Ops, c, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Op(gtx.Ops))
-						}
-						return D{Size: size}
+						// The swatch opens the picker.
+						return r.picker.open.Layout(gtx, func(gtx C) D {
+							c, ok := hexColor(drawn)
+							if !ok {
+								return D{Size: image.Pt(gtx.Dp(26), gtx.Dp(26))}
+							}
+							return box(gtx, c, 26, 26)
+						})
 					}),
 					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					layout.Flexed(1, material.Body1(u.th, label).Layout),
+					layout.Flexed(1, func(gtx C) D {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(material.Body1(u.th, label).Layout),
+							layout.Rigid(func(gtx C) D {
+								if about == "" {
+									return D{}
+								}
+								l := material.Caption(u.th, about)
+								l.Color = u.pal.muted
+								return l.Layout(gtx)
+							}),
+						)
+					}),
 				)
 			}),
 			rigid(func(gtx C) D {
@@ -498,6 +516,39 @@ func (u *ui) colorRow(p *settingsPage, t themeLayers, key, label string) layout.
 			}),
 		}
 		return u.row(gtx, append(cells, u.themeTail(p, t, key, r)...)...)
+	}
+	return func(gtx C) D {
+		if !r.picker.shown {
+			return line(gtx)
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(line),
+			layout.Rigid(func(gtx C) D { return u.layoutColorPicker(gtx, &r.picker) }),
+		)
+	}
+}
 
+// pickerClicks acts on key's picker: its swatch opens it at drawn, a ready color or Use
+// writes that color where the row writes, Cancel closes it.
+func (u *ui) pickerClicks(ctx context.Context, gtx C, key string, own bool, drawn string, p *colorPicker) {
+	if p.open.Clicked(gtx) {
+		if p.shown {
+			p.shown = false
+		} else {
+			p.start(drawn)
+		}
+	}
+	for i := range p.ready {
+		if p.ready[i].Clicked(gtx) {
+			p.shown = false
+			u.changeTheme(ctx, key, own, swatches[i])
+		}
+	}
+	if p.done.Clicked(gtx) {
+		p.shown = false
+		u.changeTheme(ctx, key, own, p.picked())
+	}
+	if p.cancel.Clicked(gtx) {
+		p.shown = false
 	}
 }
