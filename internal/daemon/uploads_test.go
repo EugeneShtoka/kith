@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -34,6 +35,7 @@ type posted struct {
 	name, caption, txn string
 	data               []byte
 	mode               fs.FileMode
+	voice              time.Duration // a voice note's length; 0 for a file
 }
 
 // receiving is a backend that reads each file it is handed to post, and fails the
@@ -58,6 +60,17 @@ func (b *receiving) SendFile(_ context.Context, room domain.RoomID, path, name, 
 	defer b.mu.Unlock()
 	b.got = append(b.got, posted{room: room, name: name, caption: caption, txn: txn, data: data, mode: info.Mode().Perm()})
 	return "", b.fail
+}
+
+// SendVoice reads the staged recording as SendFile does, keeping its length.
+func (b *receiving) SendVoice(ctx context.Context, room domain.RoomID, path string, length time.Duration, txn string) (domain.EventID, error) {
+	if _, err := b.SendFile(ctx, room, path, "", "", txn); err != nil {
+		return "", err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.got[len(b.got)-1].voice = length
+	return "", nil
 }
 
 // SavePicture reads the staged file as SendFile does; a picture is named by its length.
@@ -508,6 +521,32 @@ func TestAPictureArrivesToBeKept(t *testing.T) {
 	}
 	if got := b.posted(); len(got) != 1 || !bytes.Equal(got[0].data, want) {
 		t.Errorf("the picture's bytes did not arrive whole")
+	}
+	if left := staged(t, staging); len(left) != 0 {
+		t.Errorf("left staged: %v", left)
+	}
+}
+
+// A recording is uploaded as a file is and posted as a voice note its length long, not
+// as a file; a file is still posted as one.
+func TestARecordingArrivesAsAVoiceNote(t *testing.T) {
+	t.Parallel()
+	b := &receiving{}
+	h, staging := uploading(t, b)
+	rng := rand.New(rand.NewPCG(5, 6)) // #nosec G404 -- reproducible
+	path, want := randomFile(t, rng, "rec.ogg", chunk+3)
+	if _, err := h.client().SendVoice(t.Context(), "!r", path, 2500*time.Millisecond, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.client().SendFile(t.Context(), "!r", path, "song.ogg", "", "t2"); err != nil {
+		t.Fatal(err)
+	}
+	got := b.posted()
+	if len(got) != 2 || !bytes.Equal(got[0].data, want) || got[0].voice != 2500*time.Millisecond || got[0].room != "!r" || got[0].txn != "t1" {
+		t.Fatalf("the recording was posted as %+v", got[0])
+	}
+	if got[1].voice != 0 || got[1].name != "song.ogg" {
+		t.Errorf("the file was posted as %+v", got[1])
 	}
 	if left := staged(t, staging); len(left) != 0 {
 		t.Errorf("left staged: %v", left)

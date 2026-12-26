@@ -196,6 +196,19 @@ func (r *Router) SendFile(ctx context.Context, roomID domain.RoomID, path, name,
 	return onRoom(r, roomID, "files", func(c Uploader) (domain.EventID, error) { return c.SendFile(ctx, roomID, path, name, caption, txn) })
 }
 
+// SendVoice posts a recording as a voice note: the network's voice message, or where it
+// has none, an audio file named as voice notes are.
+func (r *Router) SendVoice(ctx context.Context, roomID domain.RoomID, path string, length time.Duration, txn string) (domain.EventID, error) {
+	a, err := r.adapterFor(string(roomID))
+	if err != nil {
+		return "", err
+	}
+	if v, ok := a.(VoiceSender); ok {
+		return v.SendVoice(ctx, roomID, path, length, txn)
+	}
+	return r.SendFile(ctx, roomID, path, domain.VoiceMessage+".ogg", "", txn)
+}
+
 // PollVoters is who chose what in a message's poll.
 func (r *Router) PollVoters(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) (domain.PollVoters, error) {
 	return onRoom(r, roomID, "poll voters", func(c PollReader) (domain.PollVoters, error) { return c.PollVoters(ctx, roomID, eventID) })

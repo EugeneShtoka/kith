@@ -560,6 +560,18 @@ func (r *Remote) SendFile(ctx context.Context, roomID domain.RoomID, path, name,
 	return domain.EventID(resp.GetEventId()), err
 }
 
+// SendVoice sends the recording at path, on this machine, as SendFile sends a file,
+// naming it a voice note length long.
+func (r *Remote) SendVoice(ctx context.Context, roomID domain.RoomID, path string, length time.Duration, txn string) (domain.EventID, error) {
+	id, err := r.upload(ctx, path)
+	if err != nil {
+		return "", fmt.Errorf("send voice note: %w", err)
+	}
+	resp, err := call(ctx, "send voice note", r.c.SendFile,
+		&v1.SendFileRequest{RoomId: string(roomID), UploadId: id, TxnId: txn, VoiceMs: max(1, length.Milliseconds())})
+	return domain.EventID(resp.GetEventId()), err
+}
+
 // SavePicture keeps the image at path, on this machine, as an identity's picture: it is
 // uploaded as SendFile's file is, then SavePicture names the upload.
 func (r *Remote) SavePicture(ctx context.Context, path string) (string, error) {

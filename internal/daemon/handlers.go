@@ -318,8 +318,13 @@ func (s *server) SendFile(ctx context.Context, r *req[v1.SendFileRequest]) (*res
 		return nil, err
 	}
 	defer done()
-	name := cmp.Or(r.Msg.GetName(), own)
-	id, err := s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption(), r.Msg.GetTxnId())
+	var id domain.EventID
+	if ms := r.Msg.GetVoiceMs(); ms > 0 {
+		id, err = s.Backend.SendVoice(ctx, roomID(r.Msg.GetRoomId()), path, time.Duration(ms)*time.Millisecond, r.Msg.GetTxnId())
+	} else {
+		name := cmp.Or(r.Msg.GetName(), own)
+		id, err = s.Backend.SendFile(ctx, roomID(r.Msg.GetRoomId()), path, name, r.Msg.GetCaption(), r.Msg.GetTxnId())
+	}
 	return reply(&v1.SendFileResponse{EventId: string(id)}, err)
 }
 

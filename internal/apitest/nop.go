@@ -98,6 +98,9 @@ func (Nop) Send(context.Context, domain.RoomID, domain.Draft) (domain.EventID, e
 func (Nop) SendFile(context.Context, domain.RoomID, string, string, string, string) (domain.EventID, error) {
 	return "", nil
 }
+func (Nop) SendVoice(context.Context, domain.RoomID, string, time.Duration, string) (domain.EventID, error) {
+	return "", nil
+}
 func (Nop) CachedUnread(context.Context) ([]domain.Unread, error) { return nil, nil }
 func (n Nop) Unread() <-chan domain.Unread                        { return n.Unreads }
 func (Nop) CachedReactions(context.Context, domain.RoomID) ([]domain.Reaction, error) {

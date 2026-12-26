@@ -134,6 +134,10 @@ type (
 	Uploader interface {
 		SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error)
 	}
+	// VoiceSender posts a recording as the network's voice message.
+	VoiceSender interface {
+		SendVoice(ctx context.Context, roomID domain.RoomID, path string, length time.Duration, txn string) (domain.EventID, error)
+	}
 	// Reactor reacts to a message.
 	Reactor interface {
 		SendReaction(ctx context.Context, roomID domain.RoomID, target domain.EventID, key string) error

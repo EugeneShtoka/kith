@@ -202,6 +202,32 @@ func download(ctx context.Context, client *whatsmeow.Client, eventID domain.Even
 // SendFile uploads and sends a file with an optional caption: image, video or audio
 // by type, else a named document.
 func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error) {
+	return a.sendFile(ctx, roomID, path, caption, txn, func(data []byte) (*waE2E.Message, whatsmeow.MediaType) {
+		return fileMessage(name, data, caption)
+	})
+}
+
+// SendVoice sends a recording (Ogg Opus) as a voice message, played in place as the
+// phone's own are.
+func (a *Adapter) SendVoice(ctx context.Context, roomID domain.RoomID, path string, length time.Duration, txn string) (domain.EventID, error) {
+	return a.sendFile(ctx, roomID, path, "", txn, func(data []byte) (*waE2E.Message, whatsmeow.MediaType) {
+		return voiceMessage(data, length), whatsmeow.MediaAudio
+	})
+}
+
+// voiceMessage is a voice message's: WhatsApp plays one only as Ogg Opus, so typed.
+func voiceMessage(data []byte, length time.Duration) *waE2E.Message {
+	mimeType, size := "audio/ogg; codecs=opus", uint64(len(data))
+	seconds := uint32(max(1, (length+time.Second/2)/time.Second)) // #nosec G115 -- a recording's seconds
+	return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+		Mimetype: &mimeType, FileLength: &size, PTT: new(true), Seconds: &seconds,
+	}}
+}
+
+// sendFile uploads the file at path as message makes it from its bytes, and sends it.
+func (a *Adapter) sendFile(ctx context.Context, roomID domain.RoomID, path, caption, txn string,
+	message func(data []byte) (*waE2E.Message, whatsmeow.MediaType),
+) (domain.EventID, error) {
 	if err := a.mayPost(roomID); err != nil {
 		return "", err
 	}
@@ -218,18 +244,18 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 	if err != nil {
 		return "", fmt.Errorf("whatsapp: read %s: %w", path, err)
 	}
-	message, kind := fileMessage(name, data, caption)
+	msg, kind := message(data)
 	up, err := client.Upload(ctx, data, kind)
 	if err != nil {
 		return "", fmt.Errorf("whatsapp: upload %s: %w", filepath.Base(path), err)
 	}
-	withUpload(message, up)
-	a.withTimer(ctx, roomID, message)
-	resp, err := client.SendMessage(ctx, chat, message, whatsmeow.SendRequestExtra{ID: messageIDFor(client, txn)})
+	withUpload(msg, up)
+	a.withTimer(ctx, roomID, msg)
+	resp, err := client.SendMessage(ctx, chat, msg, whatsmeow.SendRequestExtra{ID: messageIDFor(client, txn)})
 	if err != nil {
 		return "", fmt.Errorf("whatsapp: send %s to %s: %w", filepath.Base(path), roomID, err)
 	}
-	media, source := attachment(message)
+	media, source := attachment(msg)
 	sent := domain.Message{
 		ID:     domain.EventID(domain.NativeID(domain.ProtocolWhatsApp, account.Digits, resp.ID)),
 		RoomID: roomID, Sender: domain.NativePerson(domain.ProtocolWhatsApp, selfOf(client).pn.String()),
@@ -245,7 +271,7 @@ func (a *Adapter) SendFile(ctx context.Context, roomID domain.RoomID, path, name
 			a.onRoomsChanged()
 		}
 		a.keepSource(ctx, sent, source)
-		a.keepExpiry(ctx, sent, timerOf(message))
+		a.keepExpiry(ctx, sent, timerOf(msg))
 	}
 	emit(a, a.messages, sent)
 	return sent.ID, nil
