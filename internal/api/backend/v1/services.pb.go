@@ -5232,7 +5232,11 @@ type SendFileRequest struct {
 	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	// txn_id identifies the send, so sending it twice delivers it once; empty sends it
 	// as a new message.
-	TxnId         string `protobuf:"bytes,5,opt,name=txn_id,json=txnId,proto3" json:"txn_id,omitempty"`
+	TxnId string `protobuf:"bytes,5,opt,name=txn_id,json=txnId,proto3" json:"txn_id,omitempty"`
+	// voice_ms, above 0, makes the file (Ogg Opus) a voice note this many milliseconds
+	// long, sent as the network's voice message where it has one; name and caption are
+	// then not used.
+	VoiceMs       int64 `protobuf:"varint,6,opt,name=voice_ms,json=voiceMs,proto3" json:"voice_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5300,6 +5304,13 @@ func (x *SendFileRequest) GetTxnId() string {
 		return x.TxnId
 	}
 	return ""
+}
+
+func (x *SendFileRequest) GetVoiceMs() int64 {
+	if x != nil {
+		return x.VoiceMs
+	}
+	return 0
 }
 
 type SendFileResponse struct {
@@ -23161,13 +23172,14 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\"\x13\n" +
-	"\x11PutUploadResponse\"\x8c\x01\n" +
+	"\x11PutUploadResponse\"\xa7\x01\n" +
 	"\x0fSendFileRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\tupload_id\x18\x02 \x01(\tR\buploadId\x12\x18\n" +
 	"\acaption\x18\x03 \x01(\tR\acaption\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x15\n" +
-	"\x06txn_id\x18\x05 \x01(\tR\x05txnId\"-\n" +
+	"\x06txn_id\x18\x05 \x01(\tR\x05txnId\x12\x19\n" +
+	"\bvoice_ms\x18\x06 \x01(\x03R\avoiceMs\"-\n" +
 	"\x10SendFileResponse\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\"c\n" +
 	"\x11SendTypingRequest\x12\x17\n" +

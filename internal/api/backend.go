@@ -187,6 +187,8 @@ type Timeline interface {
 	// (Slack's excepted); empty sends a new message. The ID is the sent message's, as
 	// Send's is.
 	SendFile(ctx context.Context, roomID domain.RoomID, path, name, caption, txn string) (domain.EventID, error)
+	// SendVoice posts the recording at path (Ogg Opus), length long, as a voice note.
+	SendVoice(ctx context.Context, roomID domain.RoomID, path string, length time.Duration, txn string) (domain.EventID, error)
 }
 
 // Unread is per-room unread state, as a cache read and a live stream.
