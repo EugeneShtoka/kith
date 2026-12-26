@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 
 	"gioui.org/app"
 	"gioui.org/font"
@@ -66,6 +68,29 @@ func startProxy(string) {}
 
 // followScheme follows the desktop portal's color-scheme.
 func followScheme(ctx context.Context) (scheme, <-chan scheme) { return followPortal(ctx) }
+
+// saveFile asks the desktop portal for a folder and writes data there as name, leaving a
+// file of that name already there alone; it returns the path written.
+func saveFile(ctx context.Context, name string, data []byte) (string, error) {
+	home, _ := os.UserHomeDir()
+	dir, err := filedialog.Folder(ctx, "Export to", home)
+	if err != nil {
+		return "", fmt.Errorf("choosing the folder: %w", err) // ErrCanceled still tells
+	}
+	path := filepath.Join(dir, name)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the folder the person picked
+	if err != nil {
+		return "", fmt.Errorf("writing %s: %w", path, err)
+	}
+	if _, err = f.Write(data); err != nil {
+		_ = f.Close()
+		return "", fmt.Errorf("writing %s: %w", path, err)
+	}
+	if err = f.Close(); err != nil {
+		return "", fmt.Errorf("writing %s: %w", path, err)
+	}
+	return path, nil
+}
 
 // openURI hands href to xdg-open, which opens it in the desktop's browser or mail app.
 func openURI(href string) error {

@@ -27,6 +27,10 @@ type palette struct {
 	shared, own config.GUITheme
 	themes      map[string]config.GUIThemeFile
 	scheme      scheme
+	// mode is the mode drawn, light or dark; drawn, each role's color as drawn, by its
+	// name (config.GUIThemeRoles), one with none left out: what Export theme writes.
+	mode  string
+	drawn map[string]string
 }
 
 // scheme is the desktop's color scheme, as its portal says (org.freedesktop.appearance
@@ -96,14 +100,16 @@ func themeFrom(shared, own config.GUITheme, themes map[string]config.GUIThemeFil
 	if !named {
 		file = themes[mode]
 	}
+	pick := func(name string) string {
+		for _, v := range []string{get(mode + "." + name), file.Role(name), builtIn[mode][name]} {
+			if _, ok := hexColor(v); ok {
+				return v
+			}
+		}
+		return ""
+	}
 	role := func(name string) color.NRGBA {
-		if c, ok := hexColor(get(mode + "." + name)); ok {
-			return c
-		}
-		if c, ok := hexColor(file.Role(name)); ok {
-			return c
-		}
-		c, _ := hexColor(builtIn[mode][name])
+		c, _ := hexColor(pick(name))
 		return c
 	}
 	p := palette{
@@ -114,6 +120,12 @@ func themeFrom(shared, own config.GUITheme, themes map[string]config.GUIThemeFil
 		focus: role("focus"), focusText: role("focus_text"), lost: role("lost"), waiting: role("waiting"),
 		pictures: get("faces") != "initials",
 		shared:   shared, own: own, themes: themes, scheme: s,
+		mode: mode, drawn: map[string]string{},
+	}
+	for _, name := range config.GUIThemeRoles() {
+		if v := pick(name); v != "" {
+			p.drawn[name] = v
+		}
 	}
 	for _, h := range builtInHues[mode] {
 		c, _ := hexColor(h)
