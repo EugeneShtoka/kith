@@ -31,6 +31,8 @@ var (
 	// The desktop toolbar's pages.
 	settingsIcon = mustIcon(icons.ActionSettings)
 	peopleIcon   = mustIcon(icons.SocialPeople)
+	// A setting's What it does.
+	helpIcon = mustIcon(icons.ActionHelpOutline)
 )
 
 func mustIcon(data []byte) *widget.Icon {
