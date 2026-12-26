@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 
 	emoji "eliasnaur.com/font/noto/emoji/color"
+	"eliasnaur.com/font/roboto/robotobold"
 	"gioui.org/app"
 	"gioui.org/font"
 	"gioui.org/font/opentype"
@@ -41,18 +42,26 @@ import (
 const faces = "Roboto, Noto Sans Hebrew, Noto Sans Symbols, sans-serif, kith emoji, emoji"
 
 // ownFonts is the bitmap Noto Color Emoji Gio's module carries (Emoji 15.0), as "kith
-// emoji", not the name of the phone's own.
+// emoji", not the name of the phone's own; and Roboto Bold, since the phone's Roboto is
+// one variable font Gio draws at its default weight only, so bold text (a badge's count,
+// an unread room) would draw regular.
 // shortcut: emoji newer than 15.0 are blank; draw COLRv1, or a newer bitmap font, then.
 func ownFonts() []font.FontFace {
+	var out []font.FontFace
+	if bold, err := opentype.Parse(robotobold.TTF); err != nil {
+		log.Printf("the bold font: %v", err)
+	} else {
+		out = append(out, font.FontFace{Font: font.Font{Typeface: "Roboto", Weight: font.Bold}, Face: bold})
+	}
 	ff, err := opentype.ParseCollection(emoji.TTF)
 	if err != nil {
 		log.Printf("the emoji font: %v", err)
-		return nil
+		return out
 	}
 	for i := range ff {
 		ff[i].Font.Typeface = "kith emoji"
 	}
-	return ff
+	return append(out, ff...)
 }
 
 // picksFiles: Android has no XDG portal to choose a file through, so Settings leaves out
