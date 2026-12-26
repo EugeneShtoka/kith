@@ -95,15 +95,16 @@ func (u *ui) layoutComposerActions(gtx C, attach *widget.Clickable) D {
 			}
 			return u.button(gtx, &u.laterBtn, "Later", true, u.later != nil)
 		}),
-		layout.Flexed(1, layout.Spacer{}.Layout),
-		layout.Rigid(func(gtx C) D {
+		layout.Flexed(1, func(gtx C) D { // what is left after Send, so a narrow phone cuts this short
 			marker := u.marker(u.spells[&u.composer])
 			if marker == "" {
-				return D{}
+				return D{Size: gtx.Constraints.Min}
 			}
-			l := material.Caption(u.th, "⌂ "+marker) // the completion model on this machine
-			l.Color = u.pal.muted
-			return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, l.Layout)
+			return layout.E.Layout(gtx, func(gtx C) D {
+				l := material.Caption(u.th, "⌂ "+marker) // the completion model on this machine
+				l.Color, l.MaxLines = u.pal.muted, 1
+				return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(8)}.Layout(gtx, l.Layout)
+			})
 		}),
 		layout.Rigid(func(gtx C) D { return u.accentButton(gtx, &u.sendBtn, "Send") }),
 	)

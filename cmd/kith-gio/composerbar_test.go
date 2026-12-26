@@ -3,8 +3,14 @@
 package main
 
 import (
+	"image"
 	"testing"
 	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget"
 )
 
 // The formatting bar wraps the selection as the desktop's does (markup.test.ts), in
@@ -52,6 +58,26 @@ func TestLaterReadsAsAtAndIn(t *testing.T) {
 		at, wrong := laterRead(tc.in, tc.when, now)
 		if !at.Equal(tc.want) || (wrong != "") != tc.wantWrong {
 			t.Errorf("in %v %q = %v, %q; want %v, wrong %v", tc.in, tc.when, at, wrong, tc.want, tc.wantWrong)
+		}
+	}
+}
+
+// On a phone the row under the composer is narrower than its buttons and the model's
+// note together: Send keeps its width and the note is cut to one line, so the row
+// stands as high as on a wide window rather than Send's letters going one per line.
+func TestSendKeepsItsWidthOnANarrowPhone(t *testing.T) {
+	u, _, _ := phoneUI(t)
+	u.spells = map[*widget.Editor]*spelling{&u.composer: {model: modelAsk{refused: true}}}
+	attach := new(widget.Clickable)
+	height := func(width int) int {
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Constraints{Max: image.Pt(width, 500)}}
+		return u.layoutComposerActions(gtx, attach).Size.Y
+	}
+	wide := height(1000)
+	for _, w := range []int{360, 320} {
+		if got := height(w); got != wide {
+			t.Errorf("at %dpx the row is %dpx high, on a wide window %dpx", w, got, wide)
 		}
 	}
 }
