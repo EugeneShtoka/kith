@@ -397,7 +397,8 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
   preview of every picture in those messages, at most 320 pixels a side, newest first,
   until `[cache] previews_max_mb` (256 by default), past which the oldest go first; a
   picture the bridge cannot read as one has none.
-  Offline, the window shows a picture's preview in its place. Once the bridge
+  Offline, the desktop window, the Gio window and Android show a picture's preview in its
+  place (the Gio window until the room is opened again). Once the bridge
   has not answered for 10 seconds, the clients here read that copy: the rooms open, the
   timeline scrolls back as far as the copy holds, search finds what the copy holds, and
   anything that needs the bridge (sending, history older than the copy, a person's
