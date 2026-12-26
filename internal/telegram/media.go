@@ -92,9 +92,12 @@ type photoSize struct {
 }
 
 // largest is a photo's largest size, the one kith downloads.
-func largest(photo *tg.Photo) (photoSize, bool) {
+func largest(photo *tg.Photo) (photoSize, bool) { return largestOf(photo.Sizes) }
+
+// largestOf is the largest of sizes that is downloaded, not inlined.
+func largestOf(sizes []tg.PhotoSizeClass) (photoSize, bool) {
 	var best photoSize
-	for _, s := range photo.Sizes {
+	for _, s := range sizes {
 		var size photoSize
 		switch s := s.(type) {
 		case *tg.PhotoSize:
@@ -151,28 +154,69 @@ func mediaLabel(media tg.MessageMediaClass) string {
 	return "[attachment]"
 }
 
-// LoadImage refetches the message for a fresh file reference and downloads its media.
-func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+// refetched is the message with an attachment, fetched again for a fresh file reference.
+func (a *Adapter) refetched(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) (*tg.Message, chat, error) {
 	ch, err := a.chatOf(ctx, roomID)
 	if err != nil {
-		return nil, err
+		return nil, chat{}, err
 	}
 	id, ok := messageNumber(roomID, eventID)
 	if !ok {
-		return nil, fmt.Errorf("telegram: %s is no message of %s", eventID, roomID)
+		return nil, chat{}, fmt.Errorf("telegram: %s is no message of %s", eventID, roomID)
 	}
 	m, _, err := a.fetchRaw(ctx, ch, id)
 	if err != nil {
-		return nil, fmt.Errorf("telegram: fetch %s: %w", eventID, err)
+		return nil, chat{}, fmt.Errorf("telegram: fetch %s: %w", eventID, err)
 	}
 	msg, ok := m.(*tg.Message)
 	if !ok {
-		return nil, fmt.Errorf("telegram: %s has no attachment kith can load", eventID)
+		return nil, chat{}, fmt.Errorf("telegram: %s has no attachment kith can load", eventID)
+	}
+	return msg, ch, nil
+}
+
+// LoadImage refetches the message for a fresh file reference and downloads its media.
+func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+	msg, ch, err := a.refetched(ctx, roomID, eventID)
+	if err != nil {
+		return nil, err
 	}
 	loc, ok := fileLocation(msg.Media)
 	if !ok {
 		return nil, fmt.Errorf("telegram: %s has no attachment kith can load", eventID)
 	}
+	return downloadFrom(ctx, ch, eventID, loc)
+}
+
+// LoadThumbnail is a video's thumbnail, the largest Telegram's servers keep of it; nil
+// for another attachment.
+func (a *Adapter) LoadThumbnail(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+	msg, ch, err := a.refetched(ctx, roomID, eventID)
+	if err != nil {
+		return nil, err
+	}
+	m, _ := msg.Media.(*tg.MessageMediaDocument)
+	if m == nil {
+		return nil, nil
+	}
+	doc, ok := m.Document.(*tg.Document)
+	if !ok {
+		return nil, nil
+	}
+	if media, _ := document(doc); !media.IsVideo() {
+		return nil, nil
+	}
+	size, ok := largestOf(doc.Thumbs)
+	if !ok {
+		return nil, fmt.Errorf("telegram: %s: %w", eventID, domain.ErrNoThumbnail)
+	}
+	return downloadFrom(ctx, ch, eventID, &tg.InputDocumentFileLocation{
+		ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference, ThumbSize: size.kind,
+	})
+}
+
+// downloadFrom downloads what is at loc.
+func downloadFrom(ctx context.Context, ch chat, eventID domain.EventID, loc tg.InputFileLocationClass) ([]byte, error) {
 	var out bytes.Buffer
 	if _, err := downloader.NewDownloader().Download(ch.conn.client.API(), loc).Stream(ctx, &out); err != nil {
 		return nil, fmt.Errorf("telegram: download the attachment of %s: %w", eventID, err)

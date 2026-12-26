@@ -7508,8 +7508,10 @@ type LoadImageRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	RoomId  string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	EventId string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
-	// Above 0, a preview: the image scaled to fit max_side pixels a side, as a JPEG. An
-	// attachment that is no image kithd can read is refused (INVALID_ARGUMENT).
+	// Above 0, a preview: the image scaled to fit max_side pixels a side, as a JPEG. A
+	// video's is its network's thumbnail scaled (WhatsApp's in the message, Telegram's
+	// from its servers), the video never fetched for it. An attachment that is no image
+	// kithd can read, or a video without a thumbnail, is refused (INVALID_ARGUMENT).
 	MaxSide       int32 `protobuf:"varint,3,opt,name=max_side,json=maxSide,proto3" json:"max_side,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
