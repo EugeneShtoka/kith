@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"image"
 	"net"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,9 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/layout"
+
+	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
 // fakeMPV is mpv's IPC socket: it answers every command, the end reached as ended says,
@@ -159,4 +163,35 @@ func pausedAfter(p *player) bool {
 	p.talk.Lock()
 	defer p.talk.Unlock()
 	return p.paused.Load()
+}
+
+// A video playing in its row goes over the box the row drew, moved by the rows drawn
+// above it and the list's offset, and out of sight while that box is not wholly inside
+// the timeline: half under its top edge, or its row not drawn at all.
+func TestAVideoInItsRowGoesOverItsBoxOnlyWhileWhollyShown(t *testing.T) {
+	tl := &timeline{
+		msgs:  []domain.Message{{ID: "$a"}, {ID: "$v"}, {ID: "$c"}},
+		shown: []int{0, 1, 2},
+		state: map[domain.EventID]*msgState{"$v": {videoAt: image.Pt(40, 30), videoSize: image.Pt(320, 180)}},
+	}
+	heights := map[int]int{0: 100, 1: 260, 2: 80}
+	view := image.Rect(0, 0, 800, 600)
+	for _, c := range []struct {
+		name string
+		pos  layout.Position
+		want image.Rectangle
+	}{
+		{"under the row above it", layout.Position{First: 0, Count: 3}, image.Rect(40, 130, 360, 310)},
+		{"scrolled to its own row", layout.Position{First: 1, Offset: 20, Count: 2}, image.Rect(40, 10, 360, 190)},
+		{"half under the top edge", layout.Position{First: 1, Offset: 100, Count: 2}, image.Rectangle{}},
+		{"its row not drawn", layout.Position{First: 2, Count: 1}, image.Rectangle{}},
+	} {
+		tl.list.Position = c.pos
+		if got := tl.videoBox("$v", heights, view); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	if got := tl.videoBox("$v", heights, image.Rect(0, 0, 800, 200)); got != (image.Rectangle{}) {
+		t.Errorf("past the bottom edge: %v, want none", got)
+	}
 }

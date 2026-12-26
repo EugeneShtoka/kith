@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
+	"gioui.org/app"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
@@ -17,11 +18,13 @@ import (
 
 // The dock's bar.
 var (
-	playIcon  = mustIcon(icons.AVPlayArrow)
-	pauseIcon = mustIcon(icons.AVPause)
-	stopIcon  = mustIcon(icons.AVStop)
-	soundIcon = mustIcon(icons.AVVolumeUp)
-	muteIcon  = mustIcon(icons.AVVolumeOff)
+	playIcon   = mustIcon(icons.AVPlayArrow)
+	pauseIcon  = mustIcon(icons.AVPause)
+	stopIcon   = mustIcon(icons.AVStop)
+	fullIcon   = mustIcon(icons.NavigationFullscreen)
+	unfullIcon = mustIcon(icons.NavigationFullscreenExit)
+	soundIcon  = mustIcon(icons.AVVolumeUp)
+	muteIcon   = mustIcon(icons.AVVolumeOff)
 )
 
 // player is one attachment playing: on a desktop in mpv, a video in a child X window of
@@ -36,7 +39,10 @@ type player struct {
 	win   *child // the video's X window; nil for a voice note, or before the first frame
 	at    image.Rectangle
 	video bool
-	speed float64 // what it plays at, as the keys set it
+	// inRow is a video of the main timeline, which plays in its message's row rather than
+	// the dock; full is any video over the whole window, fullscreen.
+	inRow, full bool
+	speed       float64 // what it plays at, as the keys set it
 	// paused is what the last play/pause left, for the dock's button; it still says
 	// playing once a recording has played to its end, where the button plays it again.
 	paused atomic.Bool
@@ -72,7 +78,8 @@ func nextSpeed(s float64) float64 {
 // play fetches m's attachment and starts it once the next frame places it.
 func (u *ui) play(ctx context.Context, m domain.Message) {
 	u.stopLocked()
-	p := &player{msg: m, video: videoWindow && m.Media.Type == domain.MediaVideo, speed: u.device.Display.Media.Audio.PlaySpeed(), volume: 1}
+	video := videoWindow && m.Media.Type == domain.MediaVideo
+	p := &player{msg: m, video: video, inRow: video && isMain(m), speed: u.device.Display.Media.Audio.PlaySpeed(), volume: 1}
 	u.player = p
 	u.volume.Value = 1
 	go func() {
@@ -122,6 +129,13 @@ func (u *ui) place(r image.Rectangle) {
 	if !p.video {
 		if !p.running() {
 			p.err = p.start("--no-video")
+		}
+		return
+	}
+	if r.Empty() { // its row scrolled out of sight: the picture goes out of the window too
+		if p.win != nil && !p.at.Empty() {
+			p.win.move(image.Rectangle{Min: image.Pt(-p.at.Dx()-1, -p.at.Dy()-1), Max: image.Pt(-1, -1)})
+			p.at = image.Rectangle{}
 		}
 		return
 	}
@@ -213,6 +227,50 @@ func (u *ui) setVolume(p *player, v float64, dragging bool) {
 	u.tell(p, [][]any{{"set_property", "volume", v * 100}})
 }
 
+// setFull puts p's video over the whole window and the window fullscreen, or back.
+func (u *ui) setFull(p *player, full bool) {
+	p.full = full
+	if full {
+		u.w.Option(app.Fullscreen.Option())
+	} else {
+		u.w.Option(app.Windowed.Option())
+	}
+}
+
+// leaveFull takes Esc out of fullscreen, ahead of what it does elsewhere.
+func (u *ui) leaveFull(name string) bool {
+	p := u.player
+	if p == nil || !p.full || name != "esc" {
+		return false
+	}
+	u.setFull(p, false)
+	return true
+}
+
+// videoBox is where the playing video's row drew its box last, in the list's
+// coordinates, from the rows the list drew; empty when id's row was not drawn or its box
+// is not wholly inside view (scrolled past, or under the timeline's edge).
+func (t *timeline) videoBox(id domain.EventID, heights map[int]int, view image.Rectangle) image.Rectangle {
+	pos := t.list.Position
+	y := -pos.Offset
+	for k := pos.First; k < pos.First+pos.Count && k < len(t.shown); k++ {
+		if t.msgs[t.shown[k]].ID != id {
+			y += heights[k]
+			continue
+		}
+		st := t.state[id]
+		if st == nil || st.videoSize == (image.Point{}) {
+			break
+		}
+		at := st.videoAt.Add(image.Pt(0, y))
+		if r := (image.Rectangle{Min: at, Max: at.Add(st.videoSize)}); r.In(view) {
+			return r
+		}
+		break
+	}
+	return image.Rectangle{}
+}
+
 // speedLabel is the dock's speed button: how fast it plays.
 func speedLabel(s float64) string { return strconv.FormatFloat(s, 'f', -1, 64) + "×" }
 
@@ -223,6 +281,9 @@ func (u *ui) stopLocked() {
 		return
 	}
 	u.player = nil
+	if p.full {
+		u.w.Option(app.Windowed.Option())
+	}
 	p.end()
 	if p.win != nil {
 		p.win.close()

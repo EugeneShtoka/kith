@@ -39,9 +39,10 @@ func (p *player) running() bool { return p.mpv != nil }
 
 func (p *player) start(arg string) error {
 	p.ipc = p.file + ".sock"
-	// Not bound to a context: stopLocked kills it.
+	// Not bound to a context: stopLocked kills it. --input-vo-keyboard=no leaves the keys
+	// pressed over the video to the Gio window, Esc out of fullscreen among them.
 	// #nosec G204 -- mpv with fixed flags, the window's own temp file and its socket beside it
-	p.mpv = exec.CommandContext(context.Background(), "mpv", "--no-terminal", "--keep-open=yes", "--input-ipc-server="+p.ipc,
+	p.mpv = exec.CommandContext(context.Background(), "mpv", "--no-terminal", "--keep-open=yes", "--input-vo-keyboard=no", "--input-ipc-server="+p.ipc,
 		"--speed="+strconv.FormatFloat(p.speed, 'f', -1, 64), arg, p.file)
 	if err := p.mpv.Start(); err != nil {
 		return fmt.Errorf("start mpv: %w", err)

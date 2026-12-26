@@ -43,6 +43,8 @@ type msgState struct {
 	// rowsY, bodyY and bodyAt count where each part goes while it is laid out.
 	textAt, textSize, bodyAt image.Point
 	rowsY, bodyY             int
+	// videoAt and videoSize are the box a video playing in it was drawn in last.
+	videoAt, videoSize image.Point
 }
 
 var bareURL = regexp.MustCompile(`https?://[^\s<>"]+`)
