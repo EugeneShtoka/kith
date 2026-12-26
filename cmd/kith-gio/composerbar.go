@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"image/color"
 	"regexp"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
@@ -22,10 +24,27 @@ import (
 // picker, putting its emoji at the caret) and Later, a form sending the words at a clock
 // time or after a delay, read as /at and /in are (Later.tsx).
 
-// markup is a formatting bar button: what it puts in, and its face.
-type markup struct{ name, face string }
+// markup is a formatting bar button: what it puts in, its name and its icon.
+type markup struct {
+	name, label string
+	icon        *widget.Icon
+}
 
-var markups = []markup{{"bold", "B"}, {"italic", "I"}, {"code", "</>"}, {"link", "🔗"}}
+var markups = []markup{
+	{"bold", "Bold", mustIcon(icons.EditorFormatBold)},
+	{"italic", "Italic", mustIcon(icons.EditorFormatItalic)},
+	{"code", "Code", mustIcon(icons.ActionCode)},
+	{"link", "Link", mustIcon(icons.ContentLink)},
+}
+
+// The icons of the main composer's other buttons.
+var (
+	attachIcon = mustIcon(icons.EditorAttachFile)
+	pollIcon   = mustIcon(icons.SocialPoll)
+	emojiIcon  = mustIcon(icons.EditorInsertEmoticon)
+	laterIcon  = mustIcon(icons.ActionSchedule)
+	sendIcon   = mustIcon(icons.ContentSend)
+)
 
 // around is what bold, italic and code wrap a selection in.
 var around = map[string]string{"bold": "**", "italic": "*", "code": "`"}
@@ -76,25 +95,23 @@ func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attac
 	}
 }
 
-// layoutComposerActions is the row under the main composer: Attach, Poll, Emoji, Later
-// (not while editing: an edit is not sent later) and Send.
-func (u *ui) layoutComposerActions(gtx C, attach *widget.Clickable) D {
-	gap := layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.button(gtx, attach, "Attach", true, false) }),
-		gap,
-		layout.Rigid(func(gtx C) D { return u.button(gtx, &u.pollBtn, "Poll", true, u.asking != nil) }),
-		gap,
-		layout.Rigid(func(gtx C) D {
-			return u.button(gtx, &u.emojiBtn, "Emoji", true, u.picking != nil && u.picking.target == "")
-		}),
-		gap,
-		layout.Rigid(func(gtx C) D {
-			if u.aim.editing != "" {
-				return D{}
-			}
-			return u.button(gtx, &u.laterBtn, "Later", true, u.later != nil)
-		}),
+// layoutComposerActions is the row of icons under the main composer: the formatting bar
+// (formatting ed's selection on a click), Attach, Poll, Emoji, Later (not while
+// editing: an edit is not sent later) and Send.
+func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clickable) D {
+	gap := layout.Rigid(layout.Spacer{Width: unit.Dp(2)}.Layout)
+	icon := func(btn *widget.Clickable, ic *widget.Icon, name string, on bool) layout.FlexChild {
+		return layout.Rigid(func(gtx C) D { return u.footIcon(gtx, btn, ic, name, on) })
+	}
+	children := u.formatButtons(gtx, ed, gap)
+	children = append(children,
+		icon(attach, attachIcon, "Attach", false), gap,
+		icon(&u.pollBtn, pollIcon, "Poll", u.asking != nil), gap,
+		icon(&u.emojiBtn, emojiIcon, "Emoji", u.picking != nil && u.picking.target == ""))
+	if u.aim.editing == "" {
+		children = append(children, gap, icon(&u.laterBtn, laterIcon, "Later", u.later != nil))
+	}
+	children = append(children,
 		layout.Flexed(1, func(gtx C) D { // what is left after Send, so a narrow phone cuts this short
 			marker := u.marker(u.spells[&u.composer])
 			if marker == "" {
@@ -106,23 +123,38 @@ func (u *ui) layoutComposerActions(gtx C, attach *widget.Clickable) D {
 				return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(8)}.Layout(gtx, l.Layout)
 			})
 		}),
-		layout.Rigid(func(gtx C) D { return u.accentButton(gtx, &u.sendBtn, "Send") }),
-	)
+		layout.Rigid(func(gtx C) D {
+			b := material.IconButton(u.th, &u.sendBtn, sendIcon, "Send")
+			b.Background, b.Color, b.Size, b.Inset = u.pal.accent, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
+			return b.Layout(gtx)
+		}))
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// footIcon is an icon of the composer's foot, drawn on its band (an on one on the
+// selection color), the size of the toolbar's.
+func (u *ui) footIcon(gtx C, btn *widget.Clickable, ic *widget.Icon, name string, on bool) D {
+	b := material.IconButton(u.th, btn, ic, name)
+	b.Background, b.Color, b.Size, b.Inset = color.NRGBA{}, u.pal.text, unit.Dp(18), layout.UniformInset(unit.Dp(5))
+	if on {
+		b.Background = u.pal.selection
+	}
+	return b.Layout(gtx)
 }
 
 // formatBar is the formatting bar's buttons, by markup.
 type formatBar map[string]*widget.Clickable
 
-// layoutFormatBar draws the formatting bar over the composer, and formats ed's selection
-// on a click.
-func (u *ui) layoutFormatBar(gtx C, ed *widget.Editor) D {
+// formatButtons are the formatting bar's icons while [composer] markdown is on, each
+// followed by gap, and formats ed's selection on a click.
+func (u *ui) formatButtons(gtx C, ed *widget.Editor, gap layout.FlexChild) []layout.FlexChild {
 	if !u.markdown {
-		return D{}
+		return nil
 	}
 	if u.formats == nil {
 		u.formats = formatBar{}
 	}
-	children := make([]layout.FlexChild, 0, 2*len(markups))
+	children := make([]layout.FlexChild, 0, 2*len(markups)+9)
 	for _, m := range markups {
 		btn := u.formats[m.name]
 		if btn == nil {
@@ -138,12 +170,9 @@ func (u *ui) layoutFormatBar(gtx C, ed *widget.Editor) D {
 			u.focus = ed
 		}
 		children = append(children,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, btn, m.face, true, false) }),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(4)}.Layout))
+			layout.Rigid(func(gtx C) D { return u.footIcon(gtx, btn, m.icon, m.label, false) }), gap)
 	}
-	return layout.Inset{Bottom: unit.Dp(4)}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
-	})
+	return children
 }
 
 // laterForm is the Later form while it is open: at a clock time, or in (after) a delay.

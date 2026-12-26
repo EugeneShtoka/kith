@@ -2200,15 +2200,15 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 	box := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
-				var rows []layout.FlexChild
+				words := layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}
 				if attach != nil {
-					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutFormatBar(gtx, ed) }))
+					words.Left = unit.Dp(10) // the words start where the first icon under them does
 				}
-				rows = append(rows, layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, next.ghost, hint) })
-				}))
+				rows := []layout.FlexChild{layout.Rigid(func(gtx C) D {
+					return words.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, next.ghost, hint) })
+				})}
 				if attach != nil {
-					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerActions(gtx, attach) }))
+					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerFoot(gtx, ed, attach) }))
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 			})
@@ -2248,22 +2248,6 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		}))
 }
 
-// accentButton is the window's one call to action, in the accent.
-func (u *ui) accentButton(gtx C, btn *widget.Clickable, label string) D {
-	return btn.Layout(gtx, func(gtx C) D {
-		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: unit.Dp(14), Right: unit.Dp(14), Top: unit.Dp(5), Bottom: unit.Dp(5)}.Layout(gtx, func(gtx C) D {
-			l := material.Body2(u.th, label)
-			l.Color, l.Font.Weight = u.pal.focusText, font.Bold
-			return l.Layout(gtx)
-		})
-		call := m.Stop()
-		paint.FillShape(gtx.Ops, u.pal.accent, clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(6)).Op(gtx.Ops))
-		call.Add(gtx.Ops)
-		return dims
-	})
-}
-
 // attach asks for a file and sends it under its own name.
 func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 	path, err := chooseFile(ctx, "Attach a file")
@@ -2279,6 +2263,20 @@ func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 
 // submit sends what ed holds into root ("" for the main timeline): as a reply or an
 // edit when one is pending in ed.
+// layoutComposerFoot is the icons under the main composer's words on a band of the bar's
+// color, out to the field's border (field's insets) under a line in the border's.
+func (u *ui) layoutComposerFoot(gtx C, ed *widget.Editor, attach *widget.Clickable) D {
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Top: unit.Dp(5)}.Layout(gtx, func(gtx C) D { return u.layoutComposerActions(gtx, ed, attach) })
+	call := m.Stop()
+	side, r := gtx.Dp(8), gtx.Dp(6)
+	band := image.Rect(-side, 0, dims.Size.X+side, dims.Size.Y+gtx.Dp(5))
+	paint.FillShape(gtx.Ops, u.pal.bar, clip.RRect{Rect: band, SE: r, SW: r}.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Min: band.Min, Max: image.Pt(band.Max.X, gtx.Dp(1))}.Op())
+	call.Add(gtx.Ops)
+	return dims
+}
+
 func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID) {
 	body := strings.TrimSpace(ed.Text())
 	if body == "" {

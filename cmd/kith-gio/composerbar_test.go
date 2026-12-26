@@ -72,7 +72,7 @@ func TestSendKeepsItsWidthOnANarrowPhone(t *testing.T) {
 	height := func(width int) int {
 		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Constraints{Max: image.Pt(width, 500)}}
-		return u.layoutComposerActions(gtx, attach).Size.Y
+		return u.layoutComposerActions(gtx, &u.composer, attach).Size.Y
 	}
 	wide := height(1000)
 	for _, w := range []int{360, 320} {
