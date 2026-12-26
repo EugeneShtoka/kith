@@ -541,7 +541,9 @@ they said** lists their messages in the profile's rooms, by every ID kith knows 
 by, in the search pane; **Your conversation** opens your DM with them.
 
 **People**, at the top, lists every card, as `:people` does: typing narrows it by name
-and aliases, and a field term (`role:attorney`) by the cards' fields. Choosing one
+and aliases, and a field term (`role:attorney`) by the cards' fields. Typed words also
+find people by the names their networks give them, someone with no card yet listed
+by that name and opened as "no card yet". Choosing one
 opens the card. In the switcher (ctrl+K), a field term lists the people whose card
 meets it after the rooms; choosing one opens your conversation with them, else their
 card.

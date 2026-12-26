@@ -235,6 +235,15 @@ func (u *ui) openPerson(ctx context.Context, whom *v1.PersonCardRequest, name st
 	}()
 }
 
+// openListed opens the card People listed, or a person with no card yet by their ID.
+func (u *ui) openListed(ctx context.Context, p *v1.PersonListed) {
+	if p.GetCard() == "" {
+		u.openPerson(ctx, &v1.PersonCardRequest{Person: p.GetPerson()}, p.GetName())
+		return
+	}
+	u.openPerson(ctx, &v1.PersonCardRequest{Card: p.GetCard()}, p.GetCard())
+}
+
 // closePerson puts the card away; the People list under it, if up, takes the keys back.
 func (u *ui) closePerson() {
 	u.person = nil
@@ -381,7 +390,7 @@ func (u *ui) peopleKey(ctx context.Context, path string) bool {
 		l.at = max(0, min(len(l.people)-1, l.at+1))
 	case "nav.open", "picker.accept":
 		if l.at < len(l.people) {
-			u.openPerson(ctx, &v1.PersonCardRequest{Card: l.people[l.at].GetCard()}, l.people[l.at].GetCard())
+			u.openListed(ctx, l.people[l.at])
 		}
 	case "picker.filter":
 		l.focused = false
@@ -426,8 +435,7 @@ func (u *ui) layoutPeople(ctx context.Context, gtx C) {
 		}
 	}
 	if submit && l.at < len(l.people) {
-		p := l.people[l.at]
-		u.openPerson(ctx, &v1.PersonCardRequest{Card: p.GetCard()}, p.GetCard())
+		u.openListed(ctx, l.people[l.at])
 	}
 	u.layoutCard(gtx, &l.close, &l.card, func(gtx C) D {
 		rows := []layout.FlexChild{
@@ -464,7 +472,7 @@ func (u *ui) layoutPeople(ctx context.Context, gtx C) {
 }
 
 // layoutListed is one card People lists: its name, its aliases, and the keys the query
-// matched and the identifiers it holds.
+// matched and the identifiers it holds; or a person with no card yet, by their name.
 func (u *ui) layoutListed(gtx C, p *v1.PersonListed) D {
 	var keys []string
 	for _, m := range p.GetMatched() {
@@ -473,7 +481,10 @@ func (u *ui) layoutListed(gtx C, p *v1.PersonListed) D {
 	if ids := p.GetIdKeys(); len(ids) > 0 {
 		keys = append(keys, strings.Join(ids, " · "))
 	}
-	rows := []layout.FlexChild{layout.Rigid(material.Body1(u.th, p.GetCard()).Layout)}
+	if p.GetCard() == "" {
+		keys = append(keys, "no card yet")
+	}
+	rows := []layout.FlexChild{layout.Rigid(material.Body1(u.th, cmp.Or(p.GetCard(), p.GetName())).Layout)}
 	for _, line := range []string{strings.Join(p.GetAliases(), ", "), strings.Join(keys, " · ")} {
 		if line != "" {
 			l := material.Caption(u.th, line)

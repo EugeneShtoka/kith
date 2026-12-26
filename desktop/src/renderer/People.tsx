@@ -57,15 +57,15 @@ export function PeopleDialog({ list, covered, session }: { list: ListView; cover
         {people !== undefined && people.length > 0 && (
           <ul className="people-rows" aria-label="Cards">
             {people.map((p) => (
-              <li key={p.card}>
+              <li key={p.card || p.person}>
                 <button
                   type="button"
                   onClick={() => {
-                    session.openPerson({ card: p.card }, p.card);
+                    session.openPerson(p.card ? { card: p.card } : { person: p.person }, p.card || p.name);
                   }}
                 >
                   <span className="person-name" dir="auto">
-                    {p.card}
+                    {p.card || p.name}
                   </span>
                   {p.aliases.length > 0 && (
                     <span className="detail" dir="auto">
