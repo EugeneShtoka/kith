@@ -2201,20 +2201,14 @@ func (u *ui) layoutEditor(ctx context.Context, gtx C, ed *widget.Editor, attach 
 		next = u.offerAt(ed.Text(), caret, s)
 	}
 	u.walkKeys(ctx, gtx, ed, s, next)
+	words := func(gtx C) D { return u.layoutWords(gtx, ed, s, next.ghost, hint) }
 	box := func(gtx C) D {
+		if attach != nil {
+			return u.layoutMainComposer(gtx, ed, attach, words)
+		}
 		return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
 			return u.field(gtx, func(gtx C) D {
-				words := layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}
-				if attach != nil {
-					words.Left = unit.Dp(10) // the words start where the first icon under them does
-				}
-				rows := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-					return words.Layout(gtx, func(gtx C) D { return u.layoutWords(gtx, ed, s, next.ghost, hint) })
-				})}
-				if attach != nil {
-					rows = append(rows, layout.Rigid(func(gtx C) D { return u.layoutComposerFoot(gtx, ed, attach) }))
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+				return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(6)}.Layout(gtx, words)
 			})
 		})
 	}
@@ -2267,16 +2261,31 @@ func (u *ui) attach(ctx context.Context, room domain.RoomID) {
 
 // submit sends what ed holds into root ("" for the main timeline): as a reply or an
 // edit when one is pending in ed.
-// layoutComposerFoot is the icons under the main composer's words on a band of the bar's
-// color, out to the field's border (field's insets) under a line in the border's.
-func (u *ui) layoutComposerFoot(gtx C, ed *widget.Editor, attach *widget.Clickable) D {
+// layoutMainComposer is the main composer across the whole bottom of its pane, edge to
+// edge as a phone's messengers have it: the words on the field's color under a line in
+// the border's, and the icons under them on a band of the bar's color under another.
+func (u *ui) layoutMainComposer(gtx C, ed *widget.Editor, attach *widget.Clickable, words layout.Widget) D {
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			// the words start where the first icon under them does
+			return u.band(gtx, u.pal.raised, layout.Inset{Left: unit.Dp(18), Right: unit.Dp(8), Top: unit.Dp(9), Bottom: unit.Dp(6)}, words)
+		}),
+		layout.Rigid(func(gtx C) D {
+			return u.band(gtx, u.pal.bar, layout.UniformInset(unit.Dp(5)), func(gtx C) D {
+				return layout.Inset{Left: unit.Dp(3), Right: unit.Dp(3)}.Layout(gtx, func(gtx C) D { return u.layoutComposerActions(gtx, ed, attach) })
+			})
+		}))
+}
+
+// band is w inside in, on a full-width fill of bg under a line in the border's color.
+func (u *ui) band(gtx C, bg color.NRGBA, in layout.Inset, w layout.Widget) D {
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Top: unit.Dp(5)}.Layout(gtx, func(gtx C) D { return u.layoutComposerActions(gtx, ed, attach) })
+	dims := in.Layout(gtx, w)
 	call := m.Stop()
-	side, r := gtx.Dp(8), gtx.Dp(6)
-	band := image.Rect(-side, 0, dims.Size.X+side, dims.Size.Y+gtx.Dp(5))
-	paint.FillShape(gtx.Ops, u.pal.bar, clip.RRect{Rect: band, SE: r, SW: r}.Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Min: band.Min, Max: image.Pt(band.Max.X, gtx.Dp(1))}.Op())
+	dims.Size.X = gtx.Constraints.Max.X
+	paint.FillShape(gtx.Ops, bg, clip.Rect{Max: dims.Size}.Op())
+	paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Max: image.Pt(dims.Size.X, gtx.Dp(1))}.Op())
 	call.Add(gtx.Ops)
 	return dims
 }
