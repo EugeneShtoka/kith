@@ -63,3 +63,33 @@ func TestTheModeOffersTheThemeFiles(t *testing.T) {
 		t.Fatalf("the mode offers %v, want %v", got, want)
 	}
 }
+
+// A theme that sets the badge role (cobalt) draws each count on it, in the count's own
+// color; one that does not draws the count on unread or mention.
+func TestABadgeIsDrawnOnTheBadgeRoleWhereSet(t *testing.T) {
+	shipped, err := config.LoadGUIThemes("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cobalt := themeFrom(config.GUITheme{Mode: "cobalt"}, config.GUITheme{}, shipped, schemeDark)
+	dark := themeFrom(config.GUITheme{Mode: "dark"}, config.GUITheme{}, shipped, schemeDark)
+	hex := func(s string) color.NRGBA { c, _ := hexColor(s); return c }
+	for _, c := range []struct {
+		name    string
+		p       palette
+		mention bool
+		bg, fg  color.NRGBA
+	}{
+		{"cobalt unread", cobalt, false, hex("#1f4662"), hex("#ffc600")},
+		{"cobalt mention", cobalt, true, hex("#1f4662"), hex("#ff628c")},
+		{"dark unread", dark, false, dark.unread, dark.unreadText},
+		{"dark mention", dark, true, dark.mention, dark.mentionText},
+	} {
+		if bg, fg := c.p.badgeColors(c.mention); bg != c.bg || fg != c.fg {
+			t.Errorf("%s: %v on %v, want %v on %v", c.name, fg, bg, c.fg, c.bg)
+		}
+		if bg, fg := c.p.badgeColors(c.mention); bg == fg {
+			t.Errorf("%s: the count is the color of its ground, %v", c.name, bg)
+		}
+	}
+}
