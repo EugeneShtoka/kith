@@ -246,8 +246,8 @@ func TestATypedEntryIsTakenByItsKind(t *testing.T) {
 	if line := settingLine(number); !strings.Contains(line, conflictNote) || !strings.Contains(line, "from 1 to 50") {
 		t.Errorf("a conflicted number's line: %q", line)
 	}
-	if line := settingLine(settings[0]); line != "Default: on · in force" {
-		t.Errorf("a toggle at its default: %q", line)
+	if line := settingLine(settings[0]); line != "" {
+		t.Errorf("a toggle with no bounds or conflict: %q", line)
 	}
 }
 
@@ -300,5 +300,21 @@ func TestSameConfigValues(t *testing.T) {
 		if sameConfig(tc.a, tc.b) != tc.same || sameConfig(tc.b, tc.a) != tc.same {
 			t.Errorf("%v and %v: same %v", tc.a, tc.b, !tc.same)
 		}
+	}
+}
+
+// A doc broken by hand for a terminal reads as paragraphs and list items on a page that
+// wraps it: the hand breaks and the column spaces go, a blank line and an item stay.
+func TestASettingsDocIsReflowed(t *testing.T) {
+	doc := "What a badge counts, and what makes a room unread to a tag's `unread` (every device\n" +
+		"alike, since kithd builds the rail):\n\n" +
+		"  messages      — what you have not read, from the local cache (default)\n" +
+		"  notifications — what your push rules would have notified you about, as the\n" +
+		"                  homeserver counts it (a muted room badges nothing)"
+	want := "What a badge counts, and what makes a room unread to a tag's `unread` (every device alike, since kithd builds the rail):\n\n" +
+		"messages — what you have not read, from the local cache (default)\n" +
+		"notifications — what your push rules would have notified you about, as the homeserver counts it (a muted room badges nothing)"
+	if got := reflowed(doc); got != want {
+		t.Errorf("reflowed:\n%s\nwant:\n%s", got, want)
 	}
 }
