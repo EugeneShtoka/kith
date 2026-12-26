@@ -107,6 +107,12 @@ func (r *Remote) ThemeFiles(ctx context.Context) (map[string]config.GUIThemeFile
 	return out, nil
 }
 
+// SaveThemeFile has the daemon write text as the theme file name.
+func (r *Remote) SaveThemeFile(ctx context.Context, name string, text []byte) error {
+	_, err := call(ctx, "save the theme", r.c.SaveThemeFile, &v1.SaveThemeFileRequest{Name: name, Text: string(text)})
+	return err
+}
+
 // UpdateConfig has the daemon write cfg, made on revision base, and returns the new
 // revision; api.ErrConfigMoved if the file changed since.
 func (r *Remote) UpdateConfig(ctx context.Context, base string, cfg config.Config) (string, error) {

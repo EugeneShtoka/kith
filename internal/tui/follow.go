@@ -411,8 +411,9 @@ func (m Model) handleChanged(msg changedMsg) (Model, tea.Cmd) {
 			cmds = append(cmds, m.readVotersCmd(m.aimedAt.vote))
 		}
 		return m, tea.Batch(cmds...)
-	case domain.ChangeStarred, domain.ChangeHidden:
-		// For a proxy's kept search; the terminal searches kithd itself.
+	case domain.ChangeStarred, domain.ChangeHidden, domain.ChangeThemeFiles:
+		// For a proxy's kept search and the graphical windows' themes; the terminal
+		// searches kithd itself and draws no theme files.
 	case domain.ChangeMessages:
 		// The message stream could not resume: what arrived meanwhile is read from the
 		// cache instead.

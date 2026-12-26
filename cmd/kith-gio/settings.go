@@ -194,12 +194,14 @@ type settingsPage struct {
 	bridge    bridgeView
 	sizes     [len(fontSizes)]widget.Clickable
 	themeNote string
-	list      widget.List
-	done      widget.Clickable
-	find      widget.Clickable
-	channels  widget.Clickable              // Android's settings for the app's notifications
-	btns      map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
-	drops     map[string]*dropdown          // each word's, the text size's and each read rule's send
+	// themeFiles is the Theme's import and gallery.
+	themeFiles themeFiles
+	list       widget.List
+	done       widget.Clickable
+	find       widget.Clickable
+	channels   widget.Clickable              // Android's settings for the app's notifications
+	btns       map[string][]widget.Clickable // each setting's: a flag's one, a word's each choice
+	drops      map[string]*dropdown          // each word's, the text size's and each read rule's send
 
 	ruleSend    [][3]widget.Clickable
 	ruleDrop    []widget.Clickable

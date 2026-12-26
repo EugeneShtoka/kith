@@ -129,6 +129,9 @@ func (s *Streams) StarredChanged() { s.changes.broadcast(change{what: domain.Cha
 // HiddenChanged tells every attached client that whom a profile hides changed.
 func (s *Streams) HiddenChanged() { s.changes.broadcast(change{what: domain.ChangeHidden}) }
 
+// ThemeFilesChanged tells every attached client that a theme file was saved.
+func (s *Streams) ThemeFilesChanged() { s.changes.broadcast(change{what: domain.ChangeThemeFiles}) }
+
 // railChanged tells the clients running in profile that its rail changed.
 func (s *Streams) railChanged(profile string) {
 	s.changes.broadcast(change{what: domain.ChangeRail, profile: profile})

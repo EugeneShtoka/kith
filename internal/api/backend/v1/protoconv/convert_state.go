@@ -483,6 +483,7 @@ var changes = map[domain.Change]v1.Change{
 	domain.ChangeBackupWarning: v1.Change_CHANGE_BACKUP_WARNING,
 	domain.ChangeStarred:       v1.Change_CHANGE_STARRED,
 	domain.ChangeHidden:        v1.Change_CHANGE_HIDDEN,
+	domain.ChangeThemeFiles:    v1.Change_CHANGE_THEME_FILES,
 }
 
 // ChangeToProto converts what changed in the daemon.

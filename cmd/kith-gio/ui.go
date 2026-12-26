@@ -680,6 +680,8 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 		go u.offerLanguages(ctx, false)
 	case domain.ChangeBackupWarning:
 		go u.readBackupWarning(ctx)
+	case domain.ChangeThemeFiles:
+		go u.readThemeFiles(ctx)
 	default: // read and dropped: the window does not follow the others yet
 	}
 }
