@@ -65,7 +65,7 @@ func TestTheModeOffersTheThemeFiles(t *testing.T) {
 }
 
 // A badge is a pill of unread or mention with the count in its text color (cobalt: yellow
-// or pink, the count green); a theme that sets the badge role draws every pill in it.
+// or pink, the count dark green); a theme that sets the badge role draws every pill in it.
 func TestABadgeIsAPillWithItsCountInTheTextColor(t *testing.T) {
 	shipped, err := config.LoadGUIThemes("")
 	if err != nil {
@@ -81,8 +81,8 @@ func TestABadgeIsAPillWithItsCountInTheTextColor(t *testing.T) {
 		mention bool
 		bg, fg  color.NRGBA
 	}{
-		{"cobalt unread", cobalt, false, hex("#ffc600"), hex("#8ff586")},
-		{"cobalt mention", cobalt, true, hex("#ff628c"), hex("#8ff586")},
+		{"cobalt unread", cobalt, false, hex("#ffc600"), hex("#0b3d0b")},
+		{"cobalt mention", cobalt, true, hex("#ff628c"), hex("#0b3d0b")},
 		{"badge role unread", badged, false, hex("#101010"), badged.unreadText},
 		{"badge role mention", badged, true, hex("#101010"), badged.mentionText},
 		{"dark unread", dark, false, dark.unread, dark.unreadText},
