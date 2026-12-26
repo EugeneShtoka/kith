@@ -190,9 +190,11 @@ type ui struct {
 	asking      *pollForm            // the poll form, nil when closed
 	pollBtn     widget.Clickable
 	emojiBtn    widget.Clickable
-	laterBtn    widget.Clickable
-	later       *laterForm // the Later form, nil when closed
-	markdown    bool       // [composer] markdown: the formatting bar shows
+	laterBtn    widget.Clickable // the Send menu's Send later
+	sendMenu    bool             // Send held: its menu shows over it
+	sendShut    widget.Clickable // a tap anywhere else, closing the menu
+	later       *laterForm       // the Later form, nil when closed
+	markdown    bool             // [composer] markdown: the formatting bar shows
 	formats     formatBar
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
 	phone       phone // that layout's state

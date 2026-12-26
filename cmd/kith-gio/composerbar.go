@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"image"
 	"image/color"
 	"regexp"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -42,7 +44,6 @@ var (
 	attachIcon = mustIcon(icons.EditorAttachFile)
 	pollIcon   = mustIcon(icons.SocialPoll)
 	emojiIcon  = mustIcon(icons.EditorInsertEmoticon)
-	laterIcon  = mustIcon(icons.ActionSchedule)
 	sendIcon   = mustIcon(icons.ContentSend)
 )
 
@@ -78,8 +79,14 @@ func marked(text []rune, start, end int, name string) (string, int) {
 
 // composerClicks takes the clicks on the main composer's buttons.
 func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attach *widget.Clickable, root domain.EventID) {
-	if u.sendBtn.Clicked(gtx) {
+	if u.held(gtx, &u.sendBtn) && u.aim.editing == "" { // an edit is not sent later
+		u.sendMenu = true
+	}
+	if u.tapped(gtx, &u.sendBtn) {
 		u.submit(ctx, ed, root)
+	}
+	if u.sendShut.Clicked(gtx) {
+		u.sendMenu = false
 	}
 	if u.pollBtn.Clicked(gtx) {
 		u.togglePoll()
@@ -88,6 +95,7 @@ func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attac
 		u.picking = &picker{}
 	}
 	if u.laterBtn.Clicked(gtx) {
+		u.sendMenu = false
 		u.toggleLater()
 	}
 	if attach.Clicked(gtx) {
@@ -96,8 +104,8 @@ func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attac
 }
 
 // layoutComposerActions is the row of icons under the main composer: the formatting bar
-// (formatting ed's selection on a click), Attach, Poll, Emoji, Later (not while
-// editing: an edit is not sent later) and Send.
+// (formatting ed's selection on a click), Attach, Poll, Emoji and Send, whose menu
+// (Send held) offers Send later.
 func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clickable) D {
 	gap := layout.Rigid(layout.Spacer{Width: unit.Dp(2)}.Layout)
 	icon := func(btn *widget.Clickable, ic *widget.Icon, name string, on bool) layout.FlexChild {
@@ -107,14 +115,10 @@ func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clic
 	children = append(children,
 		icon(attach, attachIcon, "Attach", false), gap,
 		icon(&u.pollBtn, pollIcon, "Poll", u.asking != nil), gap,
-		icon(&u.emojiBtn, emojiIcon, "Emoji", u.picking != nil && u.picking.target == ""))
-	if u.aim.editing == "" {
-		children = append(children, gap, icon(&u.laterBtn, laterIcon, "Later", u.later != nil))
-	}
-	children = append(children,
+		icon(&u.emojiBtn, emojiIcon, "Emoji", u.picking != nil && u.picking.target == ""),
 		layout.Flexed(1, func(gtx C) D { // what is left after Send, so a narrow phone cuts this short
 			marker := u.marker(u.spells[&u.composer])
-			if marker == "" {
+			if marker == "" || u.narrow && marker == "not ready" { // a phone has no room to say no model runs
 				return D{Size: gtx.Constraints.Min}
 			}
 			return layout.E.Layout(gtx, func(gtx C) D {
@@ -126,9 +130,35 @@ func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clic
 		layout.Rigid(func(gtx C) D {
 			b := material.IconButton(u.th, &u.sendBtn, sendIcon, "Send")
 			b.Background, b.Color, b.Size, b.Inset = u.pal.accent, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
-			return b.Layout(gtx)
+			dims := b.Layout(gtx)
+			if u.sendMenu {
+				u.layoutSendMenu(gtx, dims.Size)
+			}
+			return dims
 		}))
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// layoutSendMenu draws Send's menu over everything, its right edge on Send's (size) and
+// its bottom just above it, and under it a catch of a tap anywhere else, which closes it.
+func (u *ui) layoutSendMenu(gtx C, send image.Point) {
+	m := op.Record(gtx.Ops)
+	far := 1 << 20
+	catch := op.Offset(image.Pt(-far/2, -far/2)).Push(gtx.Ops)
+	whole := gtx
+	whole.Constraints = layout.Exact(image.Pt(far, far))
+	u.sendShut.Layout(whole, func(gtx C) D { return D{Size: gtx.Constraints.Min} })
+	catch.Pop()
+	rec := op.Record(gtx.Ops)
+	menu := u.field(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = 0
+		return u.button(gtx, &u.laterBtn, "Send later", true, u.later != nil)
+	})
+	rows := rec.Stop()
+	at := op.Offset(image.Pt(send.X-menu.Size.X, -menu.Size.Y-gtx.Dp(6))).Push(gtx.Ops)
+	rows.Add(gtx.Ops)
+	at.Pop()
+	op.Defer(gtx.Ops, m.Stop())
 }
 
 // footIcon is an icon of the composer's foot, drawn on its band (an on one on the
