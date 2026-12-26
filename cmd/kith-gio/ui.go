@@ -212,6 +212,7 @@ type timeline struct {
 	threadBtns   map[domain.EventID]*widget.Clickable
 	next         string // the page before msgs; "" when the room's start is loaded
 	loading      bool
+	err          string                             // why the room's messages did not load; "" when they did
 	marked       domain.EventID                     // the newest message a receipt was sent for
 	threadMarked domain.EventID                     // and the open thread's newest reply
 	threads      map[domain.EventID][]domain.Thread // by the message each hangs beneath
@@ -499,12 +500,12 @@ func (u *ui) fill(ctx context.Context, room domain.RoomID) {
 	u.mu.Unlock()
 	cached, err := u.backend.CachedTimeline(ctx, room)
 	if err != nil {
-		u.fail(fmt.Errorf("cached timeline: %w", err))
+		log.Printf("cached timeline: %v", err)
 	}
 	u.merge(ctx, room, cached)
-	page, err := u.backend.Timeline(ctx, room, "", pageSize)
-	if err != nil {
-		u.fail(fmt.Errorf("timeline: %w", err))
+	page, ok := u.newestPage(ctx, room)
+	if !ok {
+		return // said in the room
 	}
 	u.merge(ctx, room, page.Messages)
 	u.loadThreads(ctx, room)
@@ -523,11 +524,63 @@ func (u *ui) fill(ctx context.Context, room domain.RoomID) {
 	u.w.Invalidate()
 }
 
+// newestPage reads room's newest page; false when it did not load, the room saying why.
+// Out of reach (kith-proxy holding no answer, or still starting held) is asked again
+// while the room stays open: the proxy goes live within seconds of the bridge
+// answering. The window stays usable meanwhile.
+func (u *ui) newestPage(ctx context.Context, room domain.RoomID) (domain.TimelinePage, bool) {
+	page, err := u.backend.Timeline(ctx, room, "", pageSize)
+	for err != nil && u.loadFailed(room, fmt.Errorf("timeline: %w", err)) && connect.CodeOf(err) == connect.CodeUnavailable {
+		select {
+		case <-ctx.Done():
+			return page, false
+		case <-time.After(timelineRetry):
+		}
+		if !u.stillOpen(room) {
+			return page, false
+		}
+		page, err = u.backend.Timeline(ctx, room, "", pageSize)
+	}
+	if err != nil {
+		return page, false
+	}
+	u.mu.Lock()
+	if u.timeline.room == room {
+		u.timeline.err = ""
+	}
+	u.mu.Unlock()
+	return page, true
+}
+
+// timelineRetry is how long a room whose messages are out of reach waits to ask again.
+const timelineRetry = 5 * time.Second
+
+// loadFailed says on room's timeline, when it is still the one open, why its messages
+// did not load; false once another room is open.
+func (u *ui) loadFailed(room domain.RoomID, err error) bool {
+	log.Printf("%s: %v", room, err)
+	u.mu.Lock()
+	defer u.w.Invalidate()
+	defer u.mu.Unlock()
+	if u.timeline.room != room {
+		return false
+	}
+	u.timeline.err = err.Error()
+	return true
+}
+
+// stillOpen is whether room is the one open.
+func (u *ui) stillOpen(room domain.RoomID) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.timeline.room == room
+}
+
 // older fetches the limit messages before the oldest shown, keeping the view where it is.
 func (u *ui) older(ctx context.Context, room domain.RoomID, from string, limit int) {
 	page, err := u.backend.Timeline(ctx, room, from, limit)
 	if err != nil {
-		u.fail(fmt.Errorf("older: %w", err))
+		u.loadFailed(room, fmt.Errorf("older messages: %w", err)) // loading stays: reopening asks again
 		return
 	}
 	u.mu.Lock()
@@ -1479,10 +1532,7 @@ func (u *ui) layoutPlaceRow(gtx C, i int) D {
 
 // badge is a count in a pill: red when it holds a mention, else the accent.
 func (u *ui) badge(gtx C, text string, mention bool) D {
-	bg, fg := u.pal.unread, u.pal.unreadText
-	if mention {
-		bg, fg = u.pal.mention, u.pal.mentionText
-	}
+	bg, fg := u.pal.badgeColors(mention)
 	l := material.Caption(u.th, text)
 	l.Color, l.Font.Weight = fg, font.Bold
 	m := op.Record(gtx.Ops)
@@ -1584,6 +1634,11 @@ func (u *ui) layoutTimeline(ctx context.Context, gtx C) D {
 	}
 	if t.jump != "" {
 		u.seek(ctx)
+	}
+	if t.err != "" && len(t.shown) == 0 {
+		l := material.Body2(u.th, t.err)
+		l.Color = u.pal.lost
+		return layout.UniformInset(unit.Dp(12)).Layout(gtx, l.Layout)
 	}
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &t.span) // under every message: the drags of a span (span.go)

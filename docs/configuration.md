@@ -451,7 +451,7 @@ which beats the person anywhere, which beats a space.
 
 ## Themes
 
-`[tui.theme]`, in `device.toml`, is the terminal client's palette: one `preset` and nine
+`[tui.theme]`, in `device.toml`, is the terminal client's palette: one `preset` and ten
 optional color roles.
 
 | Preset | Look |
@@ -472,6 +472,7 @@ Any role you set overrides the preset, written as `#rgb` or `#rrggbb`:
 | `cursor` | The `▸` marker and the composer prompt |
 | `badge` | Unread counts |
 | `badge_alert` | Unread counts that mention you |
+| `badge_text` | The count on either badge (cobalt2: a dark green) |
 | `selected_bg` | The row under the cursor in the focused pane |
 | `selected_dim_bg` | The same row when its pane isn't focused |
 

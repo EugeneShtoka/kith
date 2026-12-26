@@ -292,6 +292,7 @@ preset = "cobalt2"
 # cursor          = "#ffc600"  # the ▸ marker and the composer prompt
 # badge           = "#ffc600"  # unread counts
 # badge_alert     = "#ff628c"  # unread counts that mention you
+# badge_text      = "#0b3d0b"  # the count on either badge
 # selected_bg     = "#185294"  # the row under the cursor, focused pane
 # selected_dim_bg = "#0d3a58"  # the same row when the pane is not focused
 

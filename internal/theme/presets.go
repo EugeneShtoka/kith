@@ -25,7 +25,7 @@ func paletteOf(c themespec.Colors) Palette {
 	return Palette{
 		Accent: lipgloss.Color(c.Accent), Border: lipgloss.Color(c.Border), Text: lipgloss.Color(c.Text),
 		Muted: lipgloss.Color(c.Muted), Cursor: lipgloss.Color(c.Cursor), Badge: lipgloss.Color(c.Badge),
-		BadgeAlert: lipgloss.Color(c.BadgeAlert), SelectedBG: lipgloss.Color(c.SelectedBG),
+		BadgeAlert: lipgloss.Color(c.BadgeAlert), BadgeText: lipgloss.Color(c.BadgeText), SelectedBG: lipgloss.Color(c.SelectedBG),
 		SelectedDimBG: lipgloss.Color(c.SelectedDimBG),
 	}
 }

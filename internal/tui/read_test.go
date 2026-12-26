@@ -334,8 +334,8 @@ func TestAMarkedRoomBadgesWithoutANumber(t *testing.T) {
 
 	m, _ := marking(t)
 	badge, highlight := m.unreadBadge(domain.Room{ID: mx + "!b:x", Name: "Bravo"})
-	if badge != "●" || highlight {
-		t.Errorf("marked badge = %q (highlight %v), want a bare dot", badge, highlight)
+	if badge != " ● " || highlight {
+		t.Errorf("marked badge = %q (highlight %v), want a pill holding a dot", badge, highlight)
 	}
 	if plain, _ := m.unreadBadge(domain.Room{ID: mx + "!a:x", Name: "Alpha"}); plain != "" {
 		t.Errorf("an unmarked, read room badged %q", plain)
@@ -351,7 +351,7 @@ func TestAMarkNeverReplacesARealCount(t *testing.T) {
 
 	m, _ := marking(t)
 	m = update(t, m, unreadMsg{list: []domain.Unread{{RoomID: mx + "!b:x", Notifications: 4, Marked: true}}})
-	if badge, _ := m.unreadBadge(domain.Room{ID: mx + "!b:x", Name: "Bravo"}); badge != "●4" {
+	if badge, _ := m.unreadBadge(domain.Room{ID: mx + "!b:x", Name: "Bravo"}); badge != countBadge(4) {
 		t.Errorf("badge = %q, want the real count", badge)
 	}
 }

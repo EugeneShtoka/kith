@@ -63,3 +63,36 @@ func TestTheModeOffersTheThemeFiles(t *testing.T) {
 		t.Fatalf("the mode offers %v, want %v", got, want)
 	}
 }
+
+// A badge is a pill of unread or mention with the count in its text color (cobalt: yellow
+// or pink, the count dark green); a theme that sets the badge role draws every pill in it.
+func TestABadgeIsAPillWithItsCountInTheTextColor(t *testing.T) {
+	shipped, err := config.LoadGUIThemes("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cobalt := themeFrom(config.GUITheme{Mode: "cobalt"}, config.GUITheme{}, shipped, schemeDark)
+	dark := themeFrom(config.GUITheme{Mode: "dark"}, config.GUITheme{}, shipped, schemeDark)
+	badged := themeFrom(config.GUITheme{Mode: "dark", Dark: config.GUIRoles{Badge: "#101010"}}, config.GUITheme{}, shipped, schemeDark)
+	hex := func(s string) color.NRGBA { c, _ := hexColor(s); return c }
+	for _, c := range []struct {
+		name    string
+		p       palette
+		mention bool
+		bg, fg  color.NRGBA
+	}{
+		{"cobalt unread", cobalt, false, hex("#ffc600"), hex("#0b3d0b")},
+		{"cobalt mention", cobalt, true, hex("#ff628c"), hex("#0b3d0b")},
+		{"badge role unread", badged, false, hex("#101010"), badged.unreadText},
+		{"badge role mention", badged, true, hex("#101010"), badged.mentionText},
+		{"dark unread", dark, false, dark.unread, dark.unreadText},
+		{"dark mention", dark, true, dark.mention, dark.mentionText},
+	} {
+		if bg, fg := c.p.badgeColors(c.mention); bg != c.bg || fg != c.fg {
+			t.Errorf("%s: %v on %v, want %v on %v", c.name, fg, bg, c.fg, c.bg)
+		}
+		if bg, fg := c.p.badgeColors(c.mention); bg == fg {
+			t.Errorf("%s: the count is the color of its ground, %v", c.name, bg)
+		}
+	}
+}

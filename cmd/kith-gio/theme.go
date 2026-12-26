@@ -134,6 +134,20 @@ func themeFrom(shared, own config.GUITheme, themes map[string]config.GUIThemeFil
 	return p
 }
 
+// badgeColors is a badge's ground and count: the count on the badge role where the
+// theme sets one (cobalt's counts are yellow and pink on it), else on unread or
+// mention, as the desktop draws it.
+func (p palette) badgeColors(mention bool) (bg, fg color.NRGBA) {
+	bg, fg = p.unread, p.unreadText
+	if mention {
+		bg, fg = p.mention, p.mentionText
+	}
+	if c, ok := hexColor(p.drawn["badge"]); ok {
+		bg = c
+	}
+	return bg, fg
+}
+
 // readThemes is the theme files kithd serves. Where it serves none (one does not check,
 // a kithd from before them, or one out of reach before kith-proxy kept them) it is had,
 // the ones the window drew by; the shipped ones where it had none.

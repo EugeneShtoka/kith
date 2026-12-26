@@ -281,7 +281,7 @@ func TestFoldingARoomsThreadsIsRememberedAcrossARestart(t *testing.T) {
 	if row, _ := m.selectedRow(); row.room.ID != foldAlpha || row.isThread() || row.more > 0 {
 		t.Errorf("after folding, the cursor is on %+v, want Alpha's row", row)
 	}
-	if frame := stripStyles(m.View().Content); strings.Contains(frame, "third") || !strings.Contains(frame, "●6") {
+	if frame := stripStyles(m.View().Content); strings.Contains(frame, "third") || !strings.Contains(m.View().Content, pill(m, 6, false)) {
 		t.Errorf("folded Alpha shows thread rows, or not its whole count:\n%s", frame)
 	}
 

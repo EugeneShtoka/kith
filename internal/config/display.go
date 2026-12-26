@@ -139,6 +139,7 @@ type Theme struct {
 	Cursor        string `toml:"cursor"`
 	Badge         string `toml:"badge"`
 	BadgeAlert    string `toml:"badge_alert"`
+	BadgeText     string `toml:"badge_text"`
 	SelectedBG    string `toml:"selected_bg"`
 	SelectedDimBG string `toml:"selected_dim_bg"`
 	// Networks is [tui.theme.networks], each network's color.
@@ -152,6 +153,7 @@ func (t Theme) Overrides() map[string]string {
 	for role, value := range map[string]string{
 		"accent": t.Accent, "border": t.Border, "text": t.Text, "muted": t.Muted,
 		"cursor": t.Cursor, "badge": t.Badge, "badge_alert": t.BadgeAlert,
+		"badge_text":  t.BadgeText,
 		"selected_bg": t.SelectedBG, "selected_dim_bg": t.SelectedDimBG,
 	} {
 		if value != "" {

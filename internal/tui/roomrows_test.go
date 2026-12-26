@@ -37,9 +37,14 @@ func TestUnreadThreadsAreListedUnderTheirRoom(t *testing.T) {
 	m := withThreadRows(t, config.DeviceDisplay{})
 	m.focus = paneRooms
 	frame := stripStyles(m.View().Content)
-	for _, want := range []string{"Alpha", mark + " ship the release", mark + " Q3 planning", "●2", "●1"} {
+	for _, want := range []string{"Alpha", mark + " ship the release", mark + " Q3 planning"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("%q is not in the room list:\n%s", want, frame)
+		}
+	}
+	for _, n := range []int{2, 1} {
+		if !strings.Contains(m.View().Content, pill(m, n, false)) {
+			t.Errorf("the count %d is not in the room list:\n%s", n, frame)
 		}
 	}
 }
