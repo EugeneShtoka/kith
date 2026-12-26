@@ -124,8 +124,9 @@ type ui struct {
 	pauseBtn  widget.Clickable
 	muteBtn   widget.Clickable
 	speedBtn  widget.Clickable
-	volume    widget.Float // the dock's slider, 0 to 1
-	leftWidth int          // the room list and its rule, where the room pane starts
+	fullBtn   widget.Clickable // a video's fullscreen, and back
+	volume    widget.Float     // the dock's slider, 0 to 1
+	leftWidth int              // the room list and its rule, where the room pane starts
 
 	keymap   *keymap
 	pane     pane
@@ -940,10 +941,12 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 		gtx.Execute(key.FocusCmd{Tag: u.focus})
 		u.focus = nil
 	}
-	if u.err != "" {
+	switch {
+	case u.err != "":
 		return layout.UniformInset(unit.Dp(16)).Layout(gtx, material.Body1(u.th, u.err).Layout)
-	}
-	if u.profiles.picking || u.profiles.switching != "" {
+	case u.player != nil && u.player.full:
+		return u.layoutFull(ctx, gtx)
+	case u.profiles.picking || u.profiles.switching != "":
 		return u.layoutProfiles(gtx)
 	}
 	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
@@ -1640,6 +1643,7 @@ func (u *ui) layoutTimeline(ctx context.Context, gtx C) D {
 		l.Color = u.pal.lost
 		return layout.UniformInset(unit.Dp(12)).Layout(gtx, l.Layout)
 	}
+	view := image.Rectangle{Max: gtx.Constraints.Max}
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &t.span) // under every message: the drags of a span (span.go)
 	u.spanEvents(gtx, t)
@@ -1651,6 +1655,11 @@ func (u *ui) layoutTimeline(ctx context.Context, gtx C) D {
 	})
 	area.Pop()
 	t.textBoxes(heights)
+	if p := u.player; p != nil && p.inRow {
+		// The timeline is the room pane's first row under its header and no dock.
+		at := u.inset.Add(image.Pt(u.leftWidth, u.topHeight+u.headerHeight))
+		u.place(t.videoBox(p.msg.ID, heights, view).Add(at))
+	}
 	if len(t.msgs) > 0 {
 		t.drawn = true
 	}
@@ -1698,7 +1707,7 @@ func (u *ui) layoutMessage(ctx context.Context, gtx C, t *timeline, list []int, 
 	if m.ReplyTo != "" && !m.Redacted {
 		body = append(body, stacked(&st.bodyY, func(gtx C) D { return u.layoutReplyTo(ctx, gtx, t, st, m) }))
 	}
-	body = append(body, u.messageContent(ctx, gtx, t, st, m)...)
+	body = append(body, u.messageContent(ctx, gtx, t, st, m, inThread)...)
 	if !inThread {
 		body = append(body, u.threadSummaries(ctx, gtx, t, m)...)
 	}
@@ -1736,7 +1745,7 @@ func (u *ui) layoutSenderLine(gtx C, t *timeline, m domain.Message) D {
 
 // messageContent is what m says: its poll, picture, player or file, its text, whether
 // it was edited, and its reactions; the clicks on them taken.
-func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgState, m domain.Message) []layout.FlexChild {
+func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgState, m domain.Message, inThread bool) []layout.FlexChild {
 	var out []layout.FlexChild
 	switch {
 	case m.Redacted:
@@ -1751,6 +1760,8 @@ func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgStat
 		out = append(out, stacked(&st.bodyY, func(gtx C) D {
 			return st.image.Layout(gtx, func(gtx C) D { return u.layoutImage(ctx, gtx, t, m) })
 		}))
+	case m.Media.IsVideo() && !inThread && u.player != nil && u.player.inRow && u.player.msg.ID == m.ID:
+		out = append(out, stacked(&st.bodyY, func(gtx C) D { return u.layoutInRow(gtx, st, m) }))
 	case m.Media != nil && (m.Media.Type == domain.MediaVideo || m.Media.Type == domain.MediaAudio):
 		if st.media.Clicked(gtx) {
 			u.play(ctx, m)
@@ -2005,35 +2016,11 @@ func fit(w, h, maxW, maxH int) (int, int) {
 // and the speed; stop alone while it fetches or once it could not play.
 func (u *ui) layoutPlayer(gtx C) D {
 	p := u.player
-	if p == nil {
+	if p == nil || p.inRow || !u.playerClicks(gtx, p) {
 		return D{}
 	}
-	if u.closeBtn.Clicked(gtx) {
-		u.stopLocked()
-		return D{}
-	}
-	if u.pauseBtn.Clicked(gtx) {
-		u.playerKey("player.play_pause")
-	}
-	if u.speedBtn.Clicked(gtx) {
-		u.playerKey("player.next_speed")
-	}
-	if u.muteBtn.Clicked(gtx) {
-		p.muted = !p.muted
-	}
-	u.volume.Update(gtx)
-	u.setVolume(p, float64(u.volume.Value), u.volume.Dragging())
 	inset := gtx.Dp(8)
-	state, toggle, toggleName := "Playing", pauseIcon, "Pause"
-	switch {
-	case p.err != nil:
-		state = "Can't play: " + p.err.Error()
-	case p.file == "":
-		state = "Fetching"
-	case p.paused.Load():
-		state, toggle, toggleName = "Paused", playIcon, "Play"
-	}
-	playing := p.running() && p.err == nil
+	state, toggle, toggleName, playing := playerState(p)
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	var header int
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx C) D {
@@ -2061,8 +2048,104 @@ func (u *ui) layoutPlayer(gtx C) D {
 	})
 }
 
-// playerBar is the dock's bar: play/pause (toggle), stop, the sound with its slider and the
-// speed while it plays; stop alone while not.
+// playerClicks does what the player's bar was clicked for; false once its stop ended it.
+func (u *ui) playerClicks(gtx C, p *player) bool {
+	if u.closeBtn.Clicked(gtx) {
+		u.stopLocked()
+		return false
+	}
+	if u.pauseBtn.Clicked(gtx) {
+		u.playerKey("player.play_pause")
+	}
+	if u.speedBtn.Clicked(gtx) {
+		u.playerKey("player.next_speed")
+	}
+	if u.muteBtn.Clicked(gtx) {
+		p.muted = !p.muted
+	}
+	if u.fullBtn.Clicked(gtx) {
+		u.setFull(p, !p.full)
+	}
+	u.volume.Update(gtx)
+	u.setVolume(p, float64(u.volume.Value), u.volume.Dragging())
+	return true
+}
+
+// playerState is what the player says it does, its play/pause button, and whether it
+// plays (rather than fetches, or could not start).
+func playerState(p *player) (state string, toggle *widget.Icon, toggleName string, playing bool) {
+	state, toggle, toggleName = "Playing", pauseIcon, "Pause"
+	switch {
+	case p.err != nil:
+		state = "Can't play: " + p.err.Error()
+	case p.file == "":
+		state = "Fetching"
+	case p.paused.Load():
+		state, toggle, toggleName = "Paused", playIcon, "Play"
+	}
+	return state, toggle, toggleName, p.running() && p.err == nil
+}
+
+// layoutInRow is a video playing in its message: the box its picture is kept over, in the
+// video's shape, what it does while not playing, and the player's bar.
+func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
+	p := u.player
+	if !u.playerClicks(gtx, p) {
+		return D{}
+	}
+	state, toggle, toggleName, playing := playerState(p)
+	maxW := min(gtx.Constraints.Max.X, gtx.Dp(640))
+	w, h := maxW, maxW*9/16
+	if m.Media.Width > 0 && m.Media.Height > 0 {
+		w, h = fit(m.Media.Width, m.Media.Height, maxW, gtx.Dp(360))
+	}
+	st.videoAt, st.videoSize = st.bodyAt.Add(image.Pt(0, st.bodyY)), image.Pt(w, h)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			paint.FillShape(gtx.Ops, color.NRGBA{A: 0xff}, clip.Rect{Max: st.videoSize}.Op())
+			return D{Size: st.videoSize}
+		}),
+		layout.Rigid(func(gtx C) D {
+			if state == "Playing" {
+				return D{}
+			}
+			l := material.Caption(u.th, state)
+			l.Color = u.pal.muted
+			return l.Layout(gtx)
+		}),
+		layout.Rigid(func(gtx C) D { return u.playerBar(gtx, p, playing, toggle, toggleName) }),
+	)
+}
+
+// layoutFull is the playing video over the whole window, fullscreen, with the player's
+// bar along the bottom; Esc or the bar's button leaves it.
+func (u *ui) layoutFull(ctx context.Context, gtx C) D {
+	p := u.player
+	size := gtx.Constraints.Max
+	paint.FillShape(gtx.Ops, color.NRGBA{A: 0xff}, clip.Rect{Max: size}.Op())
+	if u.playerClicks(gtx, p) {
+		_, toggle, toggleName, playing := playerState(p)
+		layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D {
+				u.place(image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)})
+				return D{Size: gtx.Constraints.Max}
+			}),
+			layout.Rigid(func(gtx C) D {
+				m := op.Record(gtx.Ops)
+				d := layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx C) D { return u.playerBar(gtx, p, playing, toggle, toggleName) })
+				call := m.Stop()
+				paint.FillShape(gtx.Ops, u.pal.background, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, d.Size.Y)}.Op())
+				call.Add(gtx.Ops)
+				return d
+			}),
+		)
+	}
+	u.keys(ctx, gtx)
+	return D{Size: size}
+}
+
+// playerBar is the player's bar: play/pause (toggle), stop, the sound with its slider, the
+// speed and, for a video, fullscreen while it plays; stop alone while not.
 func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, toggleName string) D {
 	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640)) // as wide as the picture
 	stop := layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.closeBtn, stopIcon, "Stop") })
@@ -2081,6 +2164,16 @@ func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, togg
 			return layout.Inset{Left: unit.Dp(4), Right: unit.Dp(12)}.Layout(gtx, material.Slider(u.th, &u.volume).Layout)
 		}),
 		layout.Rigid(material.Button(u.th, &u.speedBtn, speedLabel(p.speed)).Layout),
+		layout.Rigid(func(gtx C) D {
+			if !p.video {
+				return D{}
+			}
+			icon, name := fullIcon, "Fullscreen"
+			if p.full {
+				icon, name = unfullIcon, "Leave fullscreen"
+			}
+			return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.iconButton(gtx, &u.fullBtn, icon, name) })
+		}),
 	)
 }
 

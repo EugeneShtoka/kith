@@ -15,7 +15,10 @@ each row's unread, the room list with faces and counts, the room's header, and a
 of sender runs with their pictures (initials on their hue otherwise, as `faces.ts`), day
 dividers, inline images, scrollback paging, thread summaries, "Message deleted", and files
 as Save buttons (to `~/Downloads`). Video and voice notes play in mpv, a video in a child X
-window of the Gio window (`mpv --wid`), and [keys.player] (play/pause, from the start once
+window of the Gio window (`mpv --wid`) over its own message, which follows the row as the
+list scrolls and hides while the row is not wholly shown (a thread's video plays in a dock
+over the timeline); the bar's fullscreen button puts it over the whole window, Esc or the
+button again leaves. [keys.player] (play/pause, from the start once
 ended; skip by [display.media.audio] skip; slower, faster, the set speed; stop) reach it
 over its IPC socket while it plays, ahead of the panes' keys as on the desktop. Unread badges follow kithd's stream; the open room
 gets a private read receipt while the window has focus. The composer takes Enter as a
@@ -220,8 +223,11 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   the theme's face is `"sans-serif, emoji"`. Bitmap emoji (Noto Color Emoji) then draw, but
   each is followed by a gap several characters wide (its advance is mis-scaled).
 - **Video in place works on X11** with a child window and `mpv --wid`, positioned from the
-  layout. It is a dock above the timeline, not inline in the scrolling list: Gio does not
-  give a widget's window position, so inline would mean tracking offsets through the list.
+  layout. Gio does not give a widget's window position, so the row's box is found as the
+  text spans are, from the list's offset and the heights of the rows drawn above it. A
+  window cannot be clipped by the list, so the picture hides while its box is not wholly
+  inside the timeline. mpv takes no keys (`--input-vo-keyboard=no`), or those pressed over
+  the picture would never reach the window.
   **Wayland has no `--wid`**: in place there needs a subsurface, or libmpv's render API
   drawing into a texture Gio can show, which Gio does not expose.
 - **Gio's rich text could not select, and dropped color emoji.** `gioui.org/x/richtext`
