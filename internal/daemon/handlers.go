@@ -470,9 +470,30 @@ func (s *server) EmojiScores(ctx context.Context, r *req[v1.EmojiScoresRequest])
 
 // ── Media ──
 
+// thumbnails is a backend that hands over videos' thumbnails: kithd's router.
+type thumbnails interface {
+	LoadThumbnail(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error)
+}
+
 func (s *server) LoadImage(ctx context.Context, r *req[v1.LoadImageRequest]) (*resp[v1.LoadImageResponse], error) {
-	data, err := s.Backend.LoadImage(ctx, roomID(r.Msg.GetRoomId()), eventID(r.Msg.GetEventId()))
-	if side := r.Msg.GetMaxSide(); err == nil && side > 0 {
+	room, event, side := roomID(r.Msg.GetRoomId()), eventID(r.Msg.GetEventId()), r.Msg.GetMaxSide()
+	if t, ok := s.Backend.(thumbnails); ok && side > 0 {
+		// A video's preview is its thumbnail, never the video fetched whole to fail.
+		thumb, err := t.LoadThumbnail(ctx, room, event)
+		switch {
+		case errors.Is(err, domain.ErrNoThumbnail):
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		case err != nil:
+			return reply(&v1.LoadImageResponse{}, err)
+		case thumb != nil:
+			if thumb, err = s.Preview(thumb, int(side)); err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			}
+			return reply(&v1.LoadImageResponse{Data: thumb}, nil)
+		}
+	}
+	data, err := s.Backend.LoadImage(ctx, room, event)
+	if err == nil && side > 0 {
 		if data, err = s.Preview(data, int(side)); err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}

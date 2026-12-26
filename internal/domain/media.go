@@ -48,6 +48,9 @@ func (m *Media) IsVideo() bool { return m != nil && m.Type == MediaVideo }
 // kith has: the link expired, or the network answered 403, 404 or 410.
 var ErrMediaGone = errors.New("the network no longer has that attachment")
 
+// ErrNoThumbnail is a video its network carries no thumbnail of.
+var ErrNoThumbnail = errors.New("the network carries no thumbnail of that video")
+
 // LinkExpired is whether link's oe (the hex Unix time Meta's and WhatsApp's media
 // links carry, a WhatsApp direct path's included) has passed; a link without one never
 // expires here.

@@ -129,18 +129,44 @@ func (a *Adapter) keepSource(ctx context.Context, msg domain.Message, source *me
 	}
 }
 
-// LoadImage downloads and decrypts a message's attachment; caching is the client's.
-func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+// kept is the source kept of a message's attachment.
+func (a *Adapter) kept(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) (mediaSource, error) {
 	if a.cache == nil {
-		return nil, fmt.Errorf("whatsapp: no cache to find the attachment of %s in", eventID)
+		return mediaSource{}, fmt.Errorf("whatsapp: no cache to find the attachment of %s in", eventID)
 	}
 	_, fileJSON, ok, err := a.cache.MediaSource(ctx, roomID, eventID)
 	if err != nil {
-		return nil, fmt.Errorf("whatsapp: read the attachment's source: %w", err)
+		return mediaSource{}, fmt.Errorf("whatsapp: read the attachment's source: %w", err)
 	}
 	var source mediaSource
 	if !ok || json.Unmarshal([]byte(fileJSON), &source) != nil || source.Kind == "" {
-		return nil, fmt.Errorf("whatsapp: %s has no attachment kith can load", eventID)
+		return mediaSource{}, fmt.Errorf("whatsapp: %s has no attachment kith can load", eventID)
+	}
+	return source, nil
+}
+
+// LoadThumbnail is a video's thumbnail: the small JPEG its sender's phone put in the
+// message, kept with its source, so it needs no connection; nil for another attachment.
+func (a *Adapter) LoadThumbnail(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+	source, err := a.kept(ctx, roomID, eventID)
+	if err != nil || source.Kind != kindVideo {
+		return nil, err
+	}
+	part, err := source.downloadable()
+	if err != nil {
+		return nil, err
+	}
+	if video, _ := part.(*waE2E.VideoMessage); len(video.GetJPEGThumbnail()) > 0 {
+		return video.GetJPEGThumbnail(), nil
+	}
+	return nil, fmt.Errorf("whatsapp: %s: %w", eventID, domain.ErrNoThumbnail)
+}
+
+// LoadImage downloads and decrypts a message's attachment; caching is the client's.
+func (a *Adapter) LoadImage(ctx context.Context, roomID domain.RoomID, eventID domain.EventID) ([]byte, error) {
+	source, err := a.kept(ctx, roomID, eventID)
+	if err != nil {
+		return nil, err
 	}
 	part, err := source.downloadable()
 	if err != nil {
