@@ -177,8 +177,11 @@ func (u *ui) cursorRow(rows []listRow) int {
 func (u *ui) enterRow(ctx context.Context, row listRow) {
 	room := u.rooms[row.room].ID
 	u.roomAt, u.threadAt = room, row.key()
-	if room != u.current {
+	switch {
+	case room != u.current:
 		u.openLocked(ctx, room)
+	case u.narrow && !u.phone.roomShown: // back left it current: a tap shows it again
+		u.phone.roomShown = true
 	}
 	switch {
 	case row.more > 0:

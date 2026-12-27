@@ -33,6 +33,17 @@ type kithdLink struct {
 	held     time.Time // since when kith-proxy answers from its store (Status.held_since)
 	via      []string  // the bridges the accounts are served from, each once
 	reads    int       // status reads begun; only the newest is taken
+	start    time.Time // when the window began following kithd; zero: no grace
+}
+
+// linkGrace is how long after start the window says it is connecting rather than
+// offline or lost: at start kith-proxy answers from its store and the streams attach
+// only once it has reached kithd, which takes a moment on any link.
+const linkGrace = 5 * time.Second
+
+// inGrace is whether now is within linkGrace of start.
+func (l kithdLink) inGrace(now time.Time) bool {
+	return !l.start.IsZero() && now.Sub(l.start) < linkGrace
 }
 
 // bannerKind is how a banner line is marked, as the desktop's classes.
@@ -56,6 +67,8 @@ func (l kithdLink) line(now time.Time) (string, bannerKind) {
 	switch {
 	case l.ended:
 		return "Stopped following " + kithd + ": restart the window.", bannerLost
+	case l.inGrace(now) && (l.detached || l.lost != "" || !l.read || !l.held.IsZero()):
+		return "Connecting to " + kithd + "…", bannerNote
 	case l.detached || l.lost != "":
 		why := ""
 		if l.lost != "" {
@@ -131,7 +144,11 @@ func (u *ui) streamsEnded() {
 
 // layoutBanner is the link's line across the window, nothing when there is none to say.
 func (u *ui) layoutBanner(gtx C) D {
-	line, kind := u.kithd.line(time.Now())
+	now := time.Now()
+	if u.kithd.inGrace(now) {
+		gtx.Execute(op.InvalidateCmd{At: u.kithd.start.Add(linkGrace)}) // to say what holds once it ends
+	}
+	line, kind := u.kithd.line(now)
 	if line == "" {
 		return D{}
 	}
