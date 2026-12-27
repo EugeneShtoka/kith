@@ -43,6 +43,7 @@ func main() {
 	// after xdg read them.
 	setRuntimeDir()
 	xdg.Reload()
+	useLocalZone()
 
 	go func() {
 		w := new(app.Window)
