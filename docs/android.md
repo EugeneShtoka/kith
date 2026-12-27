@@ -92,6 +92,11 @@ app installed from a local build signed with that key:
 `gh secret set ANDROID_SIGNKEY < <(base64 -w0 ~/.local/share/kith-android/debug.keystore)`.
 Without the secret, CI still builds the app but keeps no APK.
 
+With the `APK_MAIL_USER` and `APK_MAIL_PASSWORD` secrets (an SMTP login; for Gmail, the
+address and an app password), CI mails the APK's direct link once every check of the merge
+passed, to `APK_MAIL_TO` or else to that address. `APK_MAIL_SMTP` names another server than
+`smtps://smtp.gmail.com:465`.
+
 ## Install it
 
 With USB debugging on and the phone plugged in, `adb install -r kith.apk`. Or copy
