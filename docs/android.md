@@ -70,6 +70,13 @@ The first build makes a signing key in `~/.local/share/kith-android/debug.keysto
 later builds sign with it, so installing one updates the app in place, an APK `gogio`
 built before the Gradle shell included.
 
+CI builds the same APK on every pull request and on main, and keeps it as the run's
+`kith-apk` artifact for 30 days (`gh run download <run> -n kith-apk`). It signs with the
+keystore in the repository's `ANDROID_SIGNKEY` secret, so it updates an app installed from
+a local build signed with that key:
+`gh secret set ANDROID_SIGNKEY < <(base64 -w0 ~/.local/share/kith-android/debug.keystore)`.
+Without the secret, CI still builds the app but keeps no APK.
+
 ## Install it
 
 With USB debugging on and the phone plugged in, `adb install -r kith.apk`. Or copy
