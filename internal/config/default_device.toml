@@ -580,6 +580,9 @@ timeout = 15
 # message = 5
 # warning = 10
 # error   = 0
+# How long the Gio window's undo bar stays after an action on several rooms or places,
+# in seconds; under 1 is the default.
+# undo    = 3
 
 # How long this device's kith-proxy waits before moving a network account to another
 # bridge: stale_after, a bridge saying nothing (a dropped connection moves it at once);

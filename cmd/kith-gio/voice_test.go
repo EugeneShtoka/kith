@@ -7,6 +7,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -62,11 +63,11 @@ func (k *voiceKithd) took() ([]*v1.SendFileRequest, [][]byte) {
 	return k.sent, k.data
 }
 
-// The mic, in Send's place while the composer is empty, records while held: let go, the
-// recording is sent as a voice note its length long and its file removed; slid left
-// first, or let go at once, nothing is sent and the file goes. With words in the
-// composer, Send is back. ffmpeg here is a stand-in writing a file until told q.
-func TestTheMicSendsAVoiceNoteWhileHeld(t *testing.T) {
+// Send held offers Voice note beside Send later; chosen, it records until Send, which
+// sends the recording as a voice note its length long and removes its file, or ✕,
+// which drops it; Send pressed at once drops it as a slip. Send stays Send throughout,
+// and a tap with words sends them. ffmpeg here is a stand-in writing a file until told q.
+func TestVoiceNoteIsInSendsMenu(t *testing.T) {
 	bin, run := t.TempDir(), t.TempDir()
 	fake := "#!/bin/sh\nfor a; do out=$a; done\nprintf OggS-test > \"$out\"\nread -r k\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(fake), 0o700); err != nil { // #nosec G306 -- a test's stand-in
@@ -97,51 +98,67 @@ func TestTheMicSendsAVoiceNoteWhileHeld(t *testing.T) {
 	put := func(kind pointer.Kind, p f32.Point) {
 		r.Queue(pointer.Event{Kind: kind, Source: pointer.Touch, Position: p})
 	}
-	mic := f32.Pt(385, 15)
+	send := f32.Pt(385, 15) // the row's right end
 	left := func() []os.DirEntry {
 		entries, _ := os.ReadDir(run)
 		return entries
 	}
+	labels := func() []string {
+		var out []string
+		for _, n := range r.AppendSemantics(nil) {
+			out = append(out, n.Desc.Label+n.Desc.Description)
+		}
+		return out
+	}
+	record := func() {
+		t.Helper()
+		put(pointer.Press, send)
+		frame(0)
+		frame(holdTime)
+		put(pointer.Release, send)
+		frame(0)
+		if !u.sendMenu || !slices.Contains(labels(), "Voice note") || !slices.Contains(labels(), "Send later") {
+			t.Fatalf("Send held offers %q", labels())
+		}
+		u.voiceBtn.Click()
+		frame(0)
+		if u.voice == nil || u.sendMenu || !slices.Contains(labels(), "Send") {
+			t.Fatalf("Voice note: recording %v, menu %v, labels %q; note %q", u.voice != nil, u.sendMenu, labels(), u.note)
+		}
+	}
+	tapSend := func() {
+		put(pointer.Press, send)
+		put(pointer.Release, send)
+		frame(0)
+		frame(0)
+	}
 
 	frame(0)
-	put(pointer.Press, mic)
-	frame(0)
-	if u.voice == nil {
-		t.Fatalf("holding the mic recorded nothing; note %q", u.note)
-	}
+	record()
 	frame(1500 * time.Millisecond)
 	frame(1000 * time.Millisecond)
-	put(pointer.Release, mic)
-	frame(0)
+	tapSend()
 	settled(t, u, "the voice note sent", func() bool { s, _ := k.took(); return len(s) == 1 && len(left()) == 0 })
 	sent, data := k.took()
 	if sent[0].GetVoiceMs() != 2500 || sent[0].GetRoomId() != "!r" || string(data[0]) != "OggS-test" {
 		t.Errorf("sent %v with %q, want a 2.5s voice note of the recording", sent[0], data[0])
 	}
 
-	put(pointer.Press, mic)
-	frame(0)
+	record()
 	frame(time.Second)
-	put(pointer.Move, f32.Pt(mic.X-100, mic.Y))
+	u.voiceDrop.Click()
 	frame(0)
-	if u.voice == nil || !u.voice.away {
-		t.Fatal("sliding left did not mark the recording to cancel")
-	}
-	put(pointer.Release, f32.Pt(mic.X-100, mic.Y))
-	frame(0)
-	put(pointer.Press, mic)
-	frame(0)
-	frame(100 * time.Millisecond)
-	put(pointer.Release, mic)
-	frame(0)
+	record()
+	tapSend()
 	settled(t, u, "the dropped recordings removed", func() bool { return len(left()) == 0 && u.voice == nil })
 	time.Sleep(50 * time.Millisecond) // a send would have gone by now
 	if s, _ := k.took(); len(s) != 1 {
-		t.Errorf("a slid or tapped mic sent %d notes, want none more", len(s)-1)
+		t.Errorf("a dropped or slipped note sent %d more", len(s)-1)
 	}
 
 	u.composer.SetText("hi")
-	if u.wantsMic() {
-		t.Error("with words in the composer the mic still shows")
+	tapSend()
+	if u.composer.Text() != "" || u.voice != nil {
+		t.Errorf("a tap on Send with words left %q, recording %v", u.composer.Text(), u.voice != nil)
 	}
 }

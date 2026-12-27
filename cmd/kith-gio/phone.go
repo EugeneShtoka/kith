@@ -13,6 +13,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -149,13 +150,14 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 }
 
 // phoneBack takes back, the room header's ← or Android's: it closes the ⋮ menu or a
-// held sheet, else a person's card, else People, else the Settings page, else the open
-// thread, else the room, else the search's hits, else its field, else the Go to field.
-// With none of them, back is left to Android.
+// held sheet, else the selection's menu, else the selection, else a person's card,
+// else People, else the Settings page, else the open thread, else the room, else the
+// search's hits, else its field, else the Go to field. With none of them, back is left
+// to Android.
 func (u *ui) phoneBack(gtx C) {
 	back := u.phone.leave.Clicked(gtx)
 	p := &u.phone
-	if p.menu || p.sheet != nil || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || p.filtering {
+	if p.menu || p.sheet != nil || u.bulk != nil || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || p.filtering {
 		for {
 			ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 			if !ok {
@@ -174,6 +176,10 @@ func (u *ui) phoneBack(gtx C) {
 		p.menu = false
 	case p.sheet != nil:
 		p.sheet = nil
+	case u.bulk != nil && u.bulk.menu:
+		u.bulk.menu = false
+	case u.bulk != nil:
+		u.bulk = nil
 	case u.person != nil:
 		u.closePerson()
 	case u.people != nil:
@@ -351,10 +357,7 @@ func (u *ui) phonePlaces(gtx C) {
 		r.btns = make([]widget.Clickable, len(r.rows))
 	}
 	for i := range r.btns {
-		if r.btns[i].Clicked(gtx) {
-			r.sel = i
-			u.roomList.Position = layout.Position{}
-		}
+		u.railTap(gtx, i)
 	}
 }
 
@@ -390,6 +393,11 @@ func (u *ui) layoutPlaceBar(gtx C) D {
 				if i == r.sel {
 					line := image.Rect(0, dims.Size.Y+gtx.Dp(4), dims.Size.X, dims.Size.Y+gtx.Dp(7))
 					paint.FillShape(gtx.Ops, u.pal.text, clip.Rect(line).Op())
+				}
+				if u.bulk != nil && u.bulk.places { // the checkbox on the face's other corner
+					at := op.Offset(image.Pt(-gtx.Dp(8), 0)).Push(gtx.Ops)
+					u.layoutCheck(gtx, u.placePicked(i))
+					at.Pop()
 				}
 				return dims
 			})
