@@ -1628,7 +1628,10 @@ func (u *ui) layoutHeader(ctx context.Context, gtx C) D {
 					return D{}
 				}
 				return layout.Inset{Right: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
-					return u.iconButton(gtx, &u.phone.leave, backIcon, "Back")
+					b := material.IconButton(u.th, &u.phone.leave, backIcon, "Back")
+					// The room's face's size (26dp) beside it.
+					b.Background, b.Color, b.Size, b.Inset = u.pal.bar, u.pal.text, unit.Dp(18), layout.UniformInset(unit.Dp(4))
+					return b.Layout(gtx)
 				})
 			}),
 			layout.Rigid(func(gtx C) D {
