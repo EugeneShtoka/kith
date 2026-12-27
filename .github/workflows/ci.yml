@@ -268,6 +268,8 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      apk-url: ${{ steps.apk.outputs.artifact-url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -302,6 +304,7 @@ jobs:
         run: make android-check
 
       - if: env.KEEP_APK == '1'
+        id: apk
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kith-apk
@@ -462,3 +465,36 @@ jobs:
             fi
           done
           echo "all gates green"
+
+  # Once every gate of a merge to main passed, the kept APK's link is mailed, from and to
+  # the addresses in the APK_MAIL_* secrets (an SMTP login, e.g. a Gmail app password).
+  # Without them it mails nothing.
+  apk-mail:
+    needs: [android, ci-ok]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.android.outputs.apk-url != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mail the APK's link
+        env:
+          SMTP_URL: ${{ secrets.APK_MAIL_SMTP }}
+          SMTP_USER: ${{ secrets.APK_MAIL_USER }}
+          SMTP_PASSWORD: ${{ secrets.APK_MAIL_PASSWORD }}
+          MAIL_TO: ${{ secrets.APK_MAIL_TO }}
+          APK_URL: ${{ needs.android.outputs.apk-url }}
+          COMMIT: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SMTP_USER" ] || [ -z "$SMTP_PASSWORD" ]; then
+            echo "no APK_MAIL_USER / APK_MAIL_PASSWORD: no mail"
+            exit 0
+          fi
+          to=${MAIL_TO:-$SMTP_USER}
+          {
+            printf 'From: kith CI <%s>\r\nTo: %s\r\n' "$SMTP_USER" "$to"
+            printf 'Subject: kith APK %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n' "${GITHUB_SHA::8}"
+            printf '%s\r\n\r\n%s\r\n\r\nRun: %s/%s/actions/runs/%s\r\n' \
+              "$APK_URL" "${COMMIT%%$'\n'*}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > mail.txt
+          curl -sS --ssl-reqd --url "${SMTP_URL:-smtps://smtp.gmail.com:465}" \
+            --user "$SMTP_USER:$SMTP_PASSWORD" --mail-from "$SMTP_USER" --mail-rcpt "$to" -T mail.txt
