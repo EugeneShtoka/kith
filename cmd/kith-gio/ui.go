@@ -261,6 +261,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 		presents: make(chan domain.RoomID, 1), imageSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),
 		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath, spells: map[*widget.Editor]*spelling{},
 	}
+	u.kithd.start = time.Now()
 	if len(dev.Bridges) > 0 {
 		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}

@@ -42,3 +42,31 @@ func TestBannerSaysTheLinksState(t *testing.T) {
 		}
 	}
 }
+
+// Within linkGrace of start the window is still connecting, whatever the store or a
+// first failed read says; once it has passed, offline and lost show. Waiting and ended
+// are said at once.
+func TestBannerSaysConnectingUntilTheGraceHasPassed(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 27, 9, 0, 0, 0, time.Local)
+	early, late := start.Add(linkGrace-time.Millisecond), start.Add(linkGrace)
+	for _, tc := range []struct {
+		name string
+		link kithdLink
+		at   time.Time
+		want string
+	}{
+		{"held early", kithdLink{start: start, read: true, held: start}, early, "Connecting to kithd…"},
+		{"held late", kithdLink{start: start, read: true, held: start}, late, "Offline: showing what this device held at 09:00."},
+		{"detached early", kithdLink{start: start, read: true, detached: true}, early, "Connecting to kithd…"},
+		{"lost early", kithdLink{start: start, bridge: "elitedesk", lost: "timeout"}, early, "Connecting to kithd on bridge elitedesk…"},
+		{"lost late", kithdLink{start: start, lost: "timeout"}, late, "kithd is not reachable (timeout). Trying again."},
+		{"well early", kithdLink{start: start, read: true}, early, ""},
+		{"ended early", kithdLink{start: start, read: true, ended: true}, early, "Stopped following kithd: restart the window."},
+		{"waiting early", kithdLink{start: start, waiting: "the cache is locked"}, early, "kithd is waiting: the cache is locked"},
+	} {
+		if got, _ := tc.link.line(tc.at); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

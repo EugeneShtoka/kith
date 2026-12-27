@@ -232,3 +232,19 @@ func TestARowWrapsOnAPhone(t *testing.T) {
 		t.Errorf("wide row is %v, want %v", got, want)
 	}
 }
+
+// Back leaves the open room current, its row still marked; a tap on that row shows the
+// room again, as on any other.
+func TestATapOnTheRoomBackLeftShowsItAgain(t *testing.T) {
+	u, _, frame := phoneUI(t)
+	u.takeRooms(u.beginRoomRead(), []domain.Room{{ID: "!a", Name: "Alpha"}})
+	u.current = "!a" // as back leaves it: the list shown, the room still current
+	frame()
+	u.mu.Lock()
+	u.roomBtns[0].Click()
+	u.mu.Unlock()
+	frame() // takes the tap; the room would be drawn from the next
+	if !u.phone.roomShown {
+		t.Error("a tap on the room back left did not show it again")
+	}
+}
