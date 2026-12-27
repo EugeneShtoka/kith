@@ -20,9 +20,17 @@ kithd on another machine, joined the way `kith join` joins a laptop
   rooms, which the desktop's ← → walk.
 - **Hold a message** for half a second for what the keys do to it: reply, react, copy its
   text or a link, open a link, vote, view, play or save its file, open or start a thread,
-  its edit history, and on your own, edit and delete. **Hold a room's row** to mark it
-  read or unread, name it, file it into a space or tag, or open the person's card in a
-  direct chat.
+  its edit history, and on your own, edit and delete. **Hold a room's row** to select
+  it, mark it read or unread, name it, file it into a space or tag, or open the person's
+  card in a direct chat; **hold a place** along the bottom to select it or mark it read.
+- **Select** turns on checkboxes: tap more rooms (or places), then **⋮** acts on them
+  all. Rooms: mark read, mark unread, mute, unmute, archive (into their network's
+  archive tag, `[telegram.archive] tag` and the like, else Archived) and leave. Places:
+  mark read, hide, mute and unmute (the place's own rule, which its rooms follow), mute
+  and unmute all rooms (a rule for each room), and leave (spaces you joined; their rooms
+  stay). Each action shows **Undo** for 3 seconds (`[gui.notices] undo`); leaving waits
+  until the bar goes, so its Undo leaves nothing. Back, or ✕, ends the selection. On the
+  desktop window, holding a room or a place selects it straight away.
 - **Attach** opens Android's document picker; the file chosen is sent under its own name.
   Pasting a copied file or image, and sharing into kith from another app, are not there yet.
 - **Notifications only while the app runs**, once **Notifications** is on in Settings
