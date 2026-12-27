@@ -30,6 +30,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -1789,9 +1790,7 @@ func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgStat
 		if st.media.Clicked(gtx) {
 			u.play(ctx, m)
 		}
-		out = append(out, stacked(&st.bodyY, func(gtx C) D {
-			return u.button(gtx, &st.media, fmt.Sprintf("▶ %s", m.Media.Name), true, false)
-		}))
+		out = append(out, stacked(&st.bodyY, func(gtx C) D { return u.layoutPlayable(ctx, gtx, t, st, m) }))
 	case m.Media != nil:
 		out = append(out, stacked(&st.bodyY, func(gtx C) D { return u.layoutSave(ctx, gtx, m) }))
 	}
@@ -1914,7 +1913,7 @@ func (u *ui) layoutImage(ctx context.Context, gtx C, t *timeline, m domain.Messa
 	if p == nil {
 		p = new(picture)
 		t.images[m.ID] = p
-		go u.loadImage(ctx, t.room, m.ID, p, maxW, maxH)
+		go u.loadImage(ctx, t.room, m.ID, p, maxW, maxH, false)
 	}
 	p.drawn = u.frame
 	if !p.ok {
@@ -1935,11 +1934,52 @@ func (u *ui) layoutImage(ctx context.Context, gtx C, t *timeline, m domain.Messa
 	return widget.Image{Src: p.op, Fit: widget.Contain}.Layout(gtx)
 }
 
-// loadImage reads and decodes an image message's picture in one of the window's few
-// image slots. One whose turn comes after it left the screen (the last frame did not
+// layoutPlayable is a video or voice note not playing, which a click plays: a video's
+// thumbnail with ▶ over it once it loads, else ▶ and its name (a voice note, a network
+// with no thumbnails, the bridge out of reach).
+func (u *ui) layoutPlayable(ctx context.Context, gtx C, t *timeline, st *msgState, m domain.Message) D {
+	name := fmt.Sprintf("▶ %s", m.Media.Name)
+	if !m.Media.IsVideo() {
+		return u.button(gtx, &st.media, name, true, false)
+	}
+	maxW, maxH := gtx.Dp(360), gtx.Dp(300)
+	p := t.images[m.ID]
+	if p == nil {
+		p = new(picture)
+		t.images[m.ID] = p
+		go u.loadImage(ctx, t.room, m.ID, p, maxW, maxH, true)
+	}
+	p.drawn = u.frame
+	if !p.ok {
+		return u.button(gtx, &st.media, name, true, false)
+	}
+	b := p.op.Size()
+	w, h := fit(b.X, b.Y, maxW, maxH)
+	if m.Media.Width > 0 && m.Media.Height > 0 {
+		w, h = fit(m.Media.Width, m.Media.Height, maxW, maxH) // the thumbnail drawn at the video's size
+	}
+	size := image.Pt(w, h)
+	return st.media.Layout(gtx, func(gtx C) D {
+		semantic.Button.Add(gtx.Ops)
+		semantic.DescriptionOp("Play " + m.Media.Name).Add(gtx.Ops)
+		gtx.Constraints = layout.Exact(size)
+		widget.Image{Src: p.op, Fit: widget.Contain}.Layout(gtx)
+		disc := gtx.Dp(48)
+		defer op.Offset(image.Pt((w-disc)/2, (h-disc)/2)).Push(gtx.Ops).Pop()
+		paint.FillShape(gtx.Ops, color.NRGBA{A: 0x99}, clip.Ellipse{Max: image.Pt(disc, disc)}.Op(gtx.Ops))
+		pad := disc / 5
+		defer op.Offset(image.Pt(pad, pad)).Push(gtx.Ops).Pop()
+		gtx.Constraints = layout.Exact(image.Pt(disc-2*pad, disc-2*pad))
+		playIcon.Layout(gtx, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
+		return D{Size: size}
+	})
+}
+
+// loadImage reads and decodes an image message's picture, or a video's thumbnail (poster:
+// its preview, all a video has to draw), in one of the window's few image slots. One whose turn comes after it left the screen (the last frame did not
 // draw it: scrolled past) is dropped, read again once drawn again; idle, no frame passes,
 // so what is on screen stays.
-func (u *ui) loadImage(ctx context.Context, room domain.RoomID, id domain.EventID, p *picture, maxW, maxH int) {
+func (u *ui) loadImage(ctx context.Context, room domain.RoomID, id domain.EventID, p *picture, maxW, maxH int, poster bool) {
 	u.imageSlots <- struct{}{}
 	defer func() { <-u.imageSlots }()
 	u.mu.Lock()
@@ -1951,9 +1991,15 @@ func (u *ui) loadImage(ctx context.Context, room domain.RoomID, id domain.EventI
 	if gone {
 		return
 	}
-	data, err := u.backend.LoadImage(ctx, room, id)
+	var data []byte
+	var err error
+	if poster {
+		data, err = u.backend.LoadPreview(ctx, room, id, previewSide)
+	} else {
+		data, err = u.backend.LoadImage(ctx, room, id)
+	}
 	preview := false
-	if connect.CodeOf(err) == connect.CodeUnavailable {
+	if !poster && connect.CodeOf(err) == connect.CodeUnavailable {
 		// The bridge out of reach: the preview kith-proxy keeps, as the desktop shows it.
 		if small, perr := u.backend.LoadPreview(ctx, room, id, previewSide); perr == nil {
 			data, err, preview = small, nil, true
@@ -1964,10 +2010,13 @@ func (u *ui) loadImage(ctx context.Context, room domain.RoomID, id domain.EventI
 		img, err = decode(data, maxW, maxH)
 	}
 	u.mu.Lock()
-	if err != nil {
+	switch {
+	case err != nil && poster: // a video without a thumbnail keeps its ▶ button: nothing to say
+		p.err = err
+	case err != nil:
 		p.err = err
 		log.Printf("image %s: %v", id, err)
-	} else {
+	default:
 		p.op, p.ok, p.preview = img, true, preview
 	}
 	u.mu.Unlock()
