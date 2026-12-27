@@ -281,10 +281,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Signed with the key in the ANDROID_SIGNKEY secret (the keystore `make apk` makes,
-      # base64), so the APK below updates an app installed from a local build. Without
-      # it (a fork or Dependabot PR) the job makes a key of its own and keeps no APK.
+      # A merge to main is signed with the key in the ANDROID_SIGNKEY secret (the keystore
+      # `make apk` makes, base64), so the APK below updates an app installed from a local
+      # build. A pull request makes a key of its own and keeps no APK.
       - name: The signing key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           ANDROID_SIGNKEY: ${{ secrets.ANDROID_SIGNKEY }}
         run: |
@@ -305,7 +306,7 @@ jobs:
         with:
           name: kith-apk
           path: kith.apk
-          retention-days: 30
+          retention-days: 90
           if-no-files-found: error
 
   # govulncheck is a go.mod tool; npm audit covers markdownlint's lock and the desktop's
