@@ -136,7 +136,9 @@ type ui struct {
 	expanded domain.RoomID // the open room once its count of threads was entered: it lists them all
 	blur     bool          // take the focus from the fields on the next frame
 	confirm  *confirmation
-	aim      aim // what the composer's message answers or replaces
+	bulk     *bulk    // several rooms or places selected, nil when not
+	undo     *undoBar // what the last action on them came to, while it can be undone
+	aim      aim      // what the composer's message answers or replaces
 	cancel   widget.Clickable
 	selves   map[string]bool // every ID that is this person
 	picking  *picker         // the reaction picker, nil when closed
@@ -1027,6 +1029,7 @@ func (u *ui) panes(ctx context.Context) []layout.FlexChild {
 
 // layoutCards draws the cards up over the window, in the order they stack.
 func (u *ui) layoutCards(ctx context.Context, gtx C) {
+	u.layoutBulk(ctx, gtx)
 	if u.viewing != nil {
 		u.layoutViewer(gtx)
 	}
@@ -1366,17 +1369,32 @@ func (u *ui) layoutListRow(ctx context.Context, gtx C, row listRow, open, cursor
 			u.rowBtns[row.key()] = btn
 		}
 	}
+	picking, isRoom := u.bulk != nil && !u.bulk.places, row.key() == (rowKey{})
 	if u.tapped(gtx, btn) {
-		u.enterRow(ctx, row)
+		switch {
+		case picking && isRoom:
+			u.pickRoom(u.rooms[row.room].ID)
+		case !picking:
+			u.enterRow(ctx, row)
+		}
 	}
-	if u.narrow && row.key() == (rowKey{}) && u.held(gtx, btn) {
-		u.roomSheet(u.rooms[row.room])
+	if isRoom && !picking && u.held(gtx, btn) {
+		if u.narrow {
+			u.roomSheet(u.rooms[row.room])
+		} else {
+			u.selectRoom(u.rooms[row.room].ID) // the desktop has no sheet
+		}
 	}
 	m := op.Record(gtx.Ops)
 	var dims D
-	if row.key() == (rowKey{}) {
+	switch {
+	case isRoom && picking:
+		dims = layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return u.layoutCheck(gtx, u.roomPicked(u.rooms[row.room].ID)) }),
+			layout.Flexed(1, func(gtx C) D { return u.layoutRoomRow(ctx, gtx, btn, row.room) }))
+	case isRoom:
 		dims = u.layoutRoomRow(ctx, gtx, btn, row.room)
-	} else {
+	default:
 		dims = btn.Layout(gtx, func(gtx C) D { return u.layoutThreadRow(gtx, row) })
 	}
 	call := m.Stop()
