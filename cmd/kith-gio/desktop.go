@@ -63,6 +63,9 @@ func askedToOpen(string) {}
 // setRuntimeDir leaves the desktop's XDG_RUNTIME_DIR as it is.
 func setRuntimeDir() {}
 
+// useLocalZone leaves time.Local as Go found it in TZ and /etc/localtime.
+func useLocalZone() {}
+
 // startProxy starts nothing: kith-proxy runs as a user service beside a desktop's clients.
 func startProxy(string) {}
 
