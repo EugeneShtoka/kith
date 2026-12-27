@@ -79,12 +79,22 @@ func marked(text []rune, start, end int, name string) (string, int) {
 
 // composerClicks takes the clicks on the main composer's buttons.
 func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attach *widget.Clickable, root domain.EventID) {
-	u.micEvents(ctx, gtx)
-	if u.held(gtx, &u.sendBtn) && u.aim.editing == "" { // an edit is not sent later
+	if u.held(gtx, &u.sendBtn) && u.aim.editing == "" && u.voice == nil { // an edit is not sent later, nor spoken
 		u.sendMenu = true
 	}
 	if u.tapped(gtx, &u.sendBtn) {
-		u.submit(ctx, ed, root)
+		if u.voice != nil {
+			u.endVoice(ctx, gtx.Now, true)
+		} else {
+			u.submit(ctx, ed, root)
+		}
+	}
+	if u.voiceBtn.Clicked(gtx) {
+		u.sendMenu = false
+		u.startVoice(ctx, gtx)
+	}
+	if u.voiceDrop.Clicked(gtx) {
+		u.endVoice(ctx, gtx.Now, false)
 	}
 	if u.sendShut.Clicked(gtx) {
 		u.sendMenu = false
@@ -106,8 +116,8 @@ func (u *ui) composerClicks(ctx context.Context, gtx C, ed *widget.Editor, attac
 
 // layoutComposerActions is the row of icons under the main composer: the formatting bar
 // (formatting ed's selection on a click), Attach, Poll, Emoji and Send, whose menu
-// (Send held) offers Send later; the mic in Send's place while the composer is empty,
-// and while recording, the recording's row (voice.go).
+// (Send held) offers Send later and Voice note; while recording, the recording's row
+// (voice.go).
 func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clickable) D {
 	if u.voice != nil {
 		return u.layoutRecording(gtx)
@@ -132,19 +142,19 @@ func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clic
 				return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(8)}.Layout(gtx, l.Layout)
 			})
 		}),
-		layout.Rigid(func(gtx C) D {
-			if u.wantsMic() {
-				return u.layoutMic(gtx)
-			}
-			b := material.IconButton(u.th, &u.sendBtn, sendIcon, "Send")
-			b.Background, b.Color, b.Size, b.Inset = u.pal.accent, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
-			dims := b.Layout(gtx)
-			if u.sendMenu {
-				u.layoutSendMenu(gtx, dims.Size)
-			}
-			return dims
-		}))
+		layout.Rigid(u.layoutSend))
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// layoutSend is Send, in the accent, and over it its menu while held open.
+func (u *ui) layoutSend(gtx C) D {
+	b := material.IconButton(u.th, &u.sendBtn, sendIcon, "Send")
+	b.Background, b.Color, b.Size, b.Inset = u.pal.accent, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
+	dims := b.Layout(gtx)
+	if u.sendMenu {
+		u.layoutSendMenu(gtx, dims.Size)
+	}
+	return dims
 }
 
 // layoutSendMenu draws Send's menu over everything, its right edge on Send's (size) and
@@ -160,7 +170,10 @@ func (u *ui) layoutSendMenu(gtx C, send image.Point) {
 	rec := op.Record(gtx.Ops)
 	menu := u.field(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = 0
-		return u.button(gtx, &u.laterBtn, "Send later", true, u.later != nil)
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.laterBtn, "Send later", true, u.later != nil) }),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.voiceBtn, "Voice note", true, false) }))
 	})
 	rows := rec.Stop()
 	at := op.Offset(image.Pt(send.X-menu.Size.X, -menu.Size.Y-gtx.Dp(6))).Push(gtx.Ops)
