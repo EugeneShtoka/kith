@@ -146,10 +146,10 @@ func (u *ui) layoutComposerActions(gtx C, ed *widget.Editor, attach *widget.Clic
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 }
 
-// layoutSend is Send, in the accent, and over it its menu while held open.
+// layoutSend is Send, in the focus colors, and over it its menu while held open.
 func (u *ui) layoutSend(gtx C) D {
 	b := material.IconButton(u.th, &u.sendBtn, sendIcon, "Send")
-	b.Background, b.Color, b.Size, b.Inset = u.pal.accent, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
+	b.Background, b.Color, b.Size, b.Inset = u.pal.focus, u.pal.focusText, unit.Dp(18), layout.UniformInset(unit.Dp(6))
 	dims := b.Layout(gtx)
 	if u.sendMenu {
 		u.layoutSendMenu(gtx, dims.Size)
