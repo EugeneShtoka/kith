@@ -28,6 +28,7 @@ type sheet struct {
 	shut, card widget.Clickable
 	msg        domain.EventID
 	room       domain.RoomID
+	place      string // a rail row's Key, for a place's sheet
 }
 
 // sheetAction is one of a sheet's rows: what it says and the [keys] action it runs.
@@ -113,15 +114,25 @@ func (u *ui) roomSheet(room domain.Room) {
 	if room.IsInvite() {
 		return
 	}
-	a := []sheetAction{{"Mark read", "rooms.mark_read"}, {"Mark unread", "rooms.mark_unread"}}
+	a := []sheetAction{{"Select", "rooms.select"}, {"Mark read", "rooms.mark_read"}, {"Mark unread", "rooms.mark_unread"}}
 	if u.unread[room.ID].Marked {
-		a[1].label = "Clear the unread mark"
+		a[2].label = "Clear the unread mark"
 	}
 	a = append(a, sheetAction{"Name this room", "rooms.name"}, sheetAction{"File into a space or tag", "rooms.spaces"})
 	if room.IsDirect {
 		a = append(a, sheetAction{"Their card", "rooms.person"})
 	}
 	u.openSheet(&sheet{title: u.roomName(room), actions: a, room: room.ID})
+}
+
+// placeSheet offers what applies to rail row i: selecting places from it, and marking
+// it read.
+func (u *ui) placeSheet(i int) {
+	if i < 0 || i >= len(u.rail.rows) {
+		return
+	}
+	row := u.rail.rows[i]
+	u.openSheet(&sheet{title: row.Label, place: row.Key, actions: []sheetAction{{"Select", "rail.select"}, {"Mark read", "rail.mark_read"}}})
 }
 
 func (u *ui) openSheet(s *sheet) {
@@ -148,6 +159,14 @@ func (u *ui) sheetClicks(ctx context.Context, gtx C) {
 		}
 		u.phone.sheet = nil
 		path := s.actions[i].path
+		if s.place != "" {
+			u.placeAction(ctx, s.place, path)
+			return
+		}
+		if path == "rooms.select" {
+			u.selectRoom(s.room)
+			return
+		}
 		if s.room != "" {
 			u.roomAt, u.pane = s.room, paneRooms
 			u.listKey(ctx, path)
@@ -162,6 +181,22 @@ func (u *ui) sheetClicks(ctx context.Context, gtx C) {
 			u.say("Nothing to do on this message")
 		}
 		return
+	}
+}
+
+// placeAction runs a place sheet's action on the rail row keyed key.
+func (u *ui) placeAction(ctx context.Context, key, path string) {
+	i := slices.IndexFunc(u.rail.rows, func(r domain.RailRow) bool { return r.Key == key })
+	if i < 0 {
+		u.say("That place is no longer shown")
+		return
+	}
+	switch path {
+	case "rail.select":
+		u.selectPlace(i)
+	case "rail.mark_read":
+		u.rail.sel, u.pane = i, paneRail
+		u.markRailRead(ctx)
 	}
 }
 

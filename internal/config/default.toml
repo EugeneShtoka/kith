@@ -1228,6 +1228,9 @@ listen = []
 # message = 5
 # warning = 10
 # error   = 0
+# How long the Gio window's undo bar stays after an action on several rooms or places,
+# in seconds; under 1 is the default.
+# undo    = 3
 
 # Failover between bridges: a client's kith-proxy listens to every bridge in its
 # device.toml's [[bridge]] list and takes each network account from the highest one

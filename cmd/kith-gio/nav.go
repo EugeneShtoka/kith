@@ -68,10 +68,11 @@ var actions = []action{
 }
 
 // confirmation is a question the next press answers: y or enter does it, anything else
-// drops it.
+// drops it; or its Yes or No, for a phone, which has no keys.
 type confirmation struct {
 	question string
 	yes      func()
+	ok, no   widget.Clickable
 }
 
 // keys reads every press the window's widgets leave, so it runs last in the frame: Gio
@@ -837,6 +838,9 @@ func (u *ui) layoutStatus(gtx C, ed *widget.Editor) D {
 	if drop.Clicked(gtx) {
 		u.dropReplyOrEdit(ed)
 	}
+	if ed == &u.composer {
+		u.answerClicks(gtx)
+	}
 	asking := ed == &u.composer && u.confirm != nil
 	said, cancel := "", false
 	if ed == &u.composer {
@@ -844,7 +848,7 @@ func (u *ui) layoutStatus(gtx C, ed *widget.Editor) D {
 	}
 	switch {
 	case asking:
-		said = u.confirm.question + "  y / n"
+		said = u.confirm.question
 	case a.editing != "":
 		said, cancel = "Editing your message", true
 	case a.replyTo != "":
@@ -874,6 +878,12 @@ func (u *ui) layoutStatus(gtx C, ed *widget.Editor) D {
 				return l.Layout(gtx)
 			}),
 			layout.Rigid(func(gtx C) D {
+				if !asking {
+					return D{}
+				}
+				return u.layoutAnswers(gtx)
+			}),
+			layout.Rigid(func(gtx C) D {
 				if !cancel {
 					return D{}
 				}
@@ -881,6 +891,28 @@ func (u *ui) layoutStatus(gtx C, ed *widget.Editor) D {
 			}),
 		)
 	})
+}
+
+// layoutAnswers is the open question's Yes and No.
+func (u *ui) layoutAnswers(gtx C) D {
+	c := u.confirm
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return u.button(gtx, &c.ok, "Yes", true, false) }),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+		layout.Rigid(func(gtx C) D { return u.button(gtx, &c.no, "No", true, false) }))
+}
+
+// answerClicks takes a tap on the open question's Yes or No.
+func (u *ui) answerClicks(gtx C) {
+	c := u.confirm
+	switch {
+	case c == nil:
+	case c.ok.Clicked(gtx):
+		u.confirm = nil
+		c.yes()
+	case c.no.Clicked(gtx):
+		u.confirm = nil
+	}
 }
 
 // dropReplyOrEdit ends a reply or an edit in ed; an edit puts back the words it set

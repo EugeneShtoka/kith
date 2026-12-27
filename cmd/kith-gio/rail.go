@@ -99,14 +99,36 @@ func (u *ui) rowUnread(i int) (count, mentions int) {
 	return count, mentions
 }
 
+// railCheck is rail row i's checkbox while places are selected.
+func (u *ui) railCheck(gtx C, i int) D {
+	if u.bulk == nil || !u.bulk.places {
+		return D{}
+	}
+	return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx C) D { return u.layoutCheck(gtx, u.placePicked(i)) })
+}
+
+// railTap takes a tap on rail row i: shown, or picked while places are selected; a press
+// held on it opens its sheet on a phone, and starts selecting places on the desktop.
+func (u *ui) railTap(gtx C, i int) {
+	r := &u.rail
+	if u.tapped(gtx, &r.btns[i]) && !u.pickPlace(i) {
+		r.sel = i
+		u.roomList.Position = layout.Position{}
+	}
+	if (u.bulk == nil || !u.bulk.places) && u.held(gtx, &r.btns[i]) {
+		if u.narrow {
+			u.placeSheet(i)
+		} else {
+			u.selectPlace(i)
+		}
+	}
+}
+
 func (u *ui) layoutRail(gtx C) D {
 	r := &u.rail
 	return material.List(u.th, &r.list).Layout(gtx, len(r.rows), func(gtx C, i int) D {
 		row := r.rows[i]
-		if r.btns[i].Clicked(gtx) {
-			r.sel = i
-			u.roomList.Position = layout.Position{}
-		}
+		u.railTap(gtx, i)
 		item := func(gtx C) D { return u.layoutRailRow(gtx, i) }
 		if !row.SepAfter {
 			return item(gtx)
@@ -141,6 +163,7 @@ func (u *ui) layoutRailRow(gtx C, i int) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Inset{Left: unit.Dp(10), Right: unit.Dp(8), Top: unit.Dp(7), Bottom: unit.Dp(7)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return u.railCheck(gtx, i) }),
 				layout.Rigid(func(gtx C) D {
 					if row.Icon == "" {
 						return D{}

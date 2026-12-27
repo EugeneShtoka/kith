@@ -171,9 +171,9 @@ To save attachments other people sent, use `s` and `S` on the timeline. The [usa
 
 ### Voice notes
 
-In the Gio window and on the phone, the send button turns into a mic while the composer is empty. **Hold it to record, and let go to send.** Slide left before letting go to drop the recording; a tap too short to be a note is dropped too. The recording is mono Opus in Ogg: WhatsApp and Telegram get it as their own voice message, Messenger, Instagram and LinkedIn as a voice clip, and other networks as an audio file named `voice message.ogg`. The phone asks for the microphone the first time; the desktop records with `ffmpeg` from the default PulseAudio or PipeWire input, so ffmpeg must be installed with Opus.
+In the Gio window and on the phone, **hold the send button and choose Voice note** to start recording. The row under the composer then shows how long it has run: **Send** sends the note and **✕** drops it; one shorter than half a second is dropped as a slip. The recording is mono Opus in Ogg: WhatsApp and Telegram get it as their own voice message, Messenger, Instagram and LinkedIn as a voice clip, and other networks as an audio file named `voice message.ogg`. The phone asks for the microphone the first time; the desktop records with `ffmpeg` from the default PulseAudio or PipeWire input, so ffmpeg must be installed with Opus.
 
-Holding the send button while there are words in the composer opens its menu, whose **Send later** opens the form for a clock time or a delay ([Scheduled messages](#scheduled-messages)).
+A tap on the send button sends. Holding it opens its menu: **Send later** opens the form for a clock time or a delay ([Scheduled messages](#scheduled-messages)), and **Voice note** records one, as above.
 
 ## Drafts
 

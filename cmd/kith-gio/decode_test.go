@@ -39,7 +39,7 @@ func TestAnImageScrolledPastIsNotRead(t *testing.T) {
 	u := &ui{imageSlots: make(chan struct{}, 1), frame: 7}
 	p := &picture{drawn: 6}
 	u.timeline = timeline{room: "matrix:!r:x", images: map[domain.EventID]*picture{"$a": p}}
-	u.loadImage(context.Background(), "matrix:!r:x", "$a", p, 100, 100)
+	u.loadImage(context.Background(), "matrix:!r:x", "$a", p, 100, 100, false)
 	if _, ok := u.timeline.images["$a"]; ok {
 		t.Error("the image scrolled past is still held, so it never loads when drawn again")
 	}
