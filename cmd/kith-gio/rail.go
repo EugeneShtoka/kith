@@ -9,7 +9,9 @@ import (
 	"log"
 
 	"gioui.org/font"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -126,10 +128,14 @@ func (u *ui) railTap(gtx C, i int) {
 
 func (u *ui) layoutRail(gtx C) D {
 	r := &u.rail
+	draw := u.layoutRailRow
+	if u.scale.get().SpaceIcons {
+		draw = u.layoutRailIcon
+	}
 	return material.List(u.th, &r.list).Layout(gtx, len(r.rows), func(gtx C, i int) D {
 		row := r.rows[i]
 		u.railTap(gtx, i)
-		item := func(gtx C) D { return u.layoutRailRow(gtx, i) }
+		item := func(gtx C) D { return draw(gtx, i) }
 		if !row.SepAfter {
 			return item(gtx)
 		}
@@ -196,6 +202,81 @@ func (u *ui) layoutRailRow(gtx C, i int) D {
 			)
 		})
 	})
+}
+
+// layoutRailIcon is the rail's i-th row as its icon alone (its initials when it has
+// none), its unread, or the count its label would hold, under it; the mouse over it shows
+// its label.
+func (u *ui) layoutRailIcon(gtx C, i int) D {
+	r := &u.rail
+	row := r.rows[i]
+	count, mentions := u.rowUnread(i)
+	if count == 0 && row.CountInLabel {
+		count = len(r.holds[i])
+	}
+	return r.btns[i].Layout(gtx, func(gtx C) D {
+		semantic.LabelOp(row.Label).Add(gtx.Ops)
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Top: unit.Dp(6), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					gtx.Constraints.Min.X = 0
+					return u.railCheck(gtx, i)
+				}),
+				layout.Rigid(func(gtx C) D {
+					gtx.Constraints.Min.X = 0
+					switch {
+					case row.Icon == "":
+						return u.layoutGlyph(gtx, row.Key, initials(row.Label), 24)
+					case domain.IsPictureIcon(row.Icon):
+						return u.layoutIcon(gtx, &row, 24)
+					}
+					l := material.H6(u.th, row.Icon)
+					l.MaxLines = 1
+					return l.Layout(gtx)
+				}),
+				layout.Rigid(func(gtx C) D {
+					if count == 0 {
+						return D{}
+					}
+					gtx.Constraints.Min.X = 0
+					return layout.Inset{Top: unit.Dp(2)}.Layout(gtx, func(gtx C) D { return u.badge(gtx, fmt.Sprint(count), mentions > 0) })
+				}),
+			)
+		})
+		call := m.Stop()
+		if i == r.sel {
+			box := image.Rectangle{Min: image.Pt(gtx.Dp(4), 0), Max: dims.Size}
+			paint.FillShape(gtx.Ops, u.pal.selection, clip.UniformRRect(box, gtx.Dp(6)).Op(gtx.Ops))
+			if u.pane == paneRail {
+				u.outline(gtx, box)
+			}
+		}
+		call.Add(gtx.Ops)
+		if r.btns[i].Hovered() {
+			u.layoutTip(gtx, row.Label, dims.Size)
+		}
+		return dims
+	})
+}
+
+// layoutTip draws text beside what is beside wide and tall, over everything else.
+func (u *ui) layoutTip(gtx C, text string, beside image.Point) {
+	gtx.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(300), gtx.Dp(100))}
+	m := op.Record(gtx.Ops)
+	l := material.Body2(u.th, text)
+	l.MaxLines = 1
+	dims := layout.Inset{Left: unit.Dp(8), Right: unit.Dp(8), Top: unit.Dp(4), Bottom: unit.Dp(4)}.Layout(gtx, l.Layout)
+	call := m.Stop()
+	m = op.Record(gtx.Ops)
+	at := op.Offset(image.Pt(beside.X+gtx.Dp(6), (beside.Y-dims.Size.Y)/2)).Push(gtx.Ops)
+	box := image.Rectangle{Max: dims.Size}
+	paint.FillShape(gtx.Ops, u.pal.raised, clip.UniformRRect(box, gtx.Dp(6)).Op(gtx.Ops))
+	u.outline(gtx, box)
+	call.Add(gtx.Ops)
+	at.Pop()
+	op.Defer(gtx.Ops, m.Stop())
 }
 
 // readRules are the device's [[display.read_rule]]s as domain.ResolveRead takes them;

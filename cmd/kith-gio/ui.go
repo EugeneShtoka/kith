@@ -56,8 +56,9 @@ type (
 )
 
 const (
-	pageSize  = 50
-	railWidth = 170 // dp
+	pageSize       = 50
+	railWidth      = 170 // dp
+	railIconsWidth = 60  // dp, the rail as icons alone
 )
 
 // ui is the whole window's state; mu guards it against the loaders and the sync stream.
@@ -186,7 +187,7 @@ type ui struct {
 	configPath  string               // the config file kith-gio was started with, for joining a bridge
 	devicePath  string               // the device file, where folds are kept
 	tray        *tray                // the tray icon, nil without a session bus
-	scale       *scaleStore          // the window's zoom and text size, nil as the defaults
+	scale       *scaleStore          // the window's zoom, text size and columns, nil as the defaults
 	keyConf     config.Keys          // the device's [keys], as /shortcut last wrote them
 	device      config.Device        // the device's settings: its [[command]] blocks, [commands]
 	cmds        commandsAt           // the commands folder
@@ -1008,11 +1009,12 @@ func (u *ui) panes(ctx context.Context) []layout.FlexChild {
 		paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Max: size}.Op())
 		return D{Size: size}
 	}
+	spaces, rooms := u.scale.get().columns()
 	panes := []layout.FlexChild{}
 	if u.railShown {
 		panes = append(panes,
 			layout.Rigid(func(gtx C) D {
-				gtx.Constraints.Min.X = gtx.Dp(railWidth)
+				gtx.Constraints.Min.X = gtx.Dp(spaces)
 				gtx.Constraints.Max.X = gtx.Constraints.Min.X
 				fill(gtx, u.pal.bar)
 				return u.layoutRail(gtx)
@@ -1021,7 +1023,7 @@ func (u *ui) panes(ctx context.Context) []layout.FlexChild {
 	}
 	return append(panes,
 		layout.Rigid(func(gtx C) D {
-			gtx.Constraints.Min.X = gtx.Dp(300)
+			gtx.Constraints.Min.X = gtx.Dp(rooms)
 			gtx.Constraints.Max.X = gtx.Constraints.Min.X
 			fill(gtx, u.pal.surface)
 			return u.layoutRooms(ctx, gtx)
@@ -2122,9 +2124,10 @@ func (u *ui) viewImage(ctx context.Context, room domain.RoomID, id domain.EventI
 func (u *ui) measure(gtx C) {
 	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
 	u.upright = u.narrow && gtx.Constraints.Max.Y > gtx.Constraints.Max.X
-	u.leftWidth = gtx.Dp(300) + gtx.Dp(1)
+	spaces, rooms := u.scale.get().columns()
+	u.leftWidth = gtx.Dp(rooms) + gtx.Dp(1)
 	if u.railShown {
-		u.leftWidth += gtx.Dp(railWidth) + gtx.Dp(1)
+		u.leftWidth += gtx.Dp(spaces) + gtx.Dp(1)
 	}
 }
 
