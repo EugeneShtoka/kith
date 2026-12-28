@@ -27,6 +27,14 @@ function trimmed(link: string): string {
   }
 }
 
+/** bareLinks are the web links written out in text, and where (UTF-16). */
+export function bareLinks(text: string): { start: number; end: number; href: string }[] {
+  return [...text.matchAll(linkPattern)].map((found) => {
+    const href = trimmed(found[0]);
+    return { start: found.index, end: found.index + href.length, href };
+  });
+}
+
 /**
  * The schemes of the chat links kith follows that are no web links (matrix:, Telegram's,
  * WhatsApp's, Signal's).
@@ -49,8 +57,8 @@ export function links(m: Message): string[] {
       out.push(link);
     }
   };
-  for (const found of m.body.matchAll(linkPattern)) {
-    add(trimmed(found[0]));
+  for (const { href } of bareLinks(m.body)) {
+    add(href);
   }
   const hrefs = (m.format?.spans ?? []).filter((s) => s.link).map((s) => s.href);
   for (const href of hrefs.filter(openable)) {

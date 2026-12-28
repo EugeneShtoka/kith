@@ -9,6 +9,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/font/gofont"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -182,6 +183,30 @@ func TestRightToLeftIsTheFirstStrongLetter(t *testing.T) {
 	} {
 		if got := RightToLeft(s); got != want {
 			t.Errorf("RightToLeft(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+// A finger's tap wobbles by up to 3dp and still clicks; a press ended by a hold does not.
+func TestATapThatWobblesClicksItsLink(t *testing.T) {
+	st, _ := laidOut(t, 400, SpanStyle{Size: 16, Content: "https://example.org", Link: "https://example.org"})
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 3, PxPerSp: 3}}
+	for _, tc := range []struct {
+		name  string
+		by    float32
+		held  bool
+		click bool
+	}{{"wobble", 8, false, true}, {"drag", 10, false, false}, {"held", 0, true, false}} {
+		at := f32.Pt(20, 8)
+		st.pointer(gtx, pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: at})
+		at.X += tc.by
+		st.pointer(gtx, pointer.Event{Kind: pointer.Drag, Buttons: pointer.ButtonPrimary, Position: at})
+		if tc.held {
+			st.EndPress()
+		}
+		st.pointer(gtx, pointer.Event{Kind: pointer.Release, Position: at})
+		if _, got := st.Clicked(); got != tc.click {
+			t.Errorf("%s: clicked %v, want %v", tc.name, got, tc.click)
 		}
 	}
 }

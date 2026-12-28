@@ -1,9 +1,11 @@
 // Formatting as kithd sends it (richtext's text and spans) drawn as React elements:
 // never HTML. The spans' offsets are UTF-8 bytes; a JavaScript string is indexed in
 // UTF-16 units, so each offset is turned into one before the text is cut.
+import { create } from "@bufbuild/protobuf";
 import type { ReactNode } from "react";
 
-import type { Formatted, Mention, Span } from "../gen/backend/v1/types_pb";
+import { type Formatted, type Mention, type Span, SpanSchema } from "../gen/backend/v1/types_pb";
+import { bareLinks } from "./links";
 
 /**
  * utf16At is, for text, the function from a UTF-8 byte offset to the UTF-16 index of
@@ -50,7 +52,7 @@ export function utf16At(text: string): (byte: bigint) => number {
 }
 
 /** wrap puts piece in the elements the spans over it ask for, the link outermost. */
-function wrap(piece: ReactNode, over: readonly Span[], key: number): ReactNode {
+function wrap(piece: ReactNode, over: readonly Span[], key: number, open: (link: string) => void): ReactNode {
   const has = (f: (s: Span) => boolean) => over.some(f);
   let out = piece;
   if (has((s) => s.code)) {
@@ -82,13 +84,20 @@ function wrap(piece: ReactNode, over: readonly Span[], key: number): ReactNode {
   if (has((s) => s.quote)) {
     out = <span className="quote">{out}</span>;
   }
-  // A link shows where it goes; opening one is the window's to add (kith.open).
   const link = over.find((s) => s.link);
   if (link !== undefined) {
     out = (
-      <span className="link" title={link.href}>
+      <a
+        className="link"
+        href={link.href}
+        title={link.href}
+        onClick={(e) => {
+          e.preventDefault();
+          open(link.href);
+        }}
+      >
         {out}
-      </span>
+      </a>
     );
   }
   return <span key={key}>{out}</span>;
@@ -129,11 +138,25 @@ export function pills(text: string, mentions: readonly Mention[], classOf: (pers
 /**
  * Formatted draws f: its text cut where any span or pill starts or ends, each piece in
  * its marks; a pill in its person's color, by kithd's name for them where it has one,
- * without the "@" the text names them with.
+ * without the "@" the text names them with. A web address the sender made no link of is
+ * one too; a click on a link gives it to open.
  */
-export function FormattedText({ f, pills = [] }: { f: Formatted; pills?: readonly Pill[] }): ReactNode {
+export function FormattedText({
+  f,
+  pills = [],
+  open,
+}: {
+  f: Formatted;
+  pills?: readonly Pill[];
+  open: (link: string) => void;
+}): ReactNode {
   const at = utf16At(f.text);
   const spans = f.spans.map((s) => ({ span: s, start: at(s.start), end: at(s.end) })).filter((s) => s.start < s.end);
+  for (const { start, end, href } of bareLinks(f.text)) {
+    if (!spans.some((s) => s.span.link && start < s.end && s.start < end)) {
+      spans.push({ span: create(SpanSchema, { link: true, href }), start, end });
+    }
+  }
   const edges = [...spans, ...pills].flatMap((s) => [s.start, s.end]);
   const cuts = [...new Set([0, f.text.length, ...edges])].sort((a, b) => a - b);
   const pieces: ReactNode[] = [];
@@ -152,7 +175,7 @@ export function FormattedText({ f, pills = [] }: { f: Formatted; pills?: readonl
     } else if (pill?.start === from && text.startsWith("@")) {
       text = text.slice(1); // shown without it; the text keeps it
     }
-    const piece = over.length === 0 ? text : wrap(text, over, i);
+    const piece = over.length === 0 ? text : wrap(text, over, i, open);
     pieces.push(
       pill === undefined ? (
         piece
