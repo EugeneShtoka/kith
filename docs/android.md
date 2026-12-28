@@ -60,7 +60,7 @@ kithd on another machine, joined the way `kith join` joins a laptop
   bar has play/pause, stop, a ball that shows where it is and drags to seek, a speaker
   that mutes, a volume slider where the bar is wide enough, the speed, which each tap
   steps through 0.75×, 1×, 1.25×, 1.5× and 2×, for a recording how far it is, and for a
-  video fullscreen. Skip is
+  video fullscreen, which turns the phone the way the video is. Skip is
   [keys.player], so only from a keyboard attached to the phone.
 
 ## Build it

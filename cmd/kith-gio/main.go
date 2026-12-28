@@ -305,6 +305,7 @@ func (u *ui) loop(ctx context.Context, w *app.Window, moved <-chan config.Device
 			u.closing(ctx)
 			return config.Device{}, true, e.Err
 		case app.FrameEvent:
+			e.Insets = u.insets(e.Insets)
 			gtx := app.NewContext(&ops, e)
 			u.inset = image.Pt(e.Metric.Dp(e.Insets.Left), e.Metric.Dp(e.Insets.Top))
 			u.layout(ctx, gtx)
