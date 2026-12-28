@@ -126,6 +126,7 @@ type ui struct {
 	muteBtn   widget.Clickable
 	speedBtn  widget.Clickable
 	fullBtn   widget.Clickable // a video's fullscreen, and back
+	videoTap  widget.Clickable // the video fullscreen, which hides its bar or shows it
 	volume    widget.Float     // the dock's slider, 0 to 1
 	position  widget.Float     // the bar's ball: where the player is, 0 to 1
 	leftWidth int              // the room list and its rule, where the room pane starts
@@ -2251,27 +2252,30 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 }
 
 // layoutFull is the playing video over the whole window, fullscreen, with the player's
-// bar along the bottom; Esc or the bar's button leaves it.
+// bar along the bottom; a tap on the video hides the bar, giving the video the whole
+// screen, and another brings it back (the picture is the engine's own surface over the
+// window, which nothing drawn here can cover). Esc or the bar's button leaves it.
 func (u *ui) layoutFull(ctx context.Context, gtx C) D {
 	p := u.player
 	size := gtx.Constraints.Max
 	paint.FillShape(gtx.Ops, color.NRGBA{A: 0xff}, clip.Rect{Max: size}.Op())
 	if u.playerClicks(gtx, p) {
+		if u.videoTap.Clicked(gtx) {
+			p.bare = !p.bare
+		}
 		_, toggle, toggleName, playing := playerState(p)
-		layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D {
-				u.place(within(p.size, image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)}))
-				return D{Size: gtx.Constraints.Max}
-			}),
-			layout.Rigid(func(gtx C) D {
-				m := op.Record(gtx.Ops)
-				d := layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx C) D { return u.playerBar(gtx, p, playing, toggle, toggleName) })
-				call := m.Stop()
-				paint.FillShape(gtx.Ops, u.pal.background, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, d.Size.Y)}.Op())
-				call.Add(gtx.Ops)
-				return d
-			}),
-		)
+		video := func(gtx C) D {
+			u.place(within(p.size, image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)}))
+			return u.videoTap.Layout(gtx, func(gtx C) D { return D{Size: gtx.Constraints.Max} })
+		}
+		if p.bare {
+			video(gtx)
+		} else {
+			layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Flexed(1, video),
+				layout.Rigid(func(gtx C) D { return u.playerBar(gtx, p, playing, toggle, toggleName) }),
+			)
+		}
 	}
 	u.keys(ctx, gtx)
 	return D{Size: size}
@@ -2281,9 +2285,16 @@ func (u *ui) layoutFull(ctx context.Context, gtx C) D {
 // stop, a ball where it is, which drags to seek, the sound, with its slider where there is
 // room, the speed and, for a video, fullscreen while it plays; stop alone while not.
 func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, toggleName string) D {
-	if !p.full {
-		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640)) // as wide as the picture
+	if p.full { // edge to edge on the bar's color alone, no room around it
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		m := op.Record(gtx.Ops)
+		d := u.playerButtons(gtx, p, playing, toggle, toggleName)
+		call := m.Stop()
+		paint.FillShape(gtx.Ops, u.pal.bar, clip.Rect{Max: d.Size}.Op())
+		call.Add(gtx.Ops)
+		return d
 	}
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640)) // as wide as the picture
 	return u.strip(gtx, func(gtx C) D { return u.playerButtons(gtx, p, playing, toggle, toggleName) })
 }
 
