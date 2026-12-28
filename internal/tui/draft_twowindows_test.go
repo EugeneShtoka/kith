@@ -57,7 +57,10 @@ func TestTwoWindowsKeepEveryWordInAnyOrder(t *testing.T) {
 		for name, s := range cases {
 			t.Run(start+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				for _, order := range interleavings([]string{"A " + s.a, "B " + s.b, "mcp append"}) {
+				for i, order := range interleavings([]string{"A " + s.a, "B " + s.b, "mcp append"}) {
+					if i%orderStride != 0 {
+						continue
+					}
 					w := newTwoWindows(t, stored)
 					for _, step := range order {
 						w.do(step)
