@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"net"
 	"os"
 	"os/exec"
@@ -104,6 +105,23 @@ func (p *player) progress() (pos, length float64, err error) {
 	pos, _ = at.(float64)
 	length, _ = end.(float64)
 	return pos, length, nil
+}
+
+// picture is the size of the video's picture, as shown.
+func (p *player) picture() (image.Point, error) {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	w, err := p.ask([]any{"get_property", "dwidth"})
+	if err != nil {
+		return image.Point{}, err
+	}
+	h, err := p.ask([]any{"get_property", "dheight"})
+	if err != nil {
+		return image.Point{}, err
+	}
+	x, _ := w.(float64)
+	y, _ := h.(float64)
+	return image.Pt(int(x), int(y)), nil
 }
 
 // ask sends mpv one command and waits for its answer: its data, or its error. Events

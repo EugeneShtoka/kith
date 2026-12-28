@@ -108,6 +108,15 @@ static char *mpProgress(JNIEnv *env, jobject mp, jint *at, jint *end, jboolean *
 	return failed(env);
 }
 
+// mpPicture reads the size of mp's picture, 0 by 0 before it is known.
+static char *mpPicture(JNIEnv *env, jobject mp, jint *w, jint *h) {
+	*w = (*env)->CallIntMethod(env, mp, method(env, "getVideoWidth", "()I"));
+	char *err = failed(env);
+	if (err != NULL) return err;
+	*h = (*env)->CallIntMethod(env, mp, method(env, "getVideoHeight", "()I"));
+	return failed(env);
+}
+
 // mpVolume sets mp's volume, 0 to 1, on both sides.
 static char *mpVolume(JNIEnv *env, jobject mp, jfloat v) {
 	(*env)->CallVoidMethod(env, mp, method(env, "setVolume", "(FF)V"), v, v);
@@ -308,6 +317,20 @@ func (p *player) progress() (pos, length float64, err error) {
 	}
 	p.paused.Store(playing == 0)
 	return float64(at) / 1000, float64(end) / 1000, nil
+}
+
+// picture is the size of the video's picture, as shown.
+func (p *player) picture() (image.Point, error) {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	if p.mp == 0 {
+		return image.Point{}, errors.New("it has stopped")
+	}
+	var w, h C.jint
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.mpPicture(env, p.mp, &w, &h) }); err != nil {
+		return image.Point{}, err
+	}
+	return image.Pt(int(w), int(h)), nil
 }
 
 // end releases the MediaPlayer, after any exchange under way.

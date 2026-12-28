@@ -2223,8 +2223,8 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 	}
 	maxW := min(gtx.Constraints.Max.X, gtx.Dp(640))
 	w, h := maxW, maxW*9/16
-	if m.Media.Width > 0 && m.Media.Height > 0 {
-		w, h = fit(m.Media.Width, m.Media.Height, maxW, gtx.Dp(360))
+	if p.size.X > 0 && p.size.Y > 0 {
+		w, h = fit(p.size.X, p.size.Y, maxW, gtx.Dp(360))
 	}
 	// In a phone on its side the timeline is low: the picture leaves room for the sender
 	// over it and the bar under it.
@@ -2260,7 +2260,7 @@ func (u *ui) layoutFull(ctx context.Context, gtx C) D {
 		_, toggle, toggleName, playing := playerState(p)
 		layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Flexed(1, func(gtx C) D {
-				u.place(image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)})
+				u.place(within(p.size, image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)}))
 				return D{Size: gtx.Constraints.Max}
 			}),
 			layout.Rigid(func(gtx C) D {

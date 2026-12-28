@@ -294,7 +294,7 @@ func TestATurnedPhoneKeepsThePlayingVideoAndItsBarInSight(t *testing.T) {
 		m := domain.Message{ID: domain.EventID(fmt.Sprintf("$%d", i)), SenderName: "Someone", Body: long, Timestamp: time.Unix(int64(i)*3600, 0)}
 		if i == 15 {
 			m.Body, m.Media = "", &domain.Media{Type: domain.MediaVideo, Width: 1280, Height: 720}
-			u.player = &player{msg: m, video: true, inRow: true, file: "x", speed: 1, err: errors.New("no window here"), at: image.Rect(0, 0, 1, 1)}
+			u.player = &player{msg: m, size: image.Pt(1280, 720), video: true, inRow: true, file: "x", speed: 1, err: errors.New("no window here"), at: image.Rect(0, 0, 1, 1)}
 		}
 		u.timeline.msgs = append(u.timeline.msgs, m)
 	}
@@ -388,5 +388,51 @@ func TestOpeningAnotherRoomStopsWhatPlays(t *testing.T) {
 	u.open(t.Context(), "!b")
 	if playing() != nil {
 		t.Error("it plays on in another room")
+	}
+}
+
+// Fullscreen, a video keeps its proportions in the middle of the screen, and a phone turns
+// the way the video is; one whose network does not say its size is asked of the engine.
+func TestAFullscreenVideoKeepsItsProportionsAndTurnsThePhone(t *testing.T) {
+	area := image.Rect(10, 20, 1010, 520)
+	for _, c := range []struct {
+		name string
+		size image.Point
+		want image.Rectangle
+		turn app.Orientation
+	}{
+		{"wide", image.Pt(640, 320), area, app.LandscapeOrientation},
+		{"very wide", image.Pt(400, 100), image.Rect(10, 145, 1010, 395), app.LandscapeOrientation},
+		{"tall", image.Pt(720, 1440), image.Rect(385, 20, 635, 520), app.PortraitOrientation},
+		{"square", image.Pt(100, 100), image.Rect(260, 20, 760, 520), app.AnyOrientation},
+		{"not known", image.Point{}, area, app.AnyOrientation},
+	} {
+		if got := within(c.size, area); got != c.want {
+			t.Errorf("%s: at %v, want %v", c.name, got, c.want)
+		}
+		if got := turnFor(c.size); got != c.turn {
+			t.Errorf("%s: turned %v, want %v", c.name, got, c.turn)
+		}
+	}
+
+	path, _ := fakeMPV(t, map[string]any{"time-pos": 1.0, "duration": 9.0, "dwidth": 1920.0, "dheight": 1080.0})
+	p := &player{video: true, engine: engine{mpv: new(exec.Cmd), ipc: path}}
+	u := &ui{w: new(app.Window), player: p}
+	u.readPlayer(p)
+	if p.size != image.Pt(1920, 1080) {
+		t.Errorf("the engine's size read as %v", p.size)
+	}
+}
+
+// Fullscreen, a video has the room of the phone's hidden bars too; else that is kept clear.
+func TestAFullscreenVideoHasTheRoomOfThePhonesBars(t *testing.T) {
+	bars := app.Insets{Top: 24, Right: 48}
+	u := &ui{player: &player{video: true}}
+	if got := u.insets(bars); got != bars {
+		t.Errorf("in its row: %v, want %v", got, bars)
+	}
+	u.player.full = true
+	if got := u.insets(bars); got != (app.Insets{}) {
+		t.Errorf("fullscreen: %v, want none", got)
 	}
 }

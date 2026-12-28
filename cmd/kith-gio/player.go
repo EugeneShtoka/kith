@@ -51,6 +51,9 @@ type player struct {
 	// read them (length 0 till then); seeking is the bar's ball held, away from pos.
 	pos, length float64
 	seeking     bool
+	// size is a video's picture in pixels, as its message says or, where the network does
+	// not, as the engine read it; zero till then.
+	size image.Point
 	// volume is what the dock's slider last sent, 0 to 1 (both engines start at full);
 	// muted is the dock's speaker button, which sends 0 and keeps the slider's level.
 	volume float64
@@ -85,6 +88,9 @@ func (u *ui) play(ctx context.Context, m domain.Message) {
 	u.stopLocked()
 	video := videoWindow && m.Media.Type == domain.MediaVideo
 	p := &player{msg: m, video: video, inRow: video && isMain(m), speed: u.device.Display.Media.Audio.PlaySpeed(), volume: 1}
+	if m.Media.Width > 0 && m.Media.Height > 0 {
+		p.size = image.Pt(m.Media.Width, m.Media.Height)
+	}
 	u.player = p
 	u.volume.Value = 1
 	go func() {
@@ -122,6 +128,7 @@ func (u *ui) followPlayer(p *player) {
 func (u *ui) readPlayer(p *player) bool {
 	u.mu.Lock()
 	gone, running, before := u.player != p || p.err != nil, p.running(), p.pos
+	sizeless := p.video && p.size == image.Point{}
 	u.mu.Unlock()
 	if gone || !running {
 		return !gone
@@ -131,7 +138,14 @@ func (u *ui) readPlayer(p *player) bool {
 	if err != nil {
 		return true // not open yet
 	}
+	var size image.Point
+	if sizeless {
+		size, _ = p.picture() // asked again at the next read
+	}
 	u.mu.Lock()
+	if size.X > 0 && size.Y > 0 {
+		p.size = size
+	}
 	moved := pos != p.pos || length != p.length
 	if p.pos == before { // else the ball was let go elsewhere meanwhile: pos is from before that
 		p.pos = pos
@@ -290,14 +304,52 @@ func (u *ui) seekBar(p *player, changed, dragging bool) {
 	}
 }
 
-// setFull puts p's video over the whole window and the window fullscreen, or back.
+// setFull puts p's video over the whole window and the window fullscreen, or back; a phone
+// turns to the way the video is, its own rotation off or not, and back.
 func (u *ui) setFull(p *player, full bool) {
 	p.full = full
 	if full {
-		u.w.Option(app.Fullscreen.Option())
+		u.w.Option(app.Fullscreen.Option(), turnFor(p.size).Option())
 	} else {
-		u.w.Option(app.Windowed.Option())
+		u.w.Option(app.Windowed.Option(), app.AnyOrientation.Option())
 	}
+}
+
+// insets is what the window keeps clear of a phone's system bars: nothing in fullscreen,
+// where Android hides them but still counts their room.
+func (u *ui) insets(in app.Insets) app.Insets {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.player != nil && u.player.full {
+		return app.Insets{}
+	}
+	return in
+}
+
+// turnFor is how a phone is held to watch a picture of size.
+func turnFor(size image.Point) app.Orientation {
+	switch {
+	case size.X > size.Y:
+		return app.LandscapeOrientation
+	case size.X < size.Y:
+		return app.PortraitOrientation
+	default:
+		return app.AnyOrientation // square, or not known
+	}
+}
+
+// within is the largest box in size's proportions in the middle of area, all of it while
+// they are not known.
+func within(size image.Point, area image.Rectangle) image.Rectangle {
+	if size.X <= 0 || size.Y <= 0 {
+		return area
+	}
+	w, h := area.Dx(), area.Dx()*size.Y/size.X
+	if h > area.Dy() {
+		w, h = area.Dy()*size.X/size.Y, area.Dy()
+	}
+	at := area.Min.Add(image.Pt((area.Dx()-w)/2, (area.Dy()-h)/2))
+	return image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))}
 }
 
 // leaveFull takes Esc out of fullscreen, ahead of what it does elsewhere.
@@ -360,7 +412,7 @@ func (u *ui) stopLocked() {
 	}
 	u.player = nil
 	if p.full {
-		u.w.Option(app.Windowed.Option())
+		u.setFull(p, false)
 	}
 	p.end()
 	if p.win != nil {
