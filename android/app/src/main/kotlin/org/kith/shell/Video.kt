@@ -1,6 +1,9 @@
 package org.kith.shell
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.OvalShape
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -133,7 +136,19 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
         private val at = label("0:00")
         private val length = label("0:00")
         private val speed = label("1×")
-        private val seek = SeekBar(ctx).apply { max = 1000 }
+        // A thin white line, its rest faint, and a small white ball: the picture comes first.
+        private val seek = SeekBar(ctx).apply {
+            max = 1000
+            maxHeight = dp(2)
+            minHeight = dp(2)
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.argb(0x4d, 0xff, 0xff, 0xff))
+            thumb = ShapeDrawable(OvalShape()).apply {
+                intrinsicWidth = dp(10)
+                intrinsicHeight = dp(10)
+                paint.color = Color.WHITE
+            }
+        }
         private val parts = mutableListOf<View>()
         private var shown = true
         private var playing = false
@@ -225,7 +240,8 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
                     at.text = clock(now)
                     seek.progress = if (end > 0) (now * 1000 / end).toInt() else 0
                 }
-                speed.text = "%s×".format(mp.playbackParams.speed.toString().removeSuffix(".0"))
+                val now = mp.playbackParams.speed
+                if (now > 0) speed.text = "%s×".format(now.toString().removeSuffix(".0")) // paused, it reads 0: keep what it played at
                 toggle.setImageResource(if (playing) R.drawable.video_pause else R.drawable.video_play)
                 if (was && !playing) show(true)
             }
