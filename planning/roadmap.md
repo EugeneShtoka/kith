@@ -148,12 +148,8 @@ small and ships on its own.
 
 What step 1b left ([design-failover.md](design-failover.md), As built):
 
-- **A Google Messages visit moves Google Messages down for good.** A standby bridge's
-  connect to stay linked takes the one web session, the higher bridge's adapter does not
-  take it back on `BROWSER_INACTIVE`, and 5 minutes later the standby takes Google
-  Messages over. First a live probe of whether Google tells the higher bridge it may
-  take the session back once the visit ends; if not, the highest bridge holding Google
-  Messages takes it back after a visit (drafted, not run). The probe needs a second
+- **Taking Google Messages' session back after a standby's visit has not run against
+  Google.** The highest bridge asks for it until it has it; the check needs a second
   pairing on the phone.
 - **Nothing of 1b has run against live bridges.** Step 4's probes (one send from two
   bridges of one account, on each network) and open question 8's (how long WhatsApp,

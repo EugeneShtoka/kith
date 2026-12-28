@@ -127,9 +127,16 @@ type State struct {
 	// keysReady answers NetworkStatus.KeysReady for a Matrix account (UseKeys).
 	keysReady func(ctx context.Context, account string) bool
 	// priority and standby are what UseStandby was told last: standby holds each
-	// account on standby, by key, and the bridge holding it.
+	// account on standby, by key.
 	priority int32
-	standby  map[string]string
+	standby  map[string]standbyRow
+}
+
+// standbyRow is an account on standby: the bridge holding it, and whether it is let go
+// here, so an online row is left from before.
+type standbyRow struct {
+	heldBy string
+	letGo  bool
 }
 
 // evidence is State's own record of one account's Heard.
@@ -345,7 +352,11 @@ func (s *State) Networks(ctx context.Context, now time.Time) []NetworkStatus {
 		if e := s.heard[out[i].key()]; e != nil && e.answering {
 			out[i].AliveAt = now
 		}
-		out[i].HeldBy, out[i].Standby = s.standby[out[i].key()]
+		row, standby := s.standby[out[i].key()]
+		out[i].HeldBy, out[i].Standby = row.heldBy, standby
+		if row.letGo && out[i].Phase == PhaseOnline {
+			out[i].Phase = PhaseConnecting
+		}
 	}
 	s.mu.Unlock()
 	for i := range out {
@@ -357,11 +368,11 @@ func (s *State) Networks(ctx context.Context, now time.Time) []NetworkStatus {
 }
 
 // UseStandby sets this bridge's priority and the accounts on standby (Network, Account
-// and HeldBy of each), which Networks marks. It says whether either changed.
+// and HeldBy of each; Phase connecting for one let go), which Networks marks. It says whether either changed.
 func (s *State) UseStandby(priority int32, standby []NetworkStatus) (changed bool) {
-	set := make(map[string]string, len(standby))
+	set := make(map[string]standbyRow, len(standby))
 	for i := range standby {
-		set[standby[i].key()] = standby[i].HeldBy
+		set[standby[i].key()] = standbyRow{heldBy: standby[i].HeldBy, letGo: standby[i].Phase == PhaseConnecting}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
