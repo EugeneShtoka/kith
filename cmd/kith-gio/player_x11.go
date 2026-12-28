@@ -64,7 +64,10 @@ func (c *child) close() {
 }
 
 // overlay: the Gio window draws a desktop's controls (ownControls).
-func (*child) overlay(bool) {}
+func (*child) overlay(int) {}
+
+// tap: a desktop's controls are the Gio window's.
+func (*child) tap() {}
 
 // asks: a desktop's controls are the Gio window's.
 func (*child) asks() []string { return nil }

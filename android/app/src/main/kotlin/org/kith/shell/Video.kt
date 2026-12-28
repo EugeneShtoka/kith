@@ -23,14 +23,17 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * MediaPlayer playing the video draws into. Go calls it on threads of its own; what it
  * does runs on the main one.
  *
- * Fullscreen, its controls lie over the picture as Android's own views (Gio draws under
- * the picture, so it can't): play/pause in the middle, the speed at the top, where it is, the seek bar, how long it is and leaving fullscreen along the bottom,
- * over a dark veil. They show while it stands still and hide as it plays; a tap shows or
- * hides them. Play/pause and seeking go to the MediaPlayer at once; the speed and leaving
+ * In its row and fullscreen, its controls lie over the picture as Android's own views
+ * (Gio draws under the picture, so it can't): play/pause in the middle, the speed at the
+ * top, where it is, the seek bar, how long it is and fullscreen (or leaving it) along the
+ * bottom, over a dark veil. They show while it stands still and hide as it plays; a tap,
+ * which Gio sees and hands on ([tap]) so that a drag still scrolls the timeline, shows or
+ * hides them. Play/pause and seeking go to the MediaPlayer at once; the speed and
  * fullscreen wait for Go, which takes them ([take]) as it reads where the video is.
  */
 class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
+    private var box: FrameLayout? = null // the surface, and the controls over it
     private var surface: SurfaceView? = null
     private var shown: SurfaceHolder? = null
     private var player: MediaPlayer? = null
@@ -40,11 +43,14 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
     init {
         main.post {
             val parent = gio.parent as? ViewGroup ?: return@post
+            val b = FrameLayout(gio.context)
             surface = SurfaceView(gio.context).apply {
                 setZOrderMediaOverlay(true) // over Gio's SurfaceView, which draws the rest
                 holder.addCallback(this@Video)
-                parent.addView(this, at(x, y, w, h))
+                b.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
+            parent.addView(b, at(x, y, w, h))
+            box = b
         }
     }
 
@@ -57,20 +63,25 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
     }
 
     fun move(x: Int, y: Int, w: Int, h: Int) {
-        main.post { surface?.layoutParams = at(x, y, w, h) }
+        main.post { box?.layoutParams = at(x, y, w, h) }
     }
 
-    /** Lays the controls over the whole window, fullscreen ([on]); or takes them off. */
-    fun overlay(on: Boolean) {
+    /** Lays the controls over the picture: [mode] 1 in its row, 2 fullscreen; 0 takes them off. */
+    fun overlay(mode: Int) {
         main.post {
             controls?.remove()
             controls = null
-            val parent = gio.parent as? ViewGroup
-            if (on && parent != null) controls = Controls(parent)
+            val b = box
+            if (mode != 0 && b != null) controls = Controls(b, mode == 2)
         }
     }
 
-    /** What the controls asked of Go since it last took them: "speed", "leave", comma-separated. */
+    /** A tap on the picture, which Gio saw: shows the controls, or hides them. */
+    fun tap() {
+        main.post { controls?.flip() }
+    }
+
+    /** What the controls asked of Go since it last took them: "speed", "full", comma-separated. */
     fun take(): String = generateSequence { asks.poll() }.joinToString(",")
 
     fun close() {
@@ -79,7 +90,8 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
             controls = null
             show(null)
             player = null
-            surface?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            box?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            box = null
             surface = null
         }
     }
@@ -113,11 +125,11 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
             topMargin = y
         }
 
-    /** The fullscreen controls, over [parent]: built, shown and read on the main thread. */
-    private inner class Controls(private val parent: ViewGroup) {
+    /** The controls, over [parent], larger [full]screen: built, shown and read on the main thread. */
+    private inner class Controls(private val parent: ViewGroup, private val full: Boolean) {
         private val ctx = parent.context
         private val root = FrameLayout(ctx)
-        private val toggle = icon(R.drawable.video_play, 64)
+        private val toggle = icon(R.drawable.video_play, if (full) 64 else 48)
         private val at = label("0:00")
         private val length = label("0:00")
         private val speed = label("1×")
@@ -134,10 +146,10 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
         }
 
         init {
-            root.setOnClickListener { show(!shown) }
             toggle.setOnClickListener { playOrPause() }
             speed.setOnClickListener { asks.add("speed") }
-            val leave = icon(R.drawable.video_fullscreen_exit, 32).apply { setOnClickListener { asks.add("leave") } }
+            val fullscreen = icon(if (full) R.drawable.video_fullscreen_exit else R.drawable.video_fullscreen, if (full) 32 else 28)
+                .apply { setOnClickListener { asks.add("full") } }
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                     if (fromUser) at.text = clock(progress.toLong() * duration() / 1000)
@@ -153,7 +165,7 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
                     tryMp { mp.seekTo(bar.progress.toLong() * duration() / 1000, MediaPlayer.SEEK_CLOSEST) }
                 }
             })
-            val pad = dp(16)
+            val pad = dp(if (full) 16 else 4)
             val top = LinearLayout(ctx).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 setPadding(pad, pad, pad, 0)
@@ -165,7 +177,7 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
                 addView(at)
                 addView(seek, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(length)
-                addView(leave)
+                addView(fullscreen)
             }
             root.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
             root.addView(toggle, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -176,6 +188,8 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
             show(!playing) // standing still, they show; playing, they wait for a tap
             main.postDelayed(tick, 250)
         }
+
+        fun flip() = show(!shown)
 
         fun remove() {
             main.removeCallbacks(tick)
@@ -238,8 +252,9 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
         private fun label(text: String) = TextView(ctx).apply {
             this.text = text
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (full) 16f else 13f)
+            val pad = dp(if (full) 8 else 4)
+            setPadding(pad, pad, pad, pad)
         }
 
         private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()

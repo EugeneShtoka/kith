@@ -162,8 +162,13 @@ static char *vidMove(JNIEnv *env, jobject v, jint x, jint y, jint w, jint h) {
 	return failed(env);
 }
 
-static char *vidOverlay(JNIEnv *env, jobject v, jboolean on) {
-	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "overlay", "(Z)V"), on);
+static char *vidOverlay(JNIEnv *env, jobject v, jint mode) {
+	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "overlay", "(I)V"), mode);
+	return failed(env);
+}
+
+static char *vidTap(JNIEnv *env, jobject v) {
+	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "tap", "()V"));
 	return failed(env);
 }
 
@@ -205,8 +210,8 @@ import (
 // videoWindow: a video's picture is a SurfaceView over the Gio view (child).
 const videoWindow = true
 
-// ownControls: fullscreen, the shell lays its own controls over the picture (overlay),
-// where Gio can't draw, so the Gio window draws no bar.
+// ownControls: in its row and fullscreen, the shell lays its own controls over a video's
+// picture (overlay), where Gio can't draw, so the Gio window draws no bar there.
 const ownControls = true
 
 // child is a video's picture: the shell's org.kith.shell.Video, a SurfaceView over the
@@ -243,18 +248,22 @@ func (c *child) move(r image.Rectangle) {
 	}
 }
 
-// overlay lays the shell's controls over the picture, fullscreen (on), or takes them off.
-func (c *child) overlay(on bool) {
-	var b C.jboolean
-	if on {
-		b = C.JNI_TRUE
-	}
-	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidOverlay(env, c.video, b) }); err != nil {
+// overlay lays the shell's controls over the picture as mode (overlayRow, overlayFull),
+// or takes them off (overlayNone).
+func (c *child) overlay(mode int) {
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidOverlay(env, c.video, C.jint(mode)) }); err != nil {
 		log.Printf("a video's controls: %v", err)
 	}
 }
 
-// asks is what the shell's controls asked since last: "speed", "leave".
+// tap hands the shell's controls a tap on the picture, which shows them or hides them.
+func (c *child) tap() {
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidTap(env, c.video) }); err != nil {
+		log.Printf("a video's controls: %v", err)
+	}
+}
+
+// asks is what the shell's controls asked since last: "speed", "full".
 func (c *child) asks() []string {
 	var out *C.char
 	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidTake(env, c.video, &out) }); err != nil {

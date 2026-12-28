@@ -125,8 +125,8 @@ func (u *ui) followPlayer(p *player) {
 	}
 }
 
-// takeAsks does what the shell's controls over p asked: the next speed, or leaving
-// fullscreen.
+// takeAsks does what the shell's controls over p asked: the next speed, or fullscreen
+// and back.
 func (u *ui) takeAsks(p *player, asks []string) {
 	if len(asks) == 0 {
 		return
@@ -140,10 +140,8 @@ func (u *ui) takeAsks(p *player, asks []string) {
 		switch a {
 		case "speed":
 			u.playerKey("player.next_speed")
-		case "leave":
-			if p.full {
-				u.setFull(p, false)
-			}
+		case "full":
+			u.setFull(p, !p.full)
 		}
 	}
 	u.w.Invalidate()
@@ -240,6 +238,7 @@ func (u *ui) place(r image.Rectangle) {
 		}
 		p.at = r
 		p.err = p.start("--wid=" + strconv.FormatUint(p.win.id(), 10))
+		p.win.overlay(overlayOf(p))
 		return
 	}
 	if r != p.at {
@@ -338,12 +337,32 @@ func (u *ui) seekBar(p *player, changed, dragging bool) {
 func (u *ui) setFull(p *player, full bool) {
 	p.full, p.bare = full, false
 	if p.win != nil {
-		p.win.overlay(full)
+		p.win.overlay(overlayOf(p))
 	}
 	if full {
 		u.w.Option(app.Fullscreen.Option(), turnFor(p.size).Option())
 	} else {
 		u.w.Option(app.Windowed.Option(), app.AnyOrientation.Option())
+	}
+}
+
+// The shell's controls over a video's picture (overlay): none (the dock's bar has them),
+// small in its row, or fullscreen.
+const (
+	overlayNone = iota
+	overlayRow
+	overlayFull
+)
+
+// overlayOf is which of the shell's controls p's picture has.
+func overlayOf(p *player) int {
+	switch {
+	case p.full:
+		return overlayFull
+	case p.inRow:
+		return overlayRow
+	default:
+		return overlayNone
 	}
 }
 

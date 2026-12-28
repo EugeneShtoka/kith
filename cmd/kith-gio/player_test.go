@@ -485,9 +485,9 @@ func TestATapOnAFullscreenVideoHidesItsBarAndAnotherShowsIt(t *testing.T) {
 	}
 }
 
-// The shell's own controls (Android's, over a fullscreen picture) ask for the next speed
-// and to leave fullscreen; the player does both as the dock's buttons would.
-func TestTheShellsControlsAskTheNextSpeedAndToLeaveFullscreen(t *testing.T) {
+// The shell's own controls (Android's, over a video's picture) ask for the next speed and
+// for fullscreen and back; the player does both as the dock's buttons would.
+func TestTheShellsControlsAskTheNextSpeedAndFullscreen(t *testing.T) {
 	path, _ := fakeMPV(t, map[string]any{})
 	p := &player{video: true, full: true, speed: 1, engine: engine{mpv: new(exec.Cmd), ipc: path}}
 	u := newUI(new(app.Window), nil, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
@@ -496,13 +496,41 @@ func TestTheShellsControlsAskTheNextSpeedAndToLeaveFullscreen(t *testing.T) {
 	if p.speed != nextSpeed(1) || !p.full {
 		t.Fatalf("speed asked: at %v, fullscreen %v; want %v, still fullscreen", p.speed, p.full, nextSpeed(1))
 	}
-	u.takeAsks(p, []string{"leave"})
+	u.takeAsks(p, []string{"full"})
 	if p.full {
-		t.Error("leaving asked, it stayed fullscreen")
+		t.Error("fullscreen asked in fullscreen: it stayed")
+	}
+	u.takeAsks(p, []string{"full"})
+	if !p.full {
+		t.Error("fullscreen asked in its row: it stayed in the row")
 	}
 	other := &player{video: true, full: true, speed: 1}
-	u.takeAsks(other, []string{"leave", "speed"})
+	u.takeAsks(other, []string{"full", "speed"})
 	if !other.full || other.speed != 1 {
 		t.Error("a player no longer playing took the asks")
+	}
+}
+
+// On a phone held upright, a video or GIF is as wide as the timeline, a tall one taller
+// than its box elsewhere; a still picture, and anything on a phone on its side or a
+// desktop, fits its box.
+func TestMovingPicturesSpanTheTimelineOnAnUprightPhone(t *testing.T) {
+	gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(400, 2000)}}
+	for _, c := range []struct {
+		name           string
+		upright, moves bool
+		w, h           int
+		want           image.Point
+	}{
+		{"a wide video, upright", true, true, 1280, 720, image.Pt(400, 225)},
+		{"a tall video, upright", true, true, 720, 1280, image.Pt(400, 711)},
+		{"a small GIF, upright", true, true, 200, 100, image.Pt(400, 200)},
+		{"a still picture, upright", true, false, 1280, 720, image.Pt(360, 202)},
+		{"a tall video, on its side", false, true, 720, 1280, image.Pt(168, 300)},
+	} {
+		u := &ui{upright: c.upright}
+		if w, h := u.mediaSize(gtx, c.moves, c.w, c.h, 360, 300); image.Pt(w, h) != c.want {
+			t.Errorf("%s: %dx%d, want %v", c.name, w, h, c.want)
+		}
 	}
 }
