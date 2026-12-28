@@ -2273,8 +2273,8 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 			return l.Layout(gtx)
 		}),
 		layout.Rigid(func(gtx C) D {
-			if ownControls && playing {
-				return D{} // the shell's controls lie over the picture
+			if ownControls && p.err == nil {
+				return D{} // the shell's controls lie over the picture, once it plays; till then, nothing to show
 			}
 			gtx.Constraints.Max.X = min(maxW, max(w, gtx.Dp(240))) // the picture's width; a tall video's is too narrow
 			return u.strip(gtx, bar)
