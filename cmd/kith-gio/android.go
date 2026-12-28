@@ -71,6 +71,7 @@ func (u *ui) takeView(e event.Event) {
 	pickerSees(u.w, e)
 	if _, ok := e.(app.AndroidViewEvent); ok {
 		u.useScheme(phoneScheme())
+		go u.askAtStart() // off the event loop: it waits on the window's thread
 	}
 }
 
