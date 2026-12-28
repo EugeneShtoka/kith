@@ -171,18 +171,30 @@ func keepView(e event.Event) {
 	}
 }
 
-// askedToNotify is whether this run asked for the permission to post notifications as
-// it started.
+// askedToNotify is whether this run asked for the permission to post notifications.
 var askedToNotify atomic.Bool
+
+// askAtStart asks for the permission to post notifications once a run, with
+// notifications.enabled on. The profile opening and a view arriving both call it, as
+// either may come first.
+func (u *ui) askAtStart() {
+	u.mu.Lock()
+	on := u.device.Notifications.Enabled
+	u.mu.Unlock()
+	if on && phoneView.Load() != 0 && !askedToNotify.Swap(true) {
+		u.askToNotify()
+	}
+}
 
 // askToNotify asks Android for the permission to post notifications, over the view it
 // handed over last; Android shows nothing once it is granted, or refused twice.
 func (u *ui) askToNotify() {
-	view := phoneView.Load()
-	if view == 0 {
-		return
-	}
-	u.w.Run(func() { // over the activity, on its thread
+	askedToNotify.Store(true)
+	u.w.Run(func() { // over the activity, on its thread, where the view is not let go of meanwhile
+		view := phoneView.Load()
+		if view == 0 {
+			return
+		}
 		err := jvm(func(env *C.JNIEnv) *C.char { return C.noteAsk(env, C.jobject(view)) })
 		if err != nil {
 			log.Printf("asking to post notifications: %v", err)
@@ -197,12 +209,7 @@ func (u *ui) askToNotify() {
 // shortcut: nothing arrives while Android has stopped the app; UnifiedPush wakes it in
 // design-android.md step 7.
 func (u *ui) notifyHere(ctx context.Context) {
-	u.mu.Lock()
-	on := u.device.Notifications.Enabled
-	u.mu.Unlock()
-	if on && !askedToNotify.Swap(true) {
-		u.askToNotify()
-	}
+	u.askAtStart()
 	wait := time.Second
 	for {
 		err := u.backend.Notifications(ctx, func() { wait = time.Second }, u.post)
