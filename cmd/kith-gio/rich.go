@@ -8,7 +8,6 @@ import (
 	"io"
 	"log"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -47,21 +46,17 @@ type msgState struct {
 	videoAt, videoSize image.Point
 }
 
-var bareURL = regexp.MustCompile(`https?://[^\s<>"]+`)
-
-// drawn is what m's text draws as: its formatting's text and spans, else the body with
-// each bare http(s) URL made a link.
+// drawn is what m's text draws as: its formatting's text and spans, else the body, with
+// each bare http(s) URL the sender made no link of made one.
 func drawn(m domain.Message, body string) (string, []richtext.Span) {
-	if !m.Format.IsZero() && !m.Redacted {
-		return m.Format.Text(), m.Format.Spans()
-	}
 	var spans []richtext.Span
-	for _, at := range bareURL.FindAllStringIndex(body, -1) {
-		end := at[1]
-		for end > at[0] && strings.ContainsRune(".,;:!?)]}'", rune(body[end-1])) {
-			end--
+	if !m.Format.IsZero() && !m.Redacted {
+		body, spans = m.Format.Text(), slices.Clone(m.Format.Spans())
+	}
+	for _, l := range domain.LinkSpans(body) {
+		if !slices.ContainsFunc(spans, func(s richtext.Span) bool { return s.Link && l.Start < s.End && s.Start < l.End }) {
+			spans = append(spans, richtext.Span{Start: l.Start, End: l.End, Link: true, Href: l.URL})
 		}
-		spans = append(spans, richtext.Span{Start: at[0], End: end, Link: true, Href: body[at[0]:end]})
 	}
 	return body, spans
 }
@@ -115,13 +110,6 @@ func (u *ui) styleBy(st *seltext.SpanStyle, s richtext.Span) {
 
 // layoutText draws a message's text, selectable, its links opening in the browser.
 func (u *ui) layoutText(gtx C, st *msgState, m domain.Message, body string) D {
-	for {
-		link, ok := st.text.Clicked()
-		if !ok {
-			break
-		}
-		go u.openLink(link)
-	}
 	txt, spans := drawn(m, body)
 	fg := u.pal.text
 	if m.Redacted {
@@ -129,7 +117,15 @@ func (u *ui) layoutText(gtx C, st *msgState, m domain.Message, body string) D {
 	}
 	ts := seltext.Text(&st.text, u.th.Shaper, u.styles(txt, spans, fg)...)
 	ts.Selection = u.pal.selection
-	return ts.Layout(gtx)
+	dims := ts.Layout(gtx)
+	// After Layout, which takes the clicks: no other frame need follow a release.
+	for {
+		link, ok := st.text.Clicked()
+		if !ok {
+			return dims
+		}
+		go u.openLink(link)
+	}
 }
 
 // openLink opens a web or mail link in the person's browser, saying so when it cannot.

@@ -1940,6 +1940,8 @@ describe("a message's text and links", () => {
     expect(kithd.copied).toEqual(["https://example.org/a"]);
     expect(kithd.followed).toEqual(["https://example.org/a", "https://example.org/a"]); // kithd asked first
     expect(kithd.opened).toEqual(["https://example.org/a", "https://example.org/a focused"]);
+    session.openLink("https://example.org/clicked");
+    expect(kithd.opened.at(-1)).toBe("https://example.org/clicked focused");
     expect(view().linking).toBeUndefined();
     session.takeLink(message({ id: "$2", body: "no link" }), "open");
     expect(note()).toBe("no link in that message");
