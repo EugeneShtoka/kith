@@ -27,8 +27,15 @@ func desktopUI(t *testing.T) (*ui, *input.Router, func()) {
 	dev.Keys.FillDefaults()
 	u.useSettings(themeOf(config.Config{}, dev), dev)
 	u.rooms = []domain.Room{}
+	r, frame := windowOf(t, u)
+	return u, r, frame
+}
+
+// windowOf draws u desktop-wide, each frame once under the window's lock.
+func windowOf(t *testing.T, u *ui) (*input.Router, func()) {
+	t.Helper()
 	r := new(input.Router)
-	return u, r, func() {
+	return r, func() {
 		t.Helper()
 		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Exact(image.Pt(1280, 800)), Source: r.Source()}
@@ -39,9 +46,9 @@ func desktopUI(t *testing.T) (*ui, *input.Router, func()) {
 	}
 }
 
-// Go to and ctrl+k reach the Go to field over Settings and People, closing them: the
-// page covers the field, and the list or the page takes the keys typed into it.
-func TestGoToClosesSettingsAndPeopleForTheField(t *testing.T) {
+// Go to and ctrl+k open its card over Settings and People, closing them, with the keys
+// in its field.
+func TestGoToClosesSettingsAndPeopleForItsCard(t *testing.T) {
 	ctrlK := func(u *ui, r *input.Router) { r.Queue(key.Event{Name: "K", Modifiers: key.ModCtrl, State: key.Press}) }
 	goTo := func(u *ui, _ *input.Router) {
 		u.mu.Lock()
@@ -71,8 +78,8 @@ func TestGoToClosesSettingsAndPeopleForTheField(t *testing.T) {
 			frame()
 			u.mu.Lock()
 			defer u.mu.Unlock()
-			if u.settings != nil || u.people != nil || !r.Source().Focused(&u.filter) {
-				t.Fatalf("settings open %v, people open %v, Go to focused %v", u.settings != nil, u.people != nil, r.Source().Focused(&u.filter))
+			if u.settings != nil || u.people != nil || u.going == nil || !r.Source().Focused(&u.going.query) {
+				t.Fatalf("settings open %v, people open %v, Go to open %v or without the focus", u.settings != nil, u.people != nil, u.going != nil)
 			}
 		})
 	}

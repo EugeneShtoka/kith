@@ -76,8 +76,6 @@ type ui struct {
 	foldBtns  []widget.Clickable           // each room's thread rows' fold, by room
 	rowBtns   map[rowKey]*widget.Clickable // the thread and count rows
 	roomList  widget.List
-	placeBtns []widget.Clickable // the switcher's rail rows, by row
-	filter    widget.Editor
 	rail      rail
 	known     map[domain.RoomID][]domain.Thread // ListThreads' last answer per room, each asked once (in_room_list = "all")
 	unread    map[domain.RoomID]domain.Unread
@@ -100,7 +98,7 @@ type ui struct {
 	railShown    bool
 	history      []domain.RoomID // rooms opened, for back and forward
 	at           int             // where in history the open room is
-	nav          struct{ rail, back, forward, goTo, search, scope, people, settings widget.Clickable }
+	nav          struct{ rail, back, forward, goTo, scope, people, settings widget.Clickable }
 	search       widget.Editor
 	attachBtn    widget.Clickable
 	sendBtn      widget.Clickable
@@ -175,6 +173,7 @@ type ui struct {
 	dropTag     int                  // the main composer's drop target; its address is the tag
 	filing      *filingView          // the filing card, nil when closed
 	people      *peopleList          // the People list, nil when closed
+	going       *goToView            // Go to, nil when closed
 	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
 	accounts    accountsView         // the settings page's Accounts, and the login under way
 	devices     devicesView          // the settings page's Devices, the pairing and the join under way
@@ -276,7 +275,6 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 	u.useSettings(pal, dev)
 	u.search.SingleLine, u.search.Submit = true, true
 	u.roomList.Axis = layout.Vertical
-	u.filter.SingleLine, u.filter.Submit = true, true
 	return u
 }
 
@@ -1065,6 +1063,9 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	if u.person != nil {
 		u.layoutPerson(ctx, gtx)
 	}
+	if u.going != nil {
+		u.layoutGoTo(ctx, gtx)
+	}
 	u.layoutOffers(ctx, gtx)
 	u.layoutVerify(ctx, gtx) // over everything: a request may come at any time
 }
@@ -1111,25 +1112,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 	if u.nav.goTo.Clicked(gtx) {
 		u.goTo()
 	}
-	if u.nav.scope.Clicked(gtx) {
-		u.searchScope = (u.searchScope + 1) % searchScope(len(scopeNames))
-	}
-	asked := u.nav.search.Clicked(gtx)
-	for {
-		ev, ok := u.search.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := ev.(widget.SubmitEvent); ok {
-			asked = true
-		}
-	}
-	if asked {
-		if u.searchScope == scopeRoom && u.current == "" {
-			u.searchScope = scopeAll
-		}
-		u.runSearch(ctx)
-	}
+	u.searchKeys(ctx, gtx)
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: unit.Dp(8), Right: unit.Dp(8), Top: unit.Dp(6), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -1139,13 +1122,9 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.back, "←", u.at > 0, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.forward, "→", u.at < len(u.history)-1, false) }), gap,
 			layout.Flexed(1, func(gtx C) D {
-				return u.field(gtx, func(gtx C) D {
-					return u.editor(&u.search, "Search: words, from:, since:, until:").Layout(gtx)
-				})
+				return u.scopedField(gtx, &u.search, "Search: words, from:, since:, until:", &u.nav.scope, u.searchScope)
 			}), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.scope, scopeNames[u.searchScope], true, false) }), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.search, "Search", true, false) }), gap,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.goTo, "Go to", true, false) }), gap,
+			layout.Rigid(func(gtx C) D { return u.toolbarIcon(gtx, &u.nav.goTo, goToIcon, "Go to", u.going != nil) }), gap,
 			layout.Rigid(u.layoutProfileButton), layout.Rigid(u.peopleButton(ctx)), gap,
 			layout.Rigid(u.settingsButton(ctx)),
 		)
@@ -1214,10 +1193,7 @@ func (u *ui) layoutRooms(ctx context.Context, gtx C) D {
 	if u.searching != nil {
 		return u.layoutSearch(ctx, gtx)
 	}
-	shown, places := u.filterEvents(ctx, gtx)
-	if len(u.placeBtns) != len(u.rail.rows) {
-		u.placeBtns = make([]widget.Clickable, len(u.rail.rows))
-	}
+	shown := u.filtered()
 	u.askThreads(ctx, shown)
 	rows := u.listRows(shown)
 	cursor := u.cursorRow(rows)
@@ -1225,62 +1201,14 @@ func (u *ui) layoutRooms(ctx context.Context, gtx C) D {
 	threadListed := slices.ContainsFunc(rows, func(r listRow) bool {
 		return r.more == 0 && r.thread.Root != "" && r.thread.Root == u.timeline.thread
 	})
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			if u.narrow && !u.phone.filtering {
-				return D{}
-			}
-			return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx C) D {
-				return u.field(gtx, u.editor(&u.filter, "Go to a room or place (Ctrl+K)").Layout)
-			})
-		}),
-		layout.Flexed(1, func(gtx C) D {
-			invites := u.inviteRows()
-			return material.List(u.th, &u.roomList).Layout(gtx, invites+len(rows)+len(places), func(gtx C, j int) D {
-				if j < invites {
-					return u.layoutInviteRow(ctx, gtx, j)
-				}
-				j -= invites
-				if j < len(rows) {
-					return u.layoutListRow(ctx, gtx, rows[j], u.rowOpen(rows[j], threadListed), u.pane == paneRooms && j == cursor)
-				}
-				return u.layoutPlaceRow(gtx, places[j-len(rows)])
-			})
-		}),
-	)
-}
-
-// filterEvents takes the Go to field's keys: Esc clears it, Enter opens the first room
-// it shows, else goes to the first place. It answers the rooms and places shown then.
-func (u *ui) filterEvents(ctx context.Context, gtx C) (shown []int, places []int) {
-	shown, places = u.filtered(), u.places()
-	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &u.filter, Name: key.NameEscape})
-		if !ok {
-			break
+	invites := u.inviteRows()
+	return material.List(u.th, &u.roomList).Layout(gtx, invites+len(rows), func(gtx C, j int) D {
+		if j < invites {
+			return u.layoutInviteRow(ctx, gtx, j)
 		}
-		if e, ok := ev.(key.Event); ok && e.State == key.Press {
-			u.filter.SetText("")
-			u.focus = &u.composer
-		}
-	}
-	for {
-		ev, ok := u.filter.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := ev.(widget.SubmitEvent); ok {
-			switch {
-			case len(shown) > 0:
-				u.filter.SetText("")
-				u.openLocked(ctx, u.rooms[shown[0]].ID)
-			case len(places) > 0:
-				u.goToPlace(places[0])
-			}
-			shown, places = u.filtered(), u.places()
-		}
-	}
-	return shown, places
+		j -= invites
+		return u.layoutListRow(ctx, gtx, rows[j], u.rowOpen(rows[j], threadListed), u.pane == paneRooms && j == cursor)
+	})
 }
 
 // rowOpen is whether r is what the window has open: the open thread's row when that is
@@ -1295,47 +1223,15 @@ func (u *ui) rowOpen(r listRow, threadListed bool) bool {
 	return r.more == 0 && r.thread.Root == u.timeline.thread
 }
 
-// filtered is the indexes of the rooms the list shows: the rail row's, or while the
-// filter has text, as the desktop's switcher (switcher.ts): every room whose name,
-// members or ID hold each word typed, whichever row it is in, those with unread first.
+// filtered is the indexes of the rooms the list shows: the rail row's.
 func (u *ui) filtered() []int {
-	typed := u.filter.Text()
 	shown := make([]int, 0, len(u.rooms))
-	var unread []int
 	for i := range u.rooms {
-		room := &u.rooms[i]
-		switch {
-		case strings.TrimSpace(typed) == "":
-			if u.inRow(room.ID) || room.ID == u.current && u.stickyRow() {
-				shown = append(shown, i)
-			}
-		case holdsAll(typed, u.roomName(*room), room.DisplayName(), strings.Join(room.Members, " "), string(room.ID)):
-			if c, _ := u.unread[room.ID].Count(u.local); c > 0 {
-				unread = append(unread, i)
-			} else {
-				shown = append(shown, i)
-			}
+		if id := u.rooms[i].ID; u.inRow(id) || id == u.current && u.stickyRow() {
+			shown = append(shown, i)
 		}
 	}
-	return append(unread, shown...)
-}
-
-// places is the rail rows whose label or key hold each word typed in the filter, which
-// the switcher offers after the rooms; none while it is empty.
-// shortcut: reached by click or by Enter when no room matches, not by the room list's
-// cursor.
-func (u *ui) places() []int {
-	typed := u.filter.Text()
-	if strings.TrimSpace(typed) == "" {
-		return nil
-	}
-	var out []int
-	for i := range u.rail.rows {
-		if row := &u.rail.rows[i]; holdsAll(typed, row.Label, row.Key) {
-			out = append(out, i)
-		}
-	}
-	return out
+	return shown
 }
 
 // holdsAll is whether texts hold every word of typed, in any case.
@@ -1347,14 +1243,6 @@ func holdsAll(typed string, texts ...string) bool {
 		}
 	}
 	return true
-}
-
-// goToPlace shows rail row i's rooms, the filter emptied.
-func (u *ui) goToPlace(i int) {
-	u.filter.SetText("")
-	u.rail.sel = i
-	u.roomList.Position = layout.Position{}
-	reveal(&u.rail.list.List, i, len(u.rail.rows))
 }
 
 // openLocked is open called with mu held.
@@ -1534,30 +1422,6 @@ func (u *ui) layoutThreadRow(gtx C, row listRow) D {
 				return D{}
 			}),
 		)
-	})
-}
-
-// layoutPlaceRow is rail row i offered by the switcher: a click goes to it.
-func (u *ui) layoutPlaceRow(gtx C, i int) D {
-	if u.placeBtns[i].Clicked(gtx) {
-		u.goToPlace(i)
-	}
-	return u.placeBtns[i].Layout(gtx, func(gtx C) D {
-		return layout.Inset{Left: unit.Dp(10), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx C) D {
-					l := material.Body1(u.th, u.rail.rows[i].Label)
-					l.MaxLines = 1
-					return l.Layout(gtx)
-				}),
-				layout.Rigid(func(gtx C) D {
-					l := material.Caption(u.th, "place")
-					l.Color = u.pal.muted
-					return l.Layout(gtx)
-				}),
-			)
-		})
 	})
 }
 

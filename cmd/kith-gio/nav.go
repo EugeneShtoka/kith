@@ -101,7 +101,8 @@ func (u *ui) keys(ctx context.Context, gtx C) {
 		if !ok || e.State != key.Press {
 			continue
 		}
-		if name := keyName(e); name != "" {
+		// Go to's field takes its own keys: only the zoom's pass it.
+		if name := keyName(e); name != "" && (u.going == nil || zoomKey(name) != "") {
 			u.press(ctx, gtx, name, typing)
 		}
 	}
@@ -109,9 +110,12 @@ func (u *ui) keys(ctx context.Context, gtx C) {
 
 // focusedField is the text field that has the focus, nil when none does.
 func (u *ui) focusedField(gtx C) any {
-	fields := []any{&u.composer, &u.threadComposer, &u.filter, &u.search}
+	fields := []any{&u.composer, &u.threadComposer, &u.search}
 	if u.picking != nil {
 		fields = append(fields, &u.picking.query)
+	}
+	if u.going != nil {
+		fields = append(fields, &u.going.query)
 	}
 	if u.prompting != nil {
 		fields = append(fields, &u.prompting.field)
@@ -217,13 +221,6 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 		return func(path string) bool { return u.peopleKey(ctx, path) }
 	}
 	return nil
-}
-
-// goTo focuses the room list's Go to field, closing Settings and People, which cover
-// it or take its keys.
-func (u *ui) goTo() {
-	u.settings, u.people, u.person = nil, nil, nil
-	u.focus = &u.filter
 }
 
 // do acts on path in the pane the keys are in; false when it does not apply there.

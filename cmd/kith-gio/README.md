@@ -51,7 +51,7 @@ each answer as far as the network names them.
 The device's `[keys]` drive the window, as they drive the desktop (`keys.go` ports its
 keymap: sequences such as `g g`, counts such as `12j`, and typing wins). The rail, the
 room list and the timeline each have a cursor that `[keys.nav]` moves; Tab or
-Ctrl+Shift+1..4 move between panes, Ctrl+K goes to a room, Ctrl+O and Ctrl+I back and
+Ctrl+Shift+1..4 move between panes, Ctrl+K opens Go to, Ctrl+O and Ctrl+I back and
 forward, each `[[keys.jump]]` chord to its room or rail row, and `?` lists the keys bound
 now. The title counts unread, and so does a tray icon (a StatusNotifierItem, as Electron's tray: a disc, red while unread, the count in its tooltip, a click raising the window). On the selected message: reply, edit (your own), delete (asks first), react (a
 picker that searches emoji by name, your most used first), copy its text or link, open
@@ -136,8 +136,16 @@ With `[display] send_typing` on, typing in a composer tells the open room, renew
 the desktop's (`typing.go`). Words a draft brings back, from another window or on opening a
 room or thread, are not typing.
 
-Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, everywhere,
-in the place shown or in the open room (Ctrl+F and `/`), hits in the room list's place, a hit
+Go to (`goto.go`: Ctrl+K, the toolbar's icon, the phone's magnifier) is a card over the
+window that finds rooms, places and people, in the scope named at its field's end:
+everywhere (people by the phonebook and the names kithd knows, a `role:attorney` field term
+too), the place shown (its rooms and who wrote in them) or the open room (its members). Tab
+or a click on the scope moves it on; Up and Down move through what is listed, and Enter or a
+click goes there: for a person, to your conversation with them, else to their card.
+
+Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, Enter to
+search, in the scope named at the field's end, which Tab or a click moves on: everywhere,
+the place shown or the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back when older than those loaded (a link's message
 too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, then from the
 network once the cache is read out.
