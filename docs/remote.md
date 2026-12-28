@@ -459,8 +459,8 @@ for `stand_down_after` (2 minutes), and connects it again once none has for
 it is connected once every `standby_connect_every` (a day) until caught up, so its
 network does not drop it as an idle linked device, and Google Messages only every
 `standby_connect_gmessages_every` (ten days), since its connect takes the one web
-session from the bridge using it. `kith status` on the standby bridge says
-"standby" and which bridge holds each such account.
+session from the bridge using it, which takes it back afterwards. `kith status` on the
+standby bridge says "standby" and which bridge holds each such account.
 
 A bridge only goes by the heartbeats it hears itself. Two bridges that cannot reach
 each other both connect an account; when they can again, the lower one stands down.

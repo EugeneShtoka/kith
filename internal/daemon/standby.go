@@ -66,6 +66,8 @@ type standbyPeer struct {
 	Priority     int32
 	// Held is each account it serves, by owner, and whether its last beat said it holds it.
 	Held map[string]bool
+	// Visiting is each account it has on standby but connected now, to stay linked.
+	Visiting map[string]bool
 }
 
 // standbyVerdict is what the rule makes of one account: connect it or not, whether it
@@ -175,7 +177,7 @@ func (r *standbyRule) visit(now time.Time, a standbyAccount, m *standbyMark) {
 func (r *standbyRule) above(peers []standbyPeer) []standbyPeer {
 	var out []standbyPeer
 	for _, p := range peers {
-		if !p.At.IsZero() && (p.Priority > r.times.Priority || p.Priority == r.times.Priority && p.ID < r.self) {
+		if !p.At.IsZero() && r.isAbove(p) {
 			out = append(out, p)
 		}
 	}
@@ -183,6 +185,11 @@ func (r *standbyRule) above(peers []standbyPeer) []standbyPeer {
 		return cmp.Or(cmp.Compare(b.Priority, a.Priority), cmp.Compare(a.ID, b.ID))
 	})
 	return out
+}
+
+// isAbove is whether p ranks above this bridge.
+func (r *standbyRule) isAbove(p standbyPeer) bool {
+	return p.Priority > r.times.Priority || p.Priority == r.times.Priority && p.ID < r.self
 }
 
 // holder is the name of the highest bridge in above holding on at now, its beat fresh;
@@ -193,7 +200,7 @@ func (r *standbyRule) holder(now time.Time, above []standbyPeer, on string) stri
 	}
 	for _, p := range above {
 		if p.Open && now.Sub(p.At) < r.times.StaleAfter && p.Held[on] {
-			return p.Name
+			return cmp.Or(p.Name, p.ID) // a bridge paired with no name still holds
 		}
 	}
 	return ""
@@ -209,6 +216,9 @@ type Standby struct {
 	told func()
 	// hand gives the network named its config (network.UseConfig).
 	hand func(ctx context.Context, network string, cfg config.Config)
+	// takeBack has an account whose network keeps one session (Google Messages) take
+	// it back from whoever took it.
+	takeBack func(network, account string)
 	// accounts is the connected accounts, with their owners (Router.Accounts).
 	accounts func(ctx context.Context) ([]domain.Account, error)
 	// path keeps each account's owner and when it was last caught up across restarts.
@@ -227,6 +237,9 @@ type Standby struct {
 	// off is the accounts handed to their networks as removed, by key.
 	off   map[string]bool
 	saved map[string]standbySaved
+	// taken is each Google Messages account connected here whose session a bridge below
+	// took and this one has not back yet, by key: when it last asked for it.
+	taken map[string]time.Time
 	wake  chan struct{}
 }
 
@@ -239,16 +252,18 @@ type standbySaved struct {
 }
 
 // NewStandby returns kithd's standby, self saying its device ID. hand gives one network
-// its config; accounts lists the connected accounts; told says the beat changed; path
-// is where it keeps what it learned of each account.
+// its config; takeBack has a one-session account take its session back; accounts lists
+// the connected accounts; told says the beat changed; path is where it keeps what it
+// learned of each account.
 func NewStandby(
 	log *slog.Logger, state *State, self func() string, path string, told func(),
-	hand func(ctx context.Context, network string, cfg config.Config),
+	hand func(ctx context.Context, network string, cfg config.Config), takeBack func(network, account string),
 	accounts func(ctx context.Context) ([]domain.Account, error),
 ) *Standby {
 	s := &Standby{
-		log: log, state: state, told: told, hand: hand, accounts: accounts, path: path, self: self,
-		peers: map[string]*standbyPeer{}, off: map[string]bool{}, saved: map[string]standbySaved{}, wake: make(chan struct{}, 1),
+		log: log, state: state, told: told, hand: hand, takeBack: takeBack, accounts: accounts, path: path, self: self,
+		peers: map[string]*standbyPeer{}, off: map[string]bool{}, saved: map[string]standbySaved{}, taken: map[string]time.Time{},
+		wake: make(chan struct{}, 1),
 	}
 	s.saved = s.load()
 	return s
@@ -358,8 +373,56 @@ func (s *Standby) Step(ctx context.Context, now time.Time) {
 	}
 	s.mu.Lock()
 	priority := s.rule.times.Priority
+	back := s.toTakeBackLocked(ctx, now, verdicts)
 	s.mu.Unlock()
 	s.show(priority, verdicts)
+	for _, key := range back {
+		s.log.Info("standby: a lower bridge took the session; taking it back", "account", key)
+		s.takeBack(networkOf(key), key[len(networkOf(key))+1:])
+	}
+}
+
+// takeBackEvery is how often a session a lower bridge took is asked back until it is.
+const takeBackEvery = 30 * time.Second
+
+// toTakeBackLocked is each Google Messages account connected here for good whose one web
+// session a bridge below took, to stay linked or for good, and which is to be asked back
+// now: Google gives it back to no one. It is left to that bridge while it is only
+// visiting. A session your browser took, no bridge connecting since, is left.
+func (s *Standby) toTakeBackLocked(ctx context.Context, now time.Time, verdicts map[string]standbyVerdict) []string {
+	online := map[string]bool{}
+	networks := s.state.Networks(ctx, now)
+	for i := range networks {
+		online[networks[i].key()] = networks[i].Phase == PhaseOnline
+	}
+	var back []string
+	for key, v := range verdicts {
+		if networkOf(key) != string(domain.ProtocolGMessages) || !v.Connect || v.Standby {
+			delete(s.taken, key)
+			continue
+		}
+		on, visiting, held := s.saved[key].On, false, false
+		for _, p := range s.peers {
+			if on != "" && p.Open && now.Sub(p.At) < s.rule.times.StaleAfter && !s.rule.isAbove(*p) {
+				visiting, held = visiting || p.Visiting[on], held || p.Held[on]
+			}
+		}
+		asked, taken := s.taken[key]
+		switch {
+		case visiting || held:
+			taken = true
+			s.taken[key] = asked
+		case online[key]:
+			taken = false
+			delete(s.taken, key)
+		}
+		if taken && !visiting && !online[key] && now.Sub(asked) >= takeBackEvery {
+			s.taken[key] = now
+			back = append(back, key)
+		}
+	}
+	slices.Sort(back)
+	return back
 }
 
 // networkOf is the network a NetworkStatus key names.
@@ -485,7 +548,11 @@ func (s *Standby) show(priority int32, verdicts map[string]standbyVerdict) {
 	var rows []NetworkStatus
 	for key, v := range verdicts {
 		if v.Standby {
-			rows = append(rows, NetworkStatus{Network: networkOf(key), Account: key[len(networkOf(key))+1:], HeldBy: v.HeldBy})
+			n := NetworkStatus{Network: networkOf(key), Account: key[len(networkOf(key))+1:], HeldBy: v.HeldBy}
+			if !v.Connect {
+				n.Phase = PhaseConnecting // let go: its row may say online from before
+			}
+			rows = append(rows, n)
 		}
 	}
 	if s.state.UseStandby(priority, rows) && s.told != nil {
@@ -553,14 +620,16 @@ func (s *Standby) heard(
 			}
 		}
 	}
-	held := map[string]bool{}
+	held, visiting := map[string]bool{}, map[string]bool{}
 	for _, n := range st.GetNetworks() {
 		if owner, ok := owners[accountName{n.GetNetwork(), n.GetAccount()}]; ok {
-			held[owner], _ = BeatStatus(n).Held(at)
+			row := BeatStatus(n)
+			held[owner], _ = row.Held(at)
+			visiting[owner] = row.Standby && row.Phase == PhaseOnline
 		}
 	}
 	s.mu.Lock()
-	s.peers[id] = &standbyPeer{ID: id, Name: name, Open: true, At: at, Priority: st.GetPriority(), Held: held}
+	s.peers[id] = &standbyPeer{ID: id, Name: name, Open: true, At: at, Priority: st.GetPriority(), Held: held, Visiting: visiting}
 	s.mu.Unlock()
 	s.Changed()
 	return owners
