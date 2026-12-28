@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -26,8 +27,8 @@ import (
 
 // Search, as the desktop's (Find.tsx, session.search): the toolbar's field reads words
 // with from:, since: and until: as the TUI does (domain.ParseSearch), in the scope the
-// button beside it cycles (everywhere, this place, this room); [keys.search] all and room
-// go to the field with that scope. Hits, newest first, take
+// field's end names (everywhere, this place, this room), which Ctrl+S or a click there
+// moves on; [keys.search] all and room go to the field with that scope. Hits, newest first, take
 // the room list's place, and the room list's keys move through them; a hit opens its room
 // at its message (seek), a reply in a thread with its thread beside.
 
@@ -71,21 +72,7 @@ func (u *ui) runSearch(ctx context.Context) {
 	s := &searchView{list: widget.List{List: layout.List{Axis: layout.Vertical}}}
 	u.searching = s
 	u.toPane(paneRooms) // the keys leave the field for the hits
-	rooms := domain.EveryRoom()
-	switch u.searchScope {
-	case scopeRow:
-		ids := slices.Collect(func(yield func(domain.RoomID) bool) {
-			for i := range u.rooms {
-				if id := u.rooms[i].ID; u.inRow(id) && !yield(id) {
-					return
-				}
-			}
-		})
-		rooms = domain.TheseRooms(ids)
-	case scopeRoom:
-		rooms = domain.TheseRooms([]domain.RoomID{u.current})
-	default: // scopeAll: every room
-	}
+	rooms := u.roomsIn(u.searchScope)
 	switch {
 	case filter.SenderField != "":
 		s.note = "from:" + filter.SenderField + " names a phonebook field: search it in the TUI"
@@ -98,6 +85,83 @@ func (u *ui) runSearch(ctx context.Context) {
 		return
 	}
 	u.searchFor(ctx, s, domain.SearchRequest{Filter: filter, Rooms: rooms, Limit: searchLimit})
+}
+
+// roomsIn is the rooms of scope.
+func (u *ui) roomsIn(scope searchScope) domain.RoomSet {
+	switch scope {
+	case scopeRow:
+		ids := slices.Collect(func(yield func(domain.RoomID) bool) {
+			for i := range u.rooms {
+				if id := u.rooms[i].ID; u.inRow(id) && !yield(id) {
+					return
+				}
+			}
+		})
+		return domain.TheseRooms(ids)
+	case scopeRoom:
+		return domain.TheseRooms([]domain.RoomID{u.current})
+	default: // scopeAll
+		return domain.EveryRoom()
+	}
+}
+
+// searchKeys takes the search field's keys: Enter searches, Ctrl+S moves its scope on.
+func (u *ui) searchKeys(ctx context.Context, gtx C) {
+	u.switchScope(gtx, &u.search, &u.nav.scope, &u.searchScope)
+	if submit, _ := submitted(gtx, &u.search); submit {
+		if u.searchScope == scopeRoom && u.current == "" {
+			u.searchScope = scopeAll
+		}
+		u.runSearch(ctx)
+	}
+}
+
+// switchScope moves scope on at Ctrl+S in ed or a click on btn, its name at ed's end, past
+// This room when none is open beside; true when it moved.
+func (u *ui) switchScope(gtx C, ed *widget.Editor, btn *widget.Clickable, scope *searchScope) bool {
+	moved := btn.Clicked(gtx)
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: ed, Name: "S", Required: key.ModCtrl})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press {
+			moved = true
+		}
+	}
+	if !moved {
+		return false
+	}
+	*scope = (*scope + 1) % searchScope(len(scopeNames))
+	if *scope == scopeRoom && (u.current == "" || u.narrow) {
+		*scope = scopeAll
+	}
+	focusField(gtx, ed) // a click took it
+	return true
+}
+
+// focusField gives ed, drawn this frame, the focus unless it has it.
+func focusField(gtx C, ed *widget.Editor) {
+	if !gtx.Focused(ed) {
+		gtx.Execute(key.FocusCmd{Tag: ed})
+	}
+}
+
+// scopedField is ed's box with the scope it looks in named at its end.
+func (u *ui) scopedField(gtx C, ed *widget.Editor, hint string, btn *widget.Clickable, scope searchScope) D {
+	return u.field(gtx, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, u.editor(ed, hint).Layout),
+			layout.Rigid(func(gtx C) D {
+				return btn.Layout(gtx, func(gtx C) D {
+					l := material.Caption(u.th, scopeNames[scope])
+					l.Color = u.pal.accent
+					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, l.Layout)
+				})
+			}),
+		)
+	})
 }
 
 // searchFor lists in s what kithd finds for search.

@@ -9,40 +9,45 @@ import (
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
-// Typing in the filter finds rooms by each word in their name, members or ID, those
-// with unread first, and the rail rows it names after them.
-func TestFilterFindsRoomsByEveryWordAndPlaces(t *testing.T) {
+// Typing in Go to finds rooms by each word in their name, members or ID, those with
+// unread first, then the places it names; in This place, that place's rooms alone.
+func TestGoToFindsRoomsByEveryWordAndPlaces(t *testing.T) {
 	u := &ui{
 		local: true,
 		rooms: []domain.Room{
-			{ID: "matrix:!a:x", Name: "Climbing", Members: []string{"Ann Lee"}},
-			{ID: "matrix:!b:x", Name: "Ann Lee", Members: []string{"Ann Lee"}},
-			{ID: "matrix:!c:x", Name: "Lee family", Members: []string{"Bo Lee"}},
+			{ID: "!a:x", Name: "Climbing", Members: []string{"Ann Lee"}},
+			{ID: "!b:x", Name: "Ann Lee", Members: []string{"Ann Lee"}},
+			{ID: "!c:x", Name: "Lee family", Members: []string{"Bo Lee"}},
 		},
-		unread: map[domain.RoomID]domain.Unread{"matrix:!c:x": {Messages: 2, Counted: true}},
-		rail:   rail{rows: []domain.RailRow{{Key: "tag:family", Label: "Family"}, {Key: "Work", Label: "Work"}}},
+		unread: map[domain.RoomID]domain.Unread{"!c:x": {Messages: 2, Counted: true}},
+		rail: rail{
+			rows:  []domain.RailRow{{Key: "tag:family", Label: "Family"}, {Key: "Work", Label: "Work"}},
+			holds: []map[domain.RoomID]bool{{"!c:x": true}, {"!a:x": true}},
+			sel:   1,
+		},
 	}
 	for _, tc := range []struct {
-		typed  string
-		rooms  []int
-		places []int
+		scope searchScope
+		typed string
+		want  []string
 	}{
-		{"lee", []int{2, 0, 1}, nil},   // members match; the unread room first
-		{"ann climb", []int{0}, nil},   // every word, in any field
-		{"!b", []int{1}, nil},          // the ID
-		{"FAMILY", []int{2}, []int{0}}, // a place by its label, after the room
-		{"work", nil, []int{1}},        // only a place
-		{"  ", []int{0, 1, 2}, nil},    // nothing typed: the row's rooms, every room before the rail holds any
+		{scopeAll, "lee", []string{"Lee family", "Climbing", "Ann Lee"}},                  // members match; the unread room first
+		{scopeAll, "ann climb", []string{"Climbing"}},                                     // every word, in any field
+		{scopeAll, "!b", []string{"Ann Lee"}},                                             // the ID
+		{scopeAll, "FAMILY", []string{"Lee family", "Family"}},                            // a place by its label, after the room
+		{scopeAll, "work", []string{"Work"}},                                              // only a place
+		{scopeAll, "  ", []string{"Lee family", "Climbing", "Ann Lee", "Family", "Work"}}, // nothing typed: all
+		{scopeRow, "lee", []string{"Climbing"}},
+		{scopeRoom, "lee", nil}, // its people alone
 	} {
-		u.filter.SetText(tc.typed)
-		if tc.typed == "  " {
-			u.rail.rows = nil
+		s := &goToView{scope: tc.scope}
+		s.query.SetText(tc.typed)
+		var got []string
+		for _, row := range u.goToRows(s) {
+			got = append(got, row.label)
 		}
-		if got := u.filtered(); !slices.Equal(got, tc.rooms) {
-			t.Errorf("%q: rooms %v, want %v", tc.typed, got, tc.rooms)
-		}
-		if got := u.places(); !slices.Equal(got, tc.places) {
-			t.Errorf("%q: places %v, want %v", tc.typed, got, tc.places)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%q in %s: %q, want %q", tc.typed, scopeNames[tc.scope], got, tc.want)
 		}
 	}
 }

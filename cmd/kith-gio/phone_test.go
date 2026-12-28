@@ -173,10 +173,10 @@ func TestThePhoneSearchesMessagesAndBackPutsItAway(t *testing.T) {
 	if labels := tap(u, frame, &u.phone.toSearch); !u.phone.seeking || !slices.Contains(labels, "Everywhere") {
 		t.Fatalf("no search field: %q", labels)
 	}
-	if tap(u, frame, &u.phone.scope); u.searchScope != scopeRow {
+	if tap(u, frame, &u.nav.scope); u.searchScope != scopeRow {
 		t.Fatalf("scope %v after one tap, want This place", u.searchScope)
 	}
-	if tap(u, frame, &u.phone.scope); u.searchScope != scopeAll {
+	if tap(u, frame, &u.nav.scope); u.searchScope != scopeAll {
 		t.Fatalf("scope %v after two taps, want Everywhere", u.searchScope)
 	}
 	u.mu.Lock()
@@ -194,6 +194,19 @@ func TestThePhoneSearchesMessagesAndBackPutsItAway(t *testing.T) {
 	back(r, frame)
 	if u.phone.seeking || u.search.Text() != "" {
 		t.Error("second back left the field")
+	}
+}
+
+// The list bar's magnifier opens Go to, and back closes it.
+func TestThePhoneOpensGoToAndBackClosesIt(t *testing.T) {
+	u, r, frame := phoneUI(t)
+	frame()
+	if tap(u, frame, &u.phone.find); u.going == nil {
+		t.Fatal("Go to did not open")
+	}
+	back(r, frame)
+	if u.going != nil {
+		t.Error("back left Go to open")
 	}
 }
 

@@ -193,6 +193,8 @@ type settingsPage struct {
 	theme     themeView
 	bridge    bridgeView
 	sizes     [len(fontSizes)]widget.Clickable
+	widths    [len(roomListWidths)]widget.Clickable
+	iconsOnly widget.Clickable
 	themeNote string
 	// themeFiles is the Theme's import and gallery.
 	themeFiles themeFiles
@@ -371,12 +373,7 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 		u.say("Reading what you write for its languages")
 		go u.offerLanguages(ctx, true)
 	}
-	for i := range p.sizes {
-		if p.sizes[i].Clicked(gtx) {
-			u.scale.set(func(s *windowScale) { s.FontSize = fontSizes[i] })
-			p.drop("size").open = false
-		}
-	}
+	u.windowClicks(gtx, p)
 	for key, s := range deviceSettings {
 		btns := p.btns[key]
 		for i := range btns {
@@ -403,6 +400,25 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 	u.accountsClicks(ctx, gtx)
 	u.devicesClicks(ctx, gtx)
 	u.importClicks(ctx, gtx)
+}
+
+// windowClicks acts on This window's rows.
+func (u *ui) windowClicks(gtx C, p *settingsPage) {
+	for i := range p.sizes {
+		if p.sizes[i].Clicked(gtx) {
+			u.scale.set(func(s *windowScale) { s.FontSize = fontSizes[i] })
+			p.drop("size").open = false
+		}
+	}
+	for i := range p.widths {
+		if p.widths[i].Clicked(gtx) {
+			u.scale.set(func(s *windowScale) { s.RoomList = roomListWidths[i] })
+			p.drop("room list").open = false
+		}
+	}
+	if p.iconsOnly.Clicked(gtx) {
+		u.scale.set(func(s *windowScale) { s.SpaceIcons = !s.SpaceIcons })
+	}
 }
 
 // listClicks acts on the read rules', the shortcodes' and the palette's rows and fields.
@@ -782,10 +798,11 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 	}
 }
 
-// windowRows are This window's: kept by the window alone (scale.json), its text size.
+// windowRows are This window's: kept by the window alone (scale.json), its text size and,
+// where they are side by side, its columns.
 func (u *ui) windowRows(p *settingsPage) []layout.Widget {
-	now := u.scale.get().valid().FontSize
-	return []layout.Widget{
+	scale := u.scale.get().valid()
+	rows := []layout.Widget{
 		func(gtx C) D {
 			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "This window").Layout)
 		},
@@ -797,7 +814,7 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 				if px == defaultScale.FontSize {
 					labels[i] += " (the default)"
 				}
-				if px == now {
+				if px == scale.FontSize {
 					on = i
 				}
 			}
@@ -805,4 +822,27 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 				rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop("size"), p.sizes[:], labels, on, true) }))
 		},
 	}
+	if u.narrow {
+		return rows
+	}
+	return append(rows,
+		func(gtx C) D {
+			labels := make([]string, len(roomListWidths))
+			for i, w := range roomListWidths {
+				labels[i] = fmt.Sprint(w)
+				if w == defaultScale.RoomList {
+					labels[i] += " (the default)"
+				}
+			}
+			on := slices.Index(roomListWidths[:], scale.RoomList)
+			return u.row(gtx, rigid(material.Body1(u.th, "Room list width  ").Layout),
+				rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop("room list"), p.widths[:], labels, on, true) }))
+		},
+		func(gtx C) D {
+			mark := "☐ "
+			if scale.SpaceIcons {
+				mark = "☑ "
+			}
+			return u.cardRow(gtx, &p.iconsOnly, false, material.Body1(u.th, mark+"Spaces as icons only").Layout)
+		})
 }
