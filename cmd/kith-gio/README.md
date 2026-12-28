@@ -18,7 +18,8 @@ as Save buttons (to `~/Downloads`). A video shows its network's thumbnail with â
 its name elsewhere). Video and voice notes play in mpv, a video in a child X
 window of the Gio window (`mpv --wid`) over its own message, which follows the row as the
 list scrolls and hides while the row is not wholly shown (a thread's video plays in a dock
-over the timeline); the bar's fullscreen button puts it over the whole window, Esc or the
+over the timeline); a voice note's bar is in its own message, and opening another room
+stops what plays; the bar's fullscreen button puts it over the whole window, Esc or the
 button again leaves. [keys.player] (play/pause, from the start once
 ended; skip by [display.media.audio] skip; slower, faster, the set speed; stop) reach it
 over its IPC socket while it plays, ahead of the panes' keys as on the desktop. Unread badges follow kithd's stream; the open room

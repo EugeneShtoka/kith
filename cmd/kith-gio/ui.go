@@ -127,6 +127,7 @@ type ui struct {
 	speedBtn  widget.Clickable
 	fullBtn   widget.Clickable // a video's fullscreen, and back
 	volume    widget.Float     // the dock's slider, 0 to 1
+	position  widget.Float     // the bar's ball: where the player is, 0 to 1
 	leftWidth int              // the room list and its rule, where the room pane starts
 
 	keymap   *keymap
@@ -231,6 +232,7 @@ type timeline struct {
 	boxes        map[domain.EventID]image.Rectangle // each message's text in the list, as drawn last
 	span         spanRun                            // a selection running across messages
 	drawn        bool
+	size         image.Point // the main timeline's, as last drawn
 	list         widget.List
 	sel          domain.EventID // the main timeline's cursor
 	threadSel    domain.EventID // the open thread's
@@ -469,6 +471,7 @@ func (u *ui) open(ctx context.Context, room domain.RoomID) {
 	}
 	u.leaveThread() // it closes with the timeline: its draft is put aside
 	if u.current != room {
+		u.stopLocked() // what plays is the room's left
 		u.switchDraft(u.current, room)
 		u.present(room)
 		u.expanded = "" // left: its threads are capped again
@@ -1672,6 +1675,8 @@ func (u *ui) layoutTimeline(ctx context.Context, gtx C) D {
 		return layout.UniformInset(unit.Dp(12)).Layout(gtx, l.Layout)
 	}
 	view := image.Rectangle{Max: gtx.Constraints.Max}
+	turned := t.size.X != 0 && t.size.X != view.Max.X
+	t.size = view.Max
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &t.span) // under every message: the drags of a span (span.go)
 	u.spanEvents(gtx, t)
@@ -1686,7 +1691,14 @@ func (u *ui) layoutTimeline(ctx context.Context, gtx C) D {
 	if p := u.player; p != nil && p.inRow {
 		// The timeline is the room pane's first row under its header and no dock.
 		at := u.inset.Add(image.Pt(u.leftWidth, u.topHeight+u.headerHeight))
-		u.place(t.videoBox(p.msg.ID, heights, view).Add(at))
+		box := t.videoBox(p.msg.ID, heights, view)
+		if box.Empty() && turned && !p.at.Empty() { // the rows moved as the phone turned: back to the video
+			if k := slices.IndexFunc(t.shown, func(i int) bool { return t.msgs[i].ID == p.msg.ID }); k >= 0 {
+				t.list.ScrollTo(k)
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		u.place(box.Add(at))
 	}
 	if len(t.msgs) > 0 {
 		t.drawn = true
@@ -1788,7 +1800,7 @@ func (u *ui) messageContent(ctx context.Context, gtx C, t *timeline, st *msgStat
 		out = append(out, stacked(&st.bodyY, func(gtx C) D {
 			return st.image.Layout(gtx, func(gtx C) D { return u.layoutImage(ctx, gtx, t, m) })
 		}))
-	case m.Media.IsVideo() && !inThread && u.player != nil && u.player.inRow && u.player.msg.ID == m.ID:
+	case m.Media != nil && u.player != nil && u.player.msg.ID == m.ID && inThread != isMain(m) && u.inPlace(u.player):
 		out = append(out, stacked(&st.bodyY, func(gtx C) D { return u.layoutInRow(gtx, st, m) }))
 	case m.Media != nil && (m.Media.Type == domain.MediaVideo || m.Media.Type == domain.MediaAudio):
 		if st.media.Clicked(gtx) {
@@ -1938,13 +1950,18 @@ func (u *ui) layoutImage(ctx context.Context, gtx C, t *timeline, m domain.Messa
 	return widget.Image{Src: p.op, Fit: widget.Contain}.Layout(gtx)
 }
 
-// layoutPlayable is a video or voice note not playing, which a click plays: a video's
-// thumbnail with ▶ over it once it loads, else ▶ and its name (a voice note, a network
+// layoutPlayable is a video or recording not playing, which a click plays: a recording's
+// bar, a video's thumbnail with ▶ over it once it loads, else ▶ and its name (a network
 // with no thumbnails, the bridge out of reach).
 func (u *ui) layoutPlayable(ctx context.Context, gtx C, t *timeline, st *msgState, m domain.Message) D {
 	name := fmt.Sprintf("▶ %s", m.Media.Name)
 	if !m.Media.IsVideo() {
-		return u.button(gtx, &st.media, name, true, false)
+		return u.recordingRow(gtx, m, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return u.footIcon(gtx, &st.media, playIcon, "Play "+m.Media.Name, false) }),
+				layout.Flexed(1, func(gtx C) D { return u.barSlider(new(widget.Float))(gtx.Disabled()) }),
+			)
+		})
 	}
 	maxW, maxH := gtx.Dp(360), gtx.Dp(300)
 	p := t.images[m.ID]
@@ -1977,6 +1994,23 @@ func (u *ui) layoutPlayable(ctx context.Context, gtx C, t *timeline, st *msgStat
 		playIcon.Layout(gtx, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
 		return D{Size: size}
 	})
+}
+
+// recordingRow is a recording in its message: its name, but a voice note's, over a bar of w.
+func (u *ui) recordingRow(gtx C, m domain.Message, w layout.Widget) D {
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			switch strings.ToLower(strings.TrimSpace(m.Media.Name)) {
+			case "", "audio", "m.audio", domain.VoiceMessage: // what bridges call one
+				return D{}
+			}
+			l := material.Caption(u.th, m.Media.Name)
+			l.MaxLines = 1
+			return l.Layout(gtx)
+		}),
+		layout.Rigid(func(gtx C) D { return u.strip(gtx, w) }),
+	)
 }
 
 // loadImage reads and decodes an image message's picture, or a video's thumbnail (poster:
@@ -2092,7 +2126,10 @@ func fit(w, h, maxW, maxH int) (int, int) {
 // and the speed; stop alone while it fetches or once it could not play.
 func (u *ui) layoutPlayer(gtx C) D {
 	p := u.player
-	if p == nil || p.inRow || !u.playerClicks(gtx, p) {
+	if p != nil && !p.video {
+		u.place(image.Rectangle{}) // it starts wherever its bar is
+	}
+	if p == nil || u.inPlace(p) || !u.playerClicks(gtx, p) {
 		return D{}
 	}
 	inset := gtx.Dp(8)
@@ -2108,7 +2145,6 @@ func (u *ui) layoutPlayer(gtx C) D {
 			}),
 			layout.Rigid(func(gtx C) D {
 				if !p.video {
-					u.place(image.Rectangle{})
 					return D{}
 				}
 				w := min(gtx.Constraints.Max.X, gtx.Dp(640))
@@ -2142,6 +2178,7 @@ func (u *ui) playerClicks(gtx C, p *player) bool {
 	if u.fullBtn.Clicked(gtx) {
 		u.setFull(p, !p.full)
 	}
+	u.seekBar(p, u.position.Update(gtx), u.position.Dragging())
 	u.volume.Update(gtx)
 	u.setVolume(p, float64(u.volume.Value), u.volume.Dragging())
 	return true
@@ -2162,7 +2199,7 @@ func playerState(p *player) (state string, toggle *widget.Icon, toggleName strin
 	return state, toggle, toggleName, p.running() && p.err == nil
 }
 
-// layoutInRow is a video playing in its message: the box its picture is kept over, in the
+// layoutInRow is a video or recording playing in its message. A video has the box its picture is kept over, in the
 // video's shape, what it does while not playing, and the player's bar.
 func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 	p := u.player
@@ -2170,11 +2207,28 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 		return D{}
 	}
 	state, toggle, toggleName, playing := playerState(p)
+	bar := func(gtx C) D { return u.playerButtons(gtx, p, playing, toggle, toggleName) }
+	if !p.video {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return u.recordingRow(gtx, m, bar) }),
+			layout.Rigid(func(gtx C) D {
+				if p.err == nil {
+					return D{}
+				}
+				l := material.Caption(u.th, state)
+				l.Color = u.pal.lost
+				return l.Layout(gtx)
+			}),
+		)
+	}
 	maxW := min(gtx.Constraints.Max.X, gtx.Dp(640))
 	w, h := maxW, maxW*9/16
 	if m.Media.Width > 0 && m.Media.Height > 0 {
 		w, h = fit(m.Media.Width, m.Media.Height, maxW, gtx.Dp(360))
 	}
+	// In a phone on its side the timeline is low: the picture leaves room for the sender
+	// over it and the bar under it.
+	w, h = fit(w, h, w, max(gtx.Dp(90), u.timeline.size.Y-gtx.Dp(76)))
 	st.videoAt, st.videoSize = st.bodyAt.Add(image.Pt(0, st.bodyY)), image.Pt(w, h)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
@@ -2189,7 +2243,10 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 			l.Color = u.pal.muted
 			return l.Layout(gtx)
 		}),
-		layout.Rigid(func(gtx C) D { return u.playerBar(gtx, p, playing, toggle, toggleName) }),
+		layout.Rigid(func(gtx C) D {
+			gtx.Constraints.Max.X = min(maxW, max(w, gtx.Dp(240))) // the picture's width; a tall video's is too narrow
+			return u.strip(gtx, bar)
+		}),
 	)
 }
 
@@ -2220,11 +2277,40 @@ func (u *ui) layoutFull(ctx context.Context, gtx C) D {
 	return D{Size: size}
 }
 
-// playerBar is the player's bar: play/pause (toggle), stop, the sound with its slider, the
-// speed and, for a video, fullscreen while it plays; stop alone while not.
+// playerBar is the player's bar, one slim strip as wide as it may be: play/pause (toggle),
+// stop, a ball where it is, which drags to seek, the sound, with its slider where there is
+// room, the speed and, for a video, fullscreen while it plays; stop alone while not.
 func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, toggleName string) D {
-	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640)) // as wide as the picture
-	stop := layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.closeBtn, stopIcon, "Stop") })
+	if !p.full {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640)) // as wide as the picture
+	}
+	return u.strip(gtx, func(gtx C) D { return u.playerButtons(gtx, p, playing, toggle, toggleName) })
+}
+
+// strip is w on a slim bar as wide as it may be.
+func (u *ui) strip(gtx C, w layout.Widget) D {
+	gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+	return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx C) D {
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Left: unit.Dp(4), Right: unit.Dp(4), Top: unit.Dp(2), Bottom: unit.Dp(2)}.Layout(gtx, w)
+		call := m.Stop()
+		paint.FillShape(gtx.Ops, u.pal.bar, clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(6)).Op(gtx.Ops))
+		call.Add(gtx.Ops)
+		return dims
+	})
+}
+
+// barSlider is f's slider in a player's bar.
+func (u *ui) barSlider(f *widget.Float) layout.Widget {
+	s := material.Slider(u.th, f)
+	s.FingerSize = unit.Dp(28) // the icons' height
+	return s.Layout
+}
+
+// playerButtons is what the bar of what plays holds, in a row; a recording's says how far
+// it is too.
+func (u *ui) playerButtons(gtx C, p *player, playing bool, toggle *widget.Icon, toggleName string) D {
+	stop := layout.Rigid(func(gtx C) D { return u.footIcon(gtx, &u.closeBtn, stopIcon, "Stop", false) })
 	if !playing {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, stop)
 	}
@@ -2232,14 +2318,31 @@ func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, togg
 	if p.muted {
 		sound, soundName = muteIcon, "Unmute"
 	}
+	gap := layout.Rigid(layout.Spacer{Width: unit.Dp(4)}.Layout)
+	roomy := gtx.Constraints.Max.X >= gtx.Dp(400) // a phone has volume keys
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.pauseBtn, toggle, toggleName) }),
-		stop,
-		layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.muteBtn, sound, soundName) }),
-		layout.Flexed(1, func(gtx C) D {
-			return layout.Inset{Left: unit.Dp(4), Right: unit.Dp(12)}.Layout(gtx, material.Slider(u.th, &u.volume).Layout)
+		layout.Rigid(func(gtx C) D { return u.footIcon(gtx, &u.pauseBtn, toggle, toggleName, false) }),
+		gap, stop,
+		layout.Flexed(1, u.barSlider(&u.position)),
+		layout.Rigid(func(gtx C) D {
+			if p.video {
+				return D{}
+			}
+			return material.Caption(u.th, fmt.Sprintf("%d:%02d", int(p.pos)/60, int(p.pos)%60)).Layout(gtx)
 		}),
-		layout.Rigid(material.Button(u.th, &u.speedBtn, speedLabel(p.speed)).Layout),
+		layout.Rigid(func(gtx C) D { return u.footIcon(gtx, &u.muteBtn, sound, soundName, false) }),
+		layout.Rigid(func(gtx C) D {
+			if !roomy {
+				return D{}
+			}
+			gtx.Constraints.Min.X = gtx.Dp(80)
+			return u.barSlider(&u.volume)(gtx)
+		}),
+		layout.Rigid(func(gtx C) D {
+			b := material.Button(u.th, &u.speedBtn, speedLabel(p.speed))
+			b.Background, b.Color, b.TextSize, b.Inset = color.NRGBA{}, u.pal.text, unit.Sp(13), layout.UniformInset(unit.Dp(6))
+			return b.Layout(gtx)
+		}),
 		layout.Rigid(func(gtx C) D {
 			if !p.video {
 				return D{}
@@ -2248,7 +2351,7 @@ func (u *ui) playerBar(gtx C, p *player, playing bool, toggle *widget.Icon, togg
 			if p.full {
 				icon, name = unfullIcon, "Leave fullscreen"
 			}
-			return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.iconButton(gtx, &u.fullBtn, icon, name) })
+			return u.footIcon(gtx, &u.fullBtn, icon, name, false)
 		}),
 	)
 }

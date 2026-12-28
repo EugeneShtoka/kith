@@ -52,12 +52,15 @@ kithd on another machine, joined the way `kith join` joins a laptop
 - **Emoji are drawn from a font the app carries** (Noto Color Emoji, Emoji 15.0): Android
   15's own draws as blank space in the window. Emoji newer than 15.0 are still blank, and
   the font is most of the APK's size.
-- **Voice notes and videos play in Android's own player, a video over its own message.**
+- **Voice notes and videos play in Android's own player, in their own message.**
   A video shows its network's thumbnail with ▶ over it (WhatsApp, Telegram), which
   plays it; the picture follows the message as the list scrolls and hides while it is not
-  wholly shown (a voice note, or a thread's video, plays in a dock over the timeline). The
-  bar has play/pause, stop, a speaker that mutes, a volume slider, the speed, which each
-  tap steps through 0.75×, 1×, 1.25×, 1.5× and 2×, and for a video fullscreen. Skip is
+  wholly shown (a thread's video plays in a dock over the timeline). Opening another room
+  stops what plays. The
+  bar has play/pause, stop, a ball that shows where it is and drags to seek, a speaker
+  that mutes, a volume slider where the bar is wide enough, the speed, which each tap
+  steps through 0.75×, 1×, 1.25×, 1.5× and 2×, for a recording how far it is, and for a
+  video fullscreen. Skip is
   [keys.player], so only from a keyboard attached to the phone.
 
 ## Build it

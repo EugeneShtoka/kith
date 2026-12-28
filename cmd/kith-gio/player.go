@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"gioui.org/app"
 	"golang.org/x/exp/shiny/materialdesign/icons"
@@ -40,12 +41,16 @@ type player struct {
 	at    image.Rectangle
 	video bool
 	// inRow is a video of the main timeline, which plays in its message's row rather than
-	// the dock; full is any video over the whole window, fullscreen.
+	// the dock (a recording: inPlace); full is any video over the whole window, fullscreen.
 	inRow, full bool
 	speed       float64 // what it plays at, as the keys set it
-	// paused is what the last play/pause left, for the dock's button; it still says
-	// playing once a recording has played to its end, where the button plays it again.
+	// paused is whether it stands still, for the bar's button: paused, or played to its
+	// end, where the button plays it again.
 	paused atomic.Bool
+	// pos and length are where it is and how long it is, in seconds, as followPlayer last
+	// read them (length 0 till then); seeking is the bar's ball held, away from pos.
+	pos, length float64
+	seeking     bool
 	// volume is what the dock's slider last sent, 0 to 1 (both engines start at full);
 	// muted is the dock's speaker button, which sends 0 and keeps the slider's level.
 	volume float64
@@ -95,7 +100,48 @@ func (u *ui) play(ctx context.Context, m domain.Message) {
 		}
 		u.mu.Unlock()
 		u.w.Invalidate()
+		if err == nil {
+			u.followPlayer(p)
+		}
 	}()
+}
+
+// followPlayer reads where p is until it is no longer the player, for the bar's ball and
+// its button.
+func (u *ui) followPlayer(p *player) {
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for range tick.C {
+		if !u.readPlayer(p) {
+			return
+		}
+	}
+}
+
+// readPlayer reads where p is once; false when it is no longer the player.
+func (u *ui) readPlayer(p *player) bool {
+	u.mu.Lock()
+	gone, running, before := u.player != p || p.err != nil, p.running(), p.pos
+	u.mu.Unlock()
+	if gone || !running {
+		return !gone
+	}
+	was := p.paused.Load()
+	pos, length, err := p.progress()
+	if err != nil {
+		return true // not open yet
+	}
+	u.mu.Lock()
+	moved := pos != p.pos || length != p.length
+	if p.pos == before { // else the ball was let go elsewhere meanwhile: pos is from before that
+		p.pos = pos
+	}
+	p.length = length
+	u.mu.Unlock()
+	if moved || was != p.paused.Load() {
+		u.w.Invalidate()
+	}
+	return true
 }
 
 // private writes data to a file only this user can read, in mediaDir.
@@ -227,6 +273,23 @@ func (u *ui) setVolume(p *player, v float64, dragging bool) {
 	u.tell(p, [][]any{{"set_property", "volume", v * 100}})
 }
 
+// seekBar keeps the bar's ball where p is, and once a drag of it (changed) ends, moves p
+// to it.
+func (u *ui) seekBar(p *player, changed, dragging bool) {
+	p.seeking = (p.seeking || changed) && p.length > 0
+	switch {
+	case p.seeking && dragging:
+	case p.seeking:
+		p.seeking = false
+		p.pos = float64(u.position.Value) * p.length
+		u.tell(p, [][]any{{"seek", p.pos, "absolute"}})
+	case p.length > 0:
+		u.position.Value = float32(min(1, p.pos/p.length))
+	default:
+		u.position.Value = 0
+	}
+}
+
 // setFull puts p's video over the whole window and the window fullscreen, or back.
 func (u *ui) setFull(p *player, full bool) {
 	p.full = full
@@ -245,6 +308,21 @@ func (u *ui) leaveFull(name string) bool {
 	}
 	u.setFull(p, false)
 	return true
+}
+
+// inPlace is whether p's controls are in its message's row: a video of the main timeline's,
+// and a recording's while the timeline or thread it is in is shown. Else they are in the
+// dock, so what plays can always be stopped.
+func (u *ui) inPlace(p *player) bool {
+	t := &u.timeline
+	switch {
+	case p.video:
+		return p.inRow
+	case isMain(p.msg):
+		return t.thread == "" || !u.narrow // a phone shows the thread alone
+	default:
+		return t.thread == p.msg.ThreadRoot
+	}
 }
 
 // videoBox is where the playing video's row drew its box last, in the list's

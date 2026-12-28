@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"net"
@@ -16,13 +17,16 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
-// fakeMPV is mpv's IPC socket: it answers every command, the end reached as ended says,
-// with an event before each answer, and hands each command on as text.
-func fakeMPV(t *testing.T, ended bool) (string, chan string) {
+// fakeMPV is mpv's IPC socket: it answers every command, a property as props has it (false
+// when not there), with an event before each answer, and hands each command on as text.
+func fakeMPV(t *testing.T, props map[string]any) (string, chan string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "mpv.sock")
 	var lc net.ListenConfig
@@ -47,7 +51,11 @@ func fakeMPV(t *testing.T, ended bool) (string, chan string) {
 				return
 			}
 			got <- strings.TrimSpace(fmt.Sprintln(asked.Command...))
-			if _, err := fmt.Fprintf(conn, "{\"event\":\"playback-restart\"}\n{\"request_id\":1,\"error\":\"success\",\"data\":%v}\n", ended); err != nil {
+			var data any = false
+			if v, ok := props[fmt.Sprint(asked.Command[1])]; ok {
+				data = v
+			}
+			if _, err := fmt.Fprintf(conn, "{\"event\":\"playback-restart\"}\n{\"request_id\":1,\"error\":\"success\",\"data\":%v}\n", data); err != nil {
 				return
 			}
 		}
@@ -71,7 +79,7 @@ func sent(t *testing.T, got chan string) string {
 // step within the bounds and back, and play/pause, from the start once it has ended, which
 // the player keeps for the dock's button; with nothing playing they pass the key on.
 func TestThePlayerKeysGoToMPV(t *testing.T) {
-	path, got := fakeMPV(t, false)
+	path, got := fakeMPV(t, nil)
 	u := &ui{w: new(app.Window), player: &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}}
 	u.playerKey("player.back")
 	if c := sent(t, got); c != "seek -10 relative" {
@@ -100,7 +108,7 @@ func TestThePlayerKeysGoToMPV(t *testing.T) {
 		t.Error("play/pause while playing: the player does not say paused")
 	}
 
-	path, got = fakeMPV(t, true)
+	path, got = fakeMPV(t, map[string]any{"eof-reached": true})
 	u.player = &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}
 	u.player.paused.Store(true) // as --keep-open leaves it at the end
 	u.playerKey("player.play_pause")
@@ -125,7 +133,7 @@ func TestThePlayerKeysGoToMPV(t *testing.T) {
 // its slider sends the volume once a drag ends, nothing while muted but 0, and nothing
 // again at the volume it plays at.
 func TestTheDockSendsSpeedAndVolumeToMPV(t *testing.T) {
-	path, got := fakeMPV(t, false)
+	path, got := fakeMPV(t, nil)
 	u := &ui{w: new(app.Window), player: &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1.5, volume: 1}}
 	for _, want := range []string{"set_property speed 2", "set_property speed 0.75", "set_property speed 1"} {
 		u.playerKey("player.next_speed")
@@ -154,6 +162,84 @@ func TestTheDockSendsSpeedAndVolumeToMPV(t *testing.T) {
 	case c := <-got:
 		t.Errorf("sent %q more than asked", c)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// The bar's button and ball follow mpv: played to its end the player says it stands still,
+// so the button offers play; the ball is where mpv is, stays where a drag holds it, and
+// moves mpv there once let go, a tap within one frame included.
+func TestTheBarFollowsAndSeeksMPV(t *testing.T) {
+	path, got := fakeMPV(t, map[string]any{"time-pos": 20.0, "duration": 20.0, "pause": true})
+	p := &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}
+	u := &ui{w: new(app.Window), player: p}
+	u.seekBar(p, true, false)
+	if u.position.Value != 0 || p.seeking {
+		t.Errorf("before the length is known: ball at %v, seeking %v", u.position.Value, p.seeking)
+	}
+	pos, length, err := p.progress()
+	if err != nil || pos != 20 || length != 20 {
+		t.Fatalf("progress %v of %v, %v", pos, length, err)
+	}
+	for range 3 {
+		sent(t, got)
+	}
+	if _, _, name, _ := playerState(&player{file: "x"}); name != "Pause" {
+		t.Errorf("while playing the button is %q", name)
+	}
+	p.file = "x"
+	if _, _, name, _ := playerState(p); name != "Play" {
+		t.Errorf("at the end the button is %q", name)
+	}
+
+	p.pos, p.length = 5, 20
+	u.seekBar(p, false, false)
+	if u.position.Value != 0.25 {
+		t.Errorf("ball at %v, want 0.25", u.position.Value)
+	}
+	u.position.Value = 0.5 // dragged
+	u.seekBar(p, true, true)
+	u.seekBar(p, false, true)
+	if u.position.Value != 0.5 {
+		t.Errorf("held ball moved to %v", u.position.Value)
+	}
+	u.seekBar(p, false, false)
+	if c := sent(t, got); c != "seek 10 absolute" {
+		t.Errorf("let go at half: %q", c)
+	}
+	u.position.Value = 0.75
+	u.seekBar(p, true, false)
+	if c := sent(t, got); c != "seek 15 absolute" {
+		t.Errorf("tapped: %q", c)
+	}
+}
+
+// A read of where mpv is gives the ball its place, but not one under way as the ball is let
+// go elsewhere, which is from before the seek; a stopped player is read no more.
+func TestAReadUnderWayDoesNotTakeTheBallBack(t *testing.T) {
+	path, got := fakeMPV(t, map[string]any{"time-pos": 5.0, "duration": 20.0})
+	p := &player{engine: engine{mpv: new(exec.Cmd), ipc: path}, speed: 1}
+	u := &ui{w: new(app.Window), player: p}
+	if !u.readPlayer(p) || p.pos != 5 || p.length != 20 {
+		t.Fatalf("read %v of %v, want 5 of 20", p.pos, p.length)
+	}
+	for range 3 {
+		sent(t, got)
+	}
+	p.talk.Lock() // the read waits here, begun before the ball is let go
+	read := make(chan bool)
+	go func() { read <- u.readPlayer(p) }()
+	time.Sleep(50 * time.Millisecond)
+	u.mu.Lock()
+	p.pos = 15
+	u.mu.Unlock()
+	p.talk.Unlock()
+	<-read
+	if p.pos != 15 {
+		t.Errorf("the ball went back to %v from 15", p.pos)
+	}
+	u.player = nil
+	if u.readPlayer(p) {
+		t.Error("a stopped player is still read")
 	}
 }
 
@@ -193,5 +279,114 @@ func TestAVideoInItsRowGoesOverItsBoxOnlyWhileWhollyShown(t *testing.T) {
 	}
 	if got := tl.videoBox("$v", heights, image.Rect(0, 0, 800, 200)); got != (image.Rectangle{}) {
 		t.Errorf("past the bottom edge: %v, want none", got)
+	}
+}
+
+// A phone turned on its side while a video plays in its row keeps the picture, and the bar
+// under it, in sight: the picture shrinks to the low timeline, and the rows scroll back to
+// it where they moved away. Turned upright again it is still there.
+func TestATurnedPhoneKeepsThePlayingVideoAndItsBarInSight(t *testing.T) {
+	const barHeight = 36
+	u := newUI(new(app.Window), nil, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
+	u.timeline = timeline{state: map[domain.EventID]*msgState{}, images: map[domain.EventID]*picture{}, slots: map[string]int{}}
+	long := strings.Repeat("words that wrap in a narrow timeline ", 12)
+	for i := range 30 {
+		m := domain.Message{ID: domain.EventID(fmt.Sprintf("$%d", i)), SenderName: "Someone", Body: long, Timestamp: time.Unix(int64(i)*3600, 0)}
+		if i == 15 {
+			m.Body, m.Media = "", &domain.Media{Type: domain.MediaVideo, Width: 1280, Height: 720}
+			u.player = &player{msg: m, video: true, inRow: true, file: "x", speed: 1, err: errors.New("no window here"), at: image.Rect(0, 0, 1, 1)}
+		}
+		u.timeline.msgs = append(u.timeline.msgs, m)
+	}
+	u.timeline.list.Axis = layout.Vertical
+	u.timeline.list.Position = layout.Position{First: 14, BeforeEnd: true}
+	for _, turn := range []struct {
+		name string
+		size image.Point
+	}{{"upright", image.Pt(400, 700)}, {"on its side", image.Pt(480, 215)}, {"upright again", image.Pt(400, 700)}} {
+		u.narrow = turn.size.X < turn.size.Y
+		for range 2 {
+			gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(turn.size)}
+			u.layoutTimeline(t.Context(), gtx)
+		}
+		pos, st := u.timeline.list.Position, u.timeline.state["$15"]
+		if pos.First > 15 || pos.First+pos.Count <= 15 {
+			t.Fatalf("%s: rows %d to %d, without the video", turn.name, pos.First, pos.First+pos.Count-1)
+		}
+		if st.videoAt.Y+st.videoSize.Y+barHeight > turn.size.Y {
+			t.Errorf("%s: the picture %v at %v leaves no room for the bar in %v", turn.name, st.videoSize, st.videoAt, turn.size)
+		}
+		if turn.name == "on its side" && (pos.First != 15 || pos.Offset != 0) {
+			t.Errorf("%s: scrolled to row %d+%d, not to the video", turn.name, pos.First, pos.Offset)
+		}
+	}
+}
+
+// Fullscreen, the bar goes from one side of the screen to the other, a phone's on its side
+// too; in a row or the dock it is no wider than the picture may be.
+func TestTheBarSpansTheScreenInFullscreen(t *testing.T) {
+	u := newUI(new(app.Window), nil, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
+	for _, c := range []struct {
+		full        bool
+		width, want int
+	}{{true, 900, 900}, {true, 400, 400}, {false, 900, 640}, {false, 400, 400}} {
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(c.width, 400)}}
+		p := &player{video: true, full: c.full, speed: 1, length: 20}
+		if d := u.playerBar(gtx, p, true, pauseIcon, "Pause"); d.Size.X != c.want {
+			t.Errorf("fullscreen %v in %d: the bar is %d wide, want %d", c.full, c.width, d.Size.X, c.want)
+		}
+	}
+}
+
+// A recording's bar is in its message while the timeline or thread that is in is shown, and
+// in the dock else, so there is always one to stop it with; a video's is in its row or the
+// dock as it started.
+func TestARecordingsBarIsInItsMessageOrTheDock(t *testing.T) {
+	note := domain.Message{ID: "$n", RoomID: "!a", Media: &domain.Media{Type: domain.MediaAudio}}
+	reply := note
+	reply.ThreadRoot = "$root"
+	for _, c := range []struct {
+		name   string
+		p      *player
+		thread domain.EventID
+		narrow bool
+		want   bool
+	}{
+		{"its room open", &player{msg: note}, "", true, true},
+		{"a thread beside its room", &player{msg: note}, "$root", false, true},
+		{"a thread over its room on a phone", &player{msg: note}, "$root", true, false},
+		{"a reply in the open thread", &player{msg: reply}, "$root", true, true},
+		{"a reply with its thread closed", &player{msg: reply}, "", false, false},
+		{"a video in its row", &player{msg: note, video: true, inRow: true}, "", false, true},
+		{"a thread's video", &player{msg: reply, video: true}, "$root", false, false},
+	} {
+		u := &ui{narrow: c.narrow, timeline: timeline{thread: c.thread}}
+		if got := u.inPlace(c.p); got != c.want {
+			t.Errorf("%s: in its message %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Opening another room stops what plays, its bar gone with it; opening the same room again
+// does not.
+func TestOpeningAnotherRoomStopsWhatPlays(t *testing.T) {
+	u := newUI(new(app.Window), kithdUI(t, &failingTimeline{}).backend, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
+	u.open(t.Context(), "!a")
+	p := &player{msg: domain.Message{ID: "$n", RoomID: "!a", Media: &domain.Media{Type: domain.MediaAudio}}}
+	playing := func() *player {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		return u.player
+	}
+	u.mu.Lock()
+	u.player = p
+	u.mu.Unlock()
+	u.open(t.Context(), "!a")
+	if playing() != p {
+		t.Error("opening its own room stopped it")
+	}
+	u.open(t.Context(), "!b")
+	if playing() != nil {
+		t.Error("it plays on in another room")
 	}
 }
