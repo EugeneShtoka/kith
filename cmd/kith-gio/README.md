@@ -139,12 +139,12 @@ room or thread, are not typing.
 Go to (`goto.go`: Ctrl+K, the toolbar's icon, the phone's magnifier) is a card over the
 window that finds rooms, places and people, in the scope named at its field's end:
 everywhere (people by the phonebook and the names kithd knows, a `role:attorney` field term
-too), the place shown (its rooms and who wrote in them) or the open room (its members). Tab
+too), the place shown (its rooms and who wrote in them) or the open room (its members). Ctrl+S
 or a click on the scope moves it on; Up and Down move through what is listed, and Enter or a
 click goes there: for a person, to your conversation with them, else to their card.
 
 Search is the desktop's (`search.go`): words with `from:`, `since:` and `until:`, Enter to
-search, in the scope named at the field's end, which Tab or a click moves on: everywhere,
+search, in the scope named at the field's end, which Ctrl+S or a click moves on: everywhere,
 the place shown or the open room (Ctrl+F and `/`), hits in the room list's place, a hit
 opening its room at its message, read back when older than those loaded (a link's message
 too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, then from the

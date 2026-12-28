@@ -27,8 +27,8 @@ import (
 
 // Search, as the desktop's (Find.tsx, session.search): the toolbar's field reads words
 // with from:, since: and until: as the TUI does (domain.ParseSearch), in the scope the
-// field's end names (everywhere, this place, this room), which Tab or a click there moves on; [keys.search] all and room
-// go to the field with that scope. Hits, newest first, take
+// field's end names (everywhere, this place, this room), which Ctrl+S or a click there
+// moves on; [keys.search] all and room go to the field with that scope. Hits, newest first, take
 // the room list's place, and the room list's keys move through them; a hit opens its room
 // at its message (seek), a reply in a thread with its thread beside.
 
@@ -106,7 +106,7 @@ func (u *ui) roomsIn(scope searchScope) domain.RoomSet {
 	}
 }
 
-// searchKeys takes the search field's keys: Enter searches, Tab moves its scope on.
+// searchKeys takes the search field's keys: Enter searches, Ctrl+S moves its scope on.
 func (u *ui) searchKeys(ctx context.Context, gtx C) {
 	u.switchScope(gtx, &u.search, &u.nav.scope, &u.searchScope)
 	if submit, _ := submitted(gtx, &u.search); submit {
@@ -117,12 +117,12 @@ func (u *ui) searchKeys(ctx context.Context, gtx C) {
 	}
 }
 
-// switchScope moves scope on at Tab in ed or a click on btn, its name at ed's end, past
+// switchScope moves scope on at Ctrl+S in ed or a click on btn, its name at ed's end, past
 // This room when none is open beside; true when it moved.
 func (u *ui) switchScope(gtx C, ed *widget.Editor, btn *widget.Clickable, scope *searchScope) bool {
 	moved := btn.Clicked(gtx)
 	for {
-		ev, ok := gtx.Event(key.Filter{Focus: ed, Name: key.NameTab})
+		ev, ok := gtx.Event(key.Filter{Focus: ed, Name: "S", Required: key.ModCtrl})
 		if !ok {
 			break
 		}

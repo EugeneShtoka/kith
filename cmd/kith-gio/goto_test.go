@@ -72,7 +72,7 @@ func (goToKithd) Members(_ context.Context, r *connect.Request[v1.MembersRequest
 
 // goToUI is a desktop window on k with !open open and Go to up; press types a
 // key, and rows is what the card lists.
-func goToUI(t *testing.T, k goToKithd) (u *ui, r *input.Router, frame func(), press func(key.Name), rows func() []string) {
+func goToUI(t *testing.T, k goToKithd) (u *ui, r *input.Router, frame func(), press func(key.Name, ...key.Modifiers), rows func() []string) {
 	t.Helper()
 	dev := config.Device{}
 	dev.Keys.FillDefaults()
@@ -82,9 +82,13 @@ func goToUI(t *testing.T, k goToKithd) (u *ui, r *input.Router, frame func(), pr
 	u.rail = rail{rows: []domain.RailRow{{Key: "work", Label: "Work"}}, holds: []map[domain.RoomID]bool{{"!open": true}}, btns: make([]widget.Clickable, 1)}
 	u.goTo()
 	r, frame = windowOf(t, u)
-	press = func(name key.Name) {
+	press = func(name key.Name, mods ...key.Modifiers) {
 		t.Helper()
-		r.Queue(key.Event{Name: name, State: key.Press})
+		e := key.Event{Name: name, State: key.Press}
+		for _, m := range mods {
+			e.Modifiers |= m
+		}
+		r.Queue(e)
 		frame()
 		frame()
 	}
@@ -139,18 +143,18 @@ func TestGoToAPersonFoundByTyping(t *testing.T) {
 	}
 }
 
-// Tab in Go to moves its scope on, and its people are the scope's: those who wrote in
+// Ctrl+S in Go to moves its scope on, and its people are the scope's: those who wrote in
 // the place, then the open room's members but you, then none until one is typed.
-func TestTabMovesGoToThroughItsScopes(t *testing.T) {
+func TestCtrlSMovesGoToThroughItsScopes(t *testing.T) {
 	u, r, _, press, rows := goToUI(t, goToKithd{})
 	for _, want := range [][]string{
 		scopeRow:  {"Office", "Fay"},
 		scopeRoom: {"Gil"},
 	}[scopeRow:] {
-		press(key.NameTab)
+		press("S", key.ModCtrl)
 		settled(t, u, strings.Join(want, ", ")+" listed", func() bool { return slices.Equal(rows(), want) })
 	}
-	press(key.NameTab)
+	press("S", key.ModCtrl)
 	if want := []string{"Dana's chat", "Office", "Work"}; !slices.Equal(rows(), want) || !r.Source().Focused(&u.going.query) {
 		t.Errorf("back everywhere it lists %q, want %q, the field focused", rows(), want)
 	}
@@ -160,19 +164,19 @@ func TestTabMovesGoToThroughItsScopes(t *testing.T) {
 	}
 }
 
-// Tab in the search field moves its scope on, past This room while none is open.
-func TestTabMovesTheSearchScope(t *testing.T) {
+// Ctrl+S in the search field moves its scope on, past This room while none is open.
+func TestCtrlSMovesTheSearchScope(t *testing.T) {
 	u, _, frame, press, _ := goToUI(t, goToKithd{})
 	u.going, u.focus = nil, &u.search
 	frame()
 	var got []searchScope
 	for range 3 {
-		press(key.NameTab)
+		press("S", key.ModCtrl)
 		got = append(got, u.searchScope)
 	}
 	u.current = ""
 	for range 2 {
-		press(key.NameTab)
+		press("S", key.ModCtrl)
 		got = append(got, u.searchScope)
 	}
 	if want := []searchScope{scopeRow, scopeRoom, scopeAll, scopeRow, scopeAll}; !slices.Equal(got, want) {
@@ -186,7 +190,7 @@ func TestGoToDropsAnotherScopesPeople(t *testing.T) {
 	u, r, frame, press, rows := goToUI(t, k)
 	r.Queue(key.EditEvent{Text: "a"}) // Dana's, everywhere, and Fay's here
 	frame()
-	press(key.NameTab)
+	press("S", key.ModCtrl)
 	here := func() bool { return slices.Equal(rows(), []string{"Fay"}) }
 	settled(t, u, "the place's people", here)
 	close(k.held)
@@ -196,9 +200,9 @@ func TestGoToDropsAnotherScopesPeople(t *testing.T) {
 // Closed, or typed into, before kithd says where your conversation with the person picked
 // is, Go to goes nowhere.
 func TestGoToAPersonLeftGoesNowhere(t *testing.T) {
-	for name, leave := range map[string]func(r *input.Router, frame func(), press func(key.Name)){
-		"closed": func(_ *input.Router, _ func(), press func(key.Name)) { press(key.NameEscape) },
-		"typed into": func(r *input.Router, frame func(), _ func(key.Name)) {
+	for name, leave := range map[string]func(r *input.Router, frame func(), press func(key.Name, ...key.Modifiers)){
+		"closed": func(_ *input.Router, _ func(), press func(key.Name, ...key.Modifiers)) { press(key.NameEscape) },
+		"typed into": func(r *input.Router, frame func(), _ func(key.Name, ...key.Modifiers)) {
 			r.Queue(key.EditEvent{Text: "x"})
 			frame()
 		},
