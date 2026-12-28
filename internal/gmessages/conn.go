@@ -387,6 +387,24 @@ func (a *Adapter) alert(ctx context.Context, c *conn, client *libgm.Client, kind
 	}
 }
 
+// TakeBack makes kith's the active Messages for web session of account again, if
+// another took it: the bridge holding the account asks it after a bridge below it
+// connected (design-failover.md, step 6). One no other session took is left as it is.
+func (a *Adapter) TakeBack(account string) {
+	a.mu.Lock()
+	c, ctx := a.conns[account], a.run
+	a.mu.Unlock()
+	if c == nil || ctx == nil || !c.inactive.Load() {
+		return
+	}
+	c.mu.Lock()
+	client := c.client
+	c.mu.Unlock()
+	if client != nil {
+		go a.takeOver(ctx, c, client)
+	}
+}
+
 // takeOver makes kith's the active Messages for web session again.
 func (a *Adapter) takeOver(ctx context.Context, c *conn, client *libgm.Client) {
 	err := a.guard("taking the session back", func() error {

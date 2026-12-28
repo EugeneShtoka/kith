@@ -921,6 +921,13 @@ func standbyFor(log *slog.Logger, backend served, state *daemon.State, streams *
 					n.UseConfig(ctx, cfg)
 				}
 			}
+		},
+		func(network, account string) {
+			for _, n := range backend.networks {
+				if t, ok := n.(interface{ TakeBack(account string) }); ok && string(n.Network()) == network {
+					t.TakeBack(account)
+				}
+			}
 		}, backend.Accounts)
 	paired.UseStandby(standby)
 	return standby

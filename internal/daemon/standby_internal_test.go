@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/setup"
@@ -491,7 +494,7 @@ func TestStandbyHandsEachNetworkOneAccountAtATime(t *testing.T) {
 			if network == "Signal" {
 				calls = append(calls, handed{c.Signal.AccountNames()})
 			}
-		},
+		}, nil,
 		func(context.Context) ([]domain.Account, error) {
 			var out []domain.Account
 			for _, name := range []string{"IL", "US"} {
@@ -533,7 +536,7 @@ func TestStandbyHandsEachNetworkOneAccountAtATime(t *testing.T) {
 	if len(prev) != 0 {
 		t.Fatalf("handed last %v, want both accounts let go to the higher bridge", prev)
 	}
-	again := NewStandby(slog.New(slog.DiscardHandler), state, func() string { return "b" }, path, nil, func(context.Context, string, config.Config) {},
+	again := NewStandby(slog.New(slog.DiscardHandler), state, func() string { return "b" }, path, nil, func(context.Context, string, config.Config) {}, nil,
 		func(context.Context) ([]domain.Account, error) { return nil, nil })
 	if on := again.saved["Signal\x00IL"].On; on != string(domain.AccountRooms(domain.ProtocolSignal, "il")) {
 		t.Fatalf("after a restart IL's owner is %q, want the one learned", on)
@@ -547,5 +550,209 @@ func TestAStandbyAccountIsNeverHeld(t *testing.T) {
 	n := NetworkStatus{Network: "WhatsApp", Account: "IL", Phase: PhaseOnline, CaughtUp: true, At: now.Add(-time.Minute), AliveAt: now, Standby: true, HeldBy: "homelab"}
 	if held, why := n.Held(now); held || !strings.Contains(why, "homelab") {
 		t.Fatalf("a standby account connected to stay linked: held %v (%s), want not held, saying who holds it", held, why)
+	}
+}
+
+// sessionWorld is two bridges, a above b, with one Google Messages account and Google's
+// one web session, which whoever connects takes. Each bridge is a real Standby over a
+// real State; they hear each other's beats as the wire carries them.
+type sessionWorld struct {
+	t       *testing.T
+	now     time.Time
+	dir     string
+	b       [2]*sessionBridge
+	session string // who has it: a bridge's ID, "browser"
+	linked  bool
+	refuse  int // the takebacks that fail from now on
+	log     []string
+}
+
+type sessionBridge struct {
+	id        string
+	s         *Standby
+	state     *State
+	connected bool
+	slow      bool // connected, it does not catch up
+}
+
+const sessionAccount = "phone"
+
+var sessionOwner = string(domain.AccountRooms(domain.ProtocolGMessages, sessionAccount))
+
+func newSessionWorld(t *testing.T) *sessionWorld {
+	t.Helper()
+	w := &sessionWorld{t: t, now: time.Now(), dir: t.TempDir(), linked: true}
+	w.b[0], w.b[1] = &sessionBridge{id: "a"}, &sessionBridge{id: "b"}
+	w.start(0)
+	w.start(1)
+	w.pass(10 * time.Minute)
+	return w
+}
+
+// start is bridge i's kithd starting, its standby file kept from before.
+func (w *sessionWorld) start(i int) {
+	ctx, b := context.Background(), w.b[i]
+	cfg := config.Config{Failover: config.BridgeFailover{Priority: 10 - 5*i}}
+	cfg.GMessages.Accounts = []config.GMessagesAccount{{Name: sessionAccount}}
+	b.state, b.connected = NewState(), false
+	b.s = NewStandby(slog.New(slog.DiscardHandler), b.state, func() string { return b.id }, filepath.Join(w.dir, b.id), nil,
+		func(_ context.Context, network string, c config.Config) {
+			connect := len(c.GMessages.Accounts) > 0
+			if network != string(domain.ProtocolGMessages) || connect == b.connected {
+				return
+			}
+			b.connected = connect // let go, the adapter reports nothing
+			if connect {
+				w.take(b.id)
+			}
+		},
+		func(network, account string) {
+			if network != string(domain.ProtocolGMessages) || account != sessionAccount {
+				w.t.Fatalf("took back %s/%s", network, account)
+			}
+			w.log = append(w.log, b.id+" asks")
+			if o := w.b[1-i]; o.connected && w.session == o.id && w.linked && w.standby(1-i) {
+				w.t.Fatalf("%v: %s took the session back in the middle of a visit", w.log, b.id)
+			}
+			if w.refuse > 0 {
+				w.refuse--
+				return
+			}
+			if b.connected && w.session != b.id { // Adapter.TakeBack leaves an active one
+				w.take(b.id)
+			}
+		},
+		func(context.Context) ([]domain.Account, error) {
+			return []domain.Account{{Network: domain.ProtocolGMessages, Name: sessionAccount, On: domain.RoomOwner(sessionOwner)}}, nil
+		})
+	b.s.UseConfig(ctx, cfg)
+	b.s.rule.start = w.now // the model's clock, not the machine's
+}
+
+func (w *sessionWorld) standby(i int) bool {
+	_, on := w.b[i].state.standby[NetworkStatus{Network: string(domain.ProtocolGMessages), Account: sessionAccount}.key()]
+	return on
+}
+
+// take gives who the session, and has every connected bridge report what it sees.
+func (w *sessionWorld) take(who string) {
+	w.session = who
+	w.log = append(w.log, who+" has it")
+	for _, b := range w.b {
+		if !b.connected {
+			continue
+		}
+		phase := PhaseConnecting // BROWSER_INACTIVE
+		if who == b.id {
+			phase = PhaseOnline
+		}
+		b.state.Report(NetworkStatus{Network: string(domain.ProtocolGMessages), Account: sessionAccount, Phase: phase}, w.now)
+	}
+}
+
+// tick is 30 seconds: the bridge with the session hears its long poll, the beats cross,
+// each bridge decides.
+func (w *sessionWorld) tick() {
+	ctx := context.Background()
+	w.now = w.now.Add(30 * time.Second)
+	for _, b := range w.b {
+		if b.connected && w.session == b.id {
+			b.state.Heard(domain.Heard{Network: domain.ProtocolGMessages, Account: sessionAccount, Kind: domain.HeardAnswering, At: w.now})
+			if !b.slow {
+				b.state.Heard(domain.Heard{Network: domain.ProtocolGMessages, Account: sessionAccount, Kind: domain.HeardCaughtUp, At: w.now})
+			}
+		}
+	}
+	for i, b := range w.b {
+		o := w.b[1-i]
+		if !w.linked {
+			b.s.forget(o.id)
+			continue
+		}
+		beat := &v1.StatusResponse{Priority: o.state.Priority()}
+		rows := o.state.Networks(ctx, w.now)
+		for k := range rows {
+			n := &rows[k]
+			beat.Networks = append(beat.Networks, &v1.NetworkStatus{
+				Network: n.Network, Account: n.Account, Phase: phaseToProto(n.Phase), CaughtUp: n.CaughtUp,
+				Standby: n.Standby, HeldBy: n.HeldBy, OnlineAt: timestamppb.New(n.At), AliveAt: timestamppb.New(n.AliveAt),
+			})
+		}
+		// Paired with no name, which still holds.
+		b.s.heard(ctx, o.id, "", nil, map[accountName]string{{string(domain.ProtocolGMessages), sessionAccount}: sessionOwner}, beat, w.now)
+	}
+	for _, b := range w.b {
+		b.s.Step(ctx, w.now)
+	}
+}
+
+func (w *sessionWorld) pass(d time.Duration) {
+	for end := w.now.Add(d); w.now.Before(end); {
+		w.tick()
+	}
+}
+
+// TestTheHighestBridgeEndsWithTheOneSession walks every sequence of what moves Google
+// Messages' one web session (visits that are quick or never catch up, a takeback that
+// fails, the holder restarting, the link cut and healed, time passing), and checks that
+// once the bridges settle linked, the higher one has it and the lower one is on standby,
+// connected to nothing; and that no visit is cut short (design-failover.md, step 6).
+func TestTheHighestBridgeEndsWithTheOneSession(t *testing.T) {
+	due := func(w *sessionWorld, slow bool) {
+		w.b[1].slow = slow
+		w.now = w.now.Add(241 * time.Hour)
+	}
+	events := []struct {
+		name  string
+		apply func(w *sessionWorld)
+	}{
+		{"visit", func(w *sessionWorld) { due(w, false) }},
+		{"visit that never catches up", func(w *sessionWorld) { due(w, true) }},
+		{"takebacks fail twice", func(w *sessionWorld) { w.refuse = 2 }},
+		{"takebacks fail for long", func(w *sessionWorld) { w.refuse = 30 }},
+		{"a restarts", func(w *sessionWorld) { w.start(0) }},
+		{"b restarts", func(w *sessionWorld) { w.start(1) }},
+		{"link cut", func(w *sessionWorld) { w.linked = false }},
+		{"link healed", func(w *sessionWorld) { w.linked = true }},
+		{"7m", func(w *sessionWorld) { w.pass(7 * time.Minute) }},
+	}
+	const depth = 3
+	runs := 1
+	for range depth {
+		runs *= len(events)
+	}
+	for run := range runs {
+		w := newSessionWorld(t)
+		var names []string
+		for k, n := 0, run; k < depth; k, n = k+1, n/len(events) {
+			e := events[n%len(events)]
+			names = append(names, e.name)
+			e.apply(w)
+			w.pass(time.Minute)
+		}
+		w.linked, w.b[1].slow = true, false
+		w.pass(2 * time.Hour) // past a retried visit (standbyVisitRetry) and the takebacks refused after it
+		if w.session != "a" || !w.b[0].connected || w.standby(0) || w.b[1].connected || !w.standby(1) {
+			t.Fatalf("%q: %s has the session; a connected %v standby %v, b connected %v standby %v\n%v", names,
+				w.session, w.b[0].connected, w.standby(0), w.b[1].connected, w.standby(1), w.log)
+		}
+	}
+}
+
+// TestASessionTheBrowserTookIsLeft: with no bridge below connecting, a session your
+// browser took is not asked back, before a visit or after one it came back from.
+func TestASessionTheBrowserTookIsLeft(t *testing.T) {
+	w := newSessionWorld(t)
+	for _, when := range []string{"before a visit", "after one"} {
+		w.log = nil
+		w.take("browser")
+		w.pass(4 * time.Minute) // within take_over_after: b has not connected
+		if w.session != "browser" {
+			t.Fatalf("%s: %v, want the browser left with it", when, w.log)
+		}
+		w.take("a")
+		w.pass(time.Minute)
+		w.now = w.now.Add(241 * time.Hour)
+		w.pass(5 * time.Minute)
 	}
 }

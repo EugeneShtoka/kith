@@ -439,14 +439,20 @@ and gets a failure review (CONTRIBUTING.md) before it is done.
   move before its time, and none left undone after it.
   Left: beats are not relayed, so with a link cut between two bridges that both reach
   a third, both connect (the partition case, tolerated); a clock apart by more than a
-  network's alive window less its gap misjudges held, as in step 5; **a Google
-  Messages visit makes the higher bridge's session inactive, and its adapter does not
-  take it back** (`BROWSER_INACTIVE` waits), so after a visit the higher bridge stops
-  holding Google Messages and the standby one takes it over 5 minutes later, for good;
-  it needs a live probe of whether Google sends the higher one
-  `BROWSER_INACTIVE_FROM_TIMEOUT` once the visit ends. The probes of open question 8
-  are not run (published figures in the step's board notes: WhatsApp 30 days, Signal
+  network's alive window less its gap misjudges held, as in step 5. The
+  probes of open question 8 are not run (published figures in the step's board notes: WhatsApp 30 days, Signal
   45, Google Messages a few weeks). Nothing has run against live bridges.
+- **Google Messages' one session goes back to the highest bridge** (2026-12-28). A
+  standby bridge's connect takes the session, and the adapter leaves one another took
+  (`BROWSER_INACTIVE`), so a bridge that has the account connected for good asks for it
+  back (`Adapter.TakeBack`) once a bridge below it was seen connected to the account and
+  is no longer only visiting, every 30 s until it is online again. A bridge that took
+  over for good is asked too, so a visit missed, or a restart in the middle of one, ends
+  the same way. A session your browser took with no bridge below connecting is left. An
+  account let go no longer says online on the beat, or a visit would never be seen to end.
+  `TestTheHighestBridgeEndsWithTheOneSession` walks visits, refused takebacks, restarts
+  and a cut link over two real `Standby`s. Not run against Google: whether it hands the
+  session over on `SetActiveSession` right after a visit is still to be seen live.
 
 ## Left as is
 

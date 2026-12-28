@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.mau.fi/mautrix-gmessages/pkg/libgm"
@@ -889,4 +890,34 @@ func TestTheDocsGiveTheLibrarysSecurityCheckScript(t *testing.T) {
 	if !strings.Contains(string(raw), want) {
 		t.Error("docs/google-messages.md does not give libgm's botguard.js as it is now; copy it in again")
 	}
+}
+
+// Only a session another took is asked back, and only once the account has a client.
+func TestTakeBackAsksOnlyForASessionTaken(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		a := New(nil, newSecrets(), nil, slog.New(slog.NewTextHandler(&log, nil)))
+		c := a.newConn(Account{Name: "phone"}, aSession("p1", "a"), nil)
+		a.run, a.conns = t.Context(), map[string]*conn{"phone": c}
+		asked := func() bool {
+			log.Reset()
+			a.TakeBack("phone")
+			a.TakeBack("no such account")
+			synctest.Wait()
+			return strings.Contains(log.String(), "session active failed") // the empty client refuses
+		}
+		c.inactive.Store(true)
+		if asked() {
+			t.Error("asked with no client")
+		}
+		c.client = new(libgm.Client)
+		if !asked() {
+			t.Error("did not ask for a session another took")
+		}
+		c.inactive.Store(false)
+		if asked() {
+			t.Error("asked for a session kith has")
+		}
+	})
 }
