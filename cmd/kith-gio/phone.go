@@ -190,6 +190,7 @@ func (u *ui) phoneBack(gtx C) {
 		u.leaveThread()
 	case u.phone.roomShown:
 		u.phone.roomShown = false
+		u.stopLocked() // what plays is the room's left, its picture with it
 	case u.searching != nil:
 		u.searching = nil
 	case p.seeking:

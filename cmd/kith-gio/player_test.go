@@ -534,3 +534,16 @@ func TestMovingPicturesSpanTheTimelineOnAnUprightPhone(t *testing.T) {
 		}
 	}
 }
+
+// On a phone, back out of a room stops what plays in it, a video's picture going with it,
+// as opening another room does.
+func TestBackOutOfARoomStopsWhatPlays(t *testing.T) {
+	u := newUI(new(app.Window), nil, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
+	u.current, u.phone.roomShown = "!a", true
+	u.player = &player{msg: domain.Message{ID: "$v", RoomID: "!a", Media: &domain.Media{Type: domain.MediaVideo}}, video: true, inRow: true}
+	u.phone.leave.Click()
+	u.phoneBack(layout.Context{Ops: new(op.Ops)})
+	if u.phone.roomShown || u.player != nil {
+		t.Errorf("back: room shown %v, playing %v; want the list, nothing playing", u.phone.roomShown, u.player != nil)
+	}
+}
