@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -434,5 +437,50 @@ func TestAFullscreenVideoHasTheRoomOfThePhonesBars(t *testing.T) {
 	u.player.full = true
 	if got := u.insets(bars); got != (app.Insets{}) {
 		t.Errorf("fullscreen: %v, want none", got)
+	}
+}
+
+// Fullscreen, a tap on the video hides the bar, the video taking the whole screen, and
+// another brings the bar back; leaving fullscreen and coming back shows it.
+func TestATapOnAFullscreenVideoHidesItsBarAndAnotherShowsIt(t *testing.T) {
+	u := newUI(new(app.Window), nil, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
+	p := &player{video: true, full: true, speed: 1, length: 20, size: image.Pt(1600, 900)}
+	u.player = p
+	var r input.Router
+	shown := func() bool {
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(2000, 900)), Source: r.Source()}
+		u.layoutFull(t.Context(), gtx)
+		r.Frame(gtx.Ops)
+		nodes := r.AppendSemantics(nil)
+		for i := range nodes {
+			if nodes[i].Desc.Description == "Stop" {
+				return true
+			}
+		}
+		return false
+	}
+	tapVideo := func() bool {
+		at := f32.Pt(1000, 300)
+		r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Touch, Position: at},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Touch, Position: at})
+		shown()
+		return shown()
+	}
+	if !shown() {
+		t.Fatal("fullscreen opened without its bar")
+	}
+	if tapVideo() {
+		t.Fatal("a tap on the video left the bar")
+	}
+	if !tapVideo() {
+		t.Fatal("a second tap did not bring the bar back")
+	}
+	tapVideo()
+	u.w = new(app.Window)
+	u.setFull(p, false)
+	u.setFull(p, true)
+	if !shown() {
+		t.Error("fullscreen again, the bar stayed hidden")
 	}
 }

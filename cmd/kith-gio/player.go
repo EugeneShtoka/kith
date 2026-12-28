@@ -43,6 +43,7 @@ type player struct {
 	// inRow is a video of the main timeline, which plays in its message's row rather than
 	// the dock (a recording: inPlace); full is any video over the whole window, fullscreen.
 	inRow, full bool
+	bare        bool    // fullscreen, its bar hidden: a tap on the video shows it again
 	speed       float64 // what it plays at, as the keys set it
 	// paused is whether it stands still, for the bar's button: paused, or played to its
 	// end, where the button plays it again.
@@ -307,7 +308,7 @@ func (u *ui) seekBar(p *player, changed, dragging bool) {
 // setFull puts p's video over the whole window and the window fullscreen, or back; a phone
 // turns to the way the video is, its own rotation off or not, and back.
 func (u *ui) setFull(p *player, full bool) {
-	p.full = full
+	p.full, p.bare = full, false
 	if full {
 		u.w.Option(app.Fullscreen.Option(), turnFor(p.size).Option())
 	} else {
