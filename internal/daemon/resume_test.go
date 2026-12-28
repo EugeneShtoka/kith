@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,6 +107,49 @@ func TestAClientThatCannotResumeIsToldToReadAgain(t *testing.T) {
 	if c != domain.ChangeMessages {
 		t.Fatalf("Changed() = %v, want ChangeMessages", c)
 	}
+	readBodies(t, client, burst(cache, "after", 3))
+}
+
+// A client whose first message stream is cut off after it opened and before it said where
+// it starts has no position to resume from: it is told to read its messages again, and
+// then reads on.
+func TestAClientCutOffBeforeItsFirstFrameIsToldToReadAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "kithd.sock")
+	cache := &numberedCache{epoch: "one"}
+	run := runDaemon(t, path, &fakeBackend{Nop: nopWithChannels()}, cache.serves)
+
+	front := filepath.Join(dir, "front.sock")
+	ln, err := daemon.Listen(t.Context(), front)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forward := daemon.LocalUpstream(path).Forward(slog.New(slog.DiscardHandler))
+	var cut atomic.Bool
+	srv := &http.Server{ReadHeaderTimeout: settle, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/Messages") && !cut.Swap(true) {
+			w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
+			_ = http.NewResponseController(w).Flush()
+			cache.commit(message("missed"))
+			panic(http.ErrAbortHandler)
+		}
+		forward.ServeHTTP(w, r)
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	client := daemon.NewRemote(front)
+	go func() { _ = client.Start(context.Background()) }()
+	t.Cleanup(client.Stop)
+	c := take(t, client.Changed(), "Changed()")
+	for c == domain.ChangeRail { // kithd builds the rail as it starts
+		c = take(t, client.Changed(), "Changed()")
+	}
+	if c != domain.ChangeMessages {
+		t.Fatalf("Changed() = %v, want ChangeMessages", c)
+	}
+	run.waitAttached(t, 1)
 	readBodies(t, client, burst(cache, "after", 3))
 }
 

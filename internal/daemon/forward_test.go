@@ -84,6 +84,13 @@ func TestClientsThroughOneProxyResumeAcrossRestarts(t *testing.T) {
 		remotes = append(remotes, r)
 	}
 	run.waitAttached(t, clients)
+	// The bridge counts a client before the client knows where its stream starts, and one
+	// cut off between is told to read again rather than resumed: wait for each to know.
+	for _, r := range remotes {
+		if err := r.SwitchProfile(""); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	want := burst(cache, "before", 100)
 	run.stop(t)

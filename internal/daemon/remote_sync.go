@@ -359,9 +359,13 @@ type readAt struct {
 // UI holds may be stale: ChangeMessages on Changed, for it to read them again.
 func (r *Remote) pumpMessages(ctx context.Context) error {
 	since := &v1.MessagesRequest{}
-	if at := r.read.Load(); at != nil {
+	at := r.read.Load()
+	if at != nil {
 		since.SinceEpoch, since.SinceChange = at.epoch, at.change
 	}
+	// With no position to resume from, the stream starts at the newest: what came since
+	// the one cut off is only in the cache.
+	missed := r.asked.Swap(true) && at == nil
 	s, err := r.c.Messages(ctx, connect.NewRequest(since))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -376,11 +380,12 @@ func (r *Remote) pumpMessages(ctx context.Context) error {
 	}
 	for first := true; s.Receive(); first = false {
 		f := s.Msg()
+		readAgain := f.GetReadAgain() || first && missed
 		// The first frame says where the stream starts: it counts as open once that is
 		// held, so a switch or reattach right after resumes from it rather than from
 		// the newest. One to read again opens before the UI is told, and is held only
 		// once it is: cut off between, the next stream says so again.
-		if first && !f.GetReadAgain() {
+		if first && !readAgain {
 			r.read.Store(&readAt{epoch: f.GetEpoch(), change: f.GetChange()})
 			opened()
 			continue
@@ -388,7 +393,7 @@ func (r *Remote) pumpMessages(ctx context.Context) error {
 		if first {
 			opened()
 		}
-		if f.GetReadAgain() && !deliver(ctx, r.changes, domain.ChangeMessages) {
+		if readAgain && !deliver(ctx, r.changes, domain.ChangeMessages) {
 			return nil
 		}
 		if m := f.GetMessage(); m != nil && !deliver(ctx, r.msgs, pc.ProtoToMessage(m)) {
