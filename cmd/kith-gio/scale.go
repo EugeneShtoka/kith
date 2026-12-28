@@ -11,18 +11,23 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"gioui.org/unit"
 )
 
 // The window's scale, as the desktop's (main/scale.ts): its zoom (ctrl+= / ctrl+- /
 // ctrl+0) and its text size. Only the window has them (decision 5), so it keeps them in
 // a file of its own, scale.json in kith-gio's folder of the user's config, not in
 // device.toml. The zoom scales everything drawn; the text size, text alone, 15 px as the
-// window draws it without one.
+// window draws it without one. How its columns are laid out is kept there too.
 
 // windowScale is scale.json.
 type windowScale struct {
 	Zoom     float32 `json:"zoom"`
 	FontSize int     `json:"fontSize"`
+	RoomList int     `json:"roomList"` // the room list's width, dp
+	// SpaceIcons draws the spaces beside the room list as their icons alone.
+	SpaceIcons bool `json:"spaceIcons"`
 }
 
 // zooms are the steps ctrl+= and ctrl+- move through, as a browser's.
@@ -31,7 +36,10 @@ var zooms = []float32{0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2}
 // fontSizes are the text sizes the settings page offers, in px, as the desktop's.
 var fontSizes = [...]int{12, 13, 14, 15, 16, 17, 18, 20}
 
-var defaultScale = windowScale{Zoom: 1, FontSize: 15}
+// roomListWidths are the room list's widths the settings page offers, in dp.
+var roomListWidths = [...]int{180, 200, 225, 250, 275, 300, 350, 400, 450}
+
+var defaultScale = windowScale{Zoom: 1, FontSize: 15, RoomList: 300}
 
 // valid is s with each value the window does not offer its default.
 func (s windowScale) valid() windowScale {
@@ -40,6 +48,9 @@ func (s windowScale) valid() windowScale {
 	}
 	if !slices.Contains(fontSizes[:], s.FontSize) {
 		s.FontSize = defaultScale.FontSize
+	}
+	if !slices.Contains(roomListWidths[:], s.RoomList) {
+		s.RoomList = defaultScale.RoomList
 	}
 	return s
 }
@@ -50,6 +61,15 @@ func (s windowScale) apply(gtx C) C {
 	gtx.Metric.PxPerDp *= s.Zoom
 	gtx.Metric.PxPerSp *= s.Zoom * float32(s.FontSize) / float32(defaultScale.FontSize)
 	return gtx
+}
+
+// columns are the widths of the spaces' column and the room list.
+func (s windowScale) columns() (spaces, rooms unit.Dp) {
+	spaces = railWidth
+	if s.SpaceIcons {
+		spaces = railIconsWidth
+	}
+	return spaces, unit.Dp(s.valid().RoomList)
 }
 
 // zoomKey is what a key (as keyName names it) does to the zoom: "in", "out", "reset",

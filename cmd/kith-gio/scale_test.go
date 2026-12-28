@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -68,9 +69,11 @@ func TestTheScaleDrawsAndIsKept(t *testing.T) {
 	drawSettings(t, u)
 	u.mu.Lock()
 	u.settings.sizes[0].Click()
+	u.settings.widths[slices.Index(roomListWidths[:], 225)].Click()
+	u.settings.iconsOnly.Click()
 	u.mu.Unlock()
 	drawSettings(t, u)
-	want := windowScale{Zoom: 1.5, FontSize: 12}
+	want := windowScale{Zoom: 1.5, FontSize: 12, RoomList: 225, SpaceIcons: true}
 	if got := u.scale.get(); got != want {
 		t.Fatalf("the window's scale is %+v, want %+v", got, want)
 	}
@@ -87,7 +90,7 @@ func TestTheScaleDrawsAndIsKept(t *testing.T) {
 	if got := loadScale(path).get(); got != want {
 		t.Fatalf("the file holds %+v, want %+v", got, want)
 	}
-	for _, text := range []string{"{not json", `{"zoom": 3, "fontSize": 19}`} {
+	for _, text := range []string{"{not json", `{"zoom": 3, "fontSize": 19, "roomList": 7}`} {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
