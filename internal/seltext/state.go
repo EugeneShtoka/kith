@@ -84,6 +84,9 @@ func (s *State) Clicked() (string, bool) {
 	return link, true
 }
 
+// EndPress ends the press under way: its release clicks no link.
+func (s *State) EndPress() { s.pressed = false }
+
 // remember keeps the frame's text and geometry for the next frame's events.
 func (s *State) remember(text string, clusters []cluster, placed []placedShape) {
 	if text != s.text {
@@ -147,7 +150,8 @@ func (s *State) pointer(gtx layout.Context, e pointer.Event) {
 		if !s.pressed {
 			return
 		}
-		if d := e.Position.Sub(s.pressAt); d.X*d.X+d.Y*d.Y > 9 {
+		slop := float32(gtx.Dp(3)) // Gio's touchSlop: a finger's tap wobbles
+		if d := e.Position.Sub(s.pressAt); d.X*d.X+d.Y*d.Y > slop*slop {
 			s.moved = true
 		}
 		s.caret = s.offsetAt(e.Position)

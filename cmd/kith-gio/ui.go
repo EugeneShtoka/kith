@@ -1890,7 +1890,10 @@ func (u *ui) layoutMessageRow(ctx context.Context, gtx C, t *timeline, st *msgSt
 				st.bodyAt, st.bodyY = image.Pt(gtx.Dp(14)+faceW+gtx.Dp(10), rowTop+gtx.Dp(top)), 0
 				held := func() {}
 				if u.narrow && !inThread {
-					held = func() { u.messageSheet(m) }
+					held = func() {
+						st.text.EndPress() // lifting the finger then opens no link under it
+						u.messageSheet(m)
+					}
 				}
 				return u.copyable(gtx, &st.touch, text(m), func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, body...)

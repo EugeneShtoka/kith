@@ -871,6 +871,9 @@ function Body({
         <p className={m.emote ? "body emote" : "body"} dir="auto">
           <FormattedText
             f={m.format ?? create(FormattedSchema, { text: m.body })}
+            open={(link) => {
+              session.openLink(link);
+            }}
             pills={pills(m.format?.text ?? m.body, m.mentions, (person) => faceClass(faces, person))}
           />
         </p>

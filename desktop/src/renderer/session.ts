@@ -1614,6 +1614,11 @@ export class Session {
     );
   }
 
+  /** openLink opens a link clicked in a message, in the browser. */
+  openLink(link: string): void {
+    this.browse(link, false);
+  }
+
   /** browse opens a web link in the browser, the window brought forward again after where stay. */
   private browse(link: string, stay: boolean): void {
     const host = link.replace(/^https?:\/\//i, "").split("/")[0] ?? link;
