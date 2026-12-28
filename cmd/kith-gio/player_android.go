@@ -91,6 +91,23 @@ static char *mpSkip(JNIEnv *env, jobject mp, jint ms) {
 	return failed(env);
 }
 
+// mpSeek moves mp to ms, to that very frame rather than the key frame before it.
+static char *mpSeek(JNIEnv *env, jobject mp, jlong ms) {
+	(*env)->CallVoidMethod(env, mp, method(env, "seekTo", "(JI)V"), ms, (jint)3); // SEEK_CLOSEST
+	return failed(env);
+}
+
+// mpProgress reads where mp is and how long it is, in ms, and whether it plays.
+static char *mpProgress(JNIEnv *env, jobject mp, jint *at, jint *end, jboolean *playing) {
+	*at = (*env)->CallIntMethod(env, mp, method(env, "getCurrentPosition", "()I"));
+	char *err = failed(env);
+	if (err != NULL) return err;
+	*end = (*env)->CallIntMethod(env, mp, method(env, "getDuration", "()I"));
+	if ((err = failed(env)) != NULL) return err;
+	*playing = (*env)->CallBooleanMethod(env, mp, method(env, "isPlaying", "()Z"));
+	return failed(env);
+}
+
 // mpVolume sets mp's volume, 0 to 1, on both sides.
 static char *mpVolume(JNIEnv *env, jobject mp, jfloat v) {
 	(*env)->CallVoidMethod(env, mp, method(env, "setVolume", "(FF)V"), v, v);
@@ -255,6 +272,8 @@ func (p *player) control(asked [][]any) error {
 		for _, c := range asked {
 			var err *C.char
 			switch {
+			case c[0] == "seek" && c[2] == "absolute": // {"seek", seconds, "absolute"}
+				err = C.mpSeek(env, p.mp, C.jlong(c[1].(float64)*1000))
 			case c[0] == "seek": // {"seek", seconds, "relative"}
 				err = C.mpSkip(env, p.mp, C.jint(c[1].(float64)*1000))
 			case c[0] == "set_property" && c[1] == "speed": // {"set_property", "speed", speed}
@@ -272,6 +291,23 @@ func (p *player) control(asked [][]any) error {
 		}
 		return nil
 	})
+}
+
+// progress is where it is and how long the recording is, in seconds, and keeps in paused
+// whether it stands still, as it does at the end too.
+func (p *player) progress() (pos, length float64, err error) {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	if p.mp == 0 {
+		return 0, 0, errors.New("it has stopped")
+	}
+	var at, end C.jint
+	var playing C.jboolean
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.mpProgress(env, p.mp, &at, &end, &playing) }); err != nil {
+		return 0, 0, err
+	}
+	p.paused.Store(playing == 0)
+	return float64(at) / 1000, float64(end) / 1000, nil
 }
 
 // end releases the MediaPlayer, after any exchange under way.

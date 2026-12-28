@@ -83,6 +83,29 @@ func (p *player) control(asked [][]any) error {
 	return nil
 }
 
+// progress is where mpv is and how long the recording is, in seconds, and keeps in paused
+// whether it stands still, as it does at the end too (--keep-open).
+func (p *player) progress() (pos, length float64, err error) {
+	p.talk.Lock()
+	defer p.talk.Unlock()
+	at, err := p.ask([]any{"get_property", "time-pos"})
+	if err != nil {
+		return 0, 0, err
+	}
+	end, err := p.ask([]any{"get_property", "duration"})
+	if err != nil {
+		return 0, 0, err
+	}
+	paused, err := p.ask([]any{"get_property", "pause"})
+	if err != nil {
+		return 0, 0, err
+	}
+	p.paused.Store(paused == true)
+	pos, _ = at.(float64)
+	length, _ = end.(float64)
+	return pos, length, nil
+}
+
 // ask sends mpv one command and waits for its answer: its data, or its error. Events
 // mpv sends meanwhile are passed over.
 func (p *player) ask(command []any) (any, error) {
