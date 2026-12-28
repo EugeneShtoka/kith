@@ -28,7 +28,10 @@ type Remote struct {
 	msgs *stream[domain.Message]
 	// read is where the message stream stands: the last change delivered, from which a
 	// reattached stream resumes. Nil until the stream first opens.
-	read          atomic.Pointer[readAt]
+	read atomic.Pointer[readAt]
+	// asked is set once a message stream was asked for: the next one, with read still
+	// nil, follows one cut off before it said where it starts.
+	asked         atomic.Bool
 	unread        *stream[domain.Unread]
 	reactions     *stream[domain.ReactionUpdate]
 	invites       *stream[[]domain.Room]
