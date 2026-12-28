@@ -162,6 +162,22 @@ static char *vidMove(JNIEnv *env, jobject v, jint x, jint y, jint w, jint h) {
 	return failed(env);
 }
 
+static char *vidOverlay(JNIEnv *env, jobject v, jboolean on) {
+	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "overlay", "(Z)V"), on);
+	return failed(env);
+}
+
+// vidTake is what the controls asked since last, in *out for the caller to free.
+static char *vidTake(JNIEnv *env, jobject v, char **out) {
+	jstring s = (jstring)(*env)->CallObjectMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "take", "()Ljava/lang/String;"));
+	char *err = failed(env);
+	if (err != NULL) return err;
+	const char *u = (*env)->GetStringUTFChars(env, s, NULL);
+	*out = strdup(u);
+	(*env)->ReleaseStringUTFChars(env, s, u);
+	return NULL;
+}
+
 static char *vidClose(JNIEnv *env, jobject v) {
 	(*env)->CallVoidMethod(env, v, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, v), "close", "()V"));
 	char *err = failed(env);
@@ -178,6 +194,7 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -187,6 +204,10 @@ import (
 
 // videoWindow: a video's picture is a SurfaceView over the Gio view (child).
 const videoWindow = true
+
+// ownControls: fullscreen, the shell lays its own controls over the picture (overlay),
+// where Gio can't draw, so the Gio window draws no bar.
+const ownControls = true
 
 // child is a video's picture: the shell's org.kith.shell.Video, a SurfaceView over the
 // Gio view, which the MediaPlayer draws into once start hands it over.
@@ -220,6 +241,28 @@ func (c *child) move(r image.Rectangle) {
 	if err != nil {
 		log.Printf("moving a video's picture: %v", err)
 	}
+}
+
+// overlay lays the shell's controls over the picture, fullscreen (on), or takes them off.
+func (c *child) overlay(on bool) {
+	var b C.jboolean
+	if on {
+		b = C.JNI_TRUE
+	}
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidOverlay(env, c.video, b) }); err != nil {
+		log.Printf("a video's controls: %v", err)
+	}
+}
+
+// asks is what the shell's controls asked since last: "speed", "leave".
+func (c *child) asks() []string {
+	var out *C.char
+	if err := jvm(func(env *C.JNIEnv) *C.char { return C.vidTake(env, c.video, &out) }); err != nil {
+		log.Printf("a video's controls: %v", err)
+		return nil
+	}
+	defer C.free(unsafe.Pointer(out))
+	return strings.FieldsFunc(C.GoString(out), func(r rune) bool { return r == ',' })
 }
 
 func (c *child) close() {

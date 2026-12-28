@@ -1,26 +1,41 @@
 package org.kith.shell
 
+import android.graphics.Color
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * A video's picture (cmd/kith-gio/player_android.go): a SurfaceView beside Gio's own view
  * in the activity's layout, over it at a rectangle of the window in pixels, which the
  * MediaPlayer playing the video draws into. Go calls it on threads of its own; what it
  * does runs on the main one.
+ *
+ * Fullscreen, its controls lie over the picture as Android's own views (Gio draws under
+ * the picture, so it can't): play/pause in the middle, the speed at the top, where it is, the seek bar, how long it is and leaving fullscreen along the bottom,
+ * over a dark veil. They show while it stands still and hide as it plays; a tap shows or
+ * hides them. Play/pause and seeking go to the MediaPlayer at once; the speed and leaving
+ * fullscreen wait for Go, which takes them ([take]) as it reads where the video is.
  */
 class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
     private var surface: SurfaceView? = null
     private var shown: SurfaceHolder? = null
     private var player: MediaPlayer? = null
+    private var controls: Controls? = null
+    private val asks = ConcurrentLinkedQueue<String>()
 
     init {
         main.post {
@@ -45,8 +60,23 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
         main.post { surface?.layoutParams = at(x, y, w, h) }
     }
 
+    /** Lays the controls over the whole window, fullscreen ([on]); or takes them off. */
+    fun overlay(on: Boolean) {
+        main.post {
+            controls?.remove()
+            controls = null
+            val parent = gio.parent as? ViewGroup
+            if (on && parent != null) controls = Controls(parent)
+        }
+    }
+
+    /** What the controls asked of Go since it last took them: "speed", "leave", comma-separated. */
+    fun take(): String = generateSequence { asks.poll() }.joinToString(",")
+
     fun close() {
         main.post {
+            controls?.remove()
+            controls = null
             show(null)
             player = null
             surface?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -82,4 +112,150 @@ class Video(private val gio: View, x: Int, y: Int, w: Int, h: Int) : SurfaceHold
             leftMargin = x
             topMargin = y
         }
+
+    /** The fullscreen controls, over [parent]: built, shown and read on the main thread. */
+    private inner class Controls(private val parent: ViewGroup) {
+        private val ctx = parent.context
+        private val root = FrameLayout(ctx)
+        private val toggle = icon(R.drawable.video_play, 64)
+        private val at = label("0:00")
+        private val length = label("0:00")
+        private val speed = label("1×")
+        private val seek = SeekBar(ctx).apply { max = 1000 }
+        private val parts = mutableListOf<View>()
+        private var shown = true
+        private var playing = false
+        private var dragging = false
+        private val tick = object : Runnable {
+            override fun run() {
+                read()
+                main.postDelayed(this, 250)
+            }
+        }
+
+        init {
+            root.setOnClickListener { show(!shown) }
+            toggle.setOnClickListener { playOrPause() }
+            speed.setOnClickListener { asks.add("speed") }
+            val leave = icon(R.drawable.video_fullscreen_exit, 32).apply { setOnClickListener { asks.add("leave") } }
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (fromUser) at.text = clock(progress.toLong() * duration() / 1000)
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    dragging = true
+                }
+
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    dragging = false
+                    val mp = player ?: return
+                    tryMp { mp.seekTo(bar.progress.toLong() * duration() / 1000, MediaPlayer.SEEK_CLOSEST) }
+                }
+            })
+            val pad = dp(16)
+            val top = LinearLayout(ctx).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setPadding(pad, pad, pad, 0)
+                addView(speed)
+            }
+            val bottom = LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(pad, 0, pad, pad)
+                addView(at)
+                addView(seek, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(length)
+                addView(leave)
+            }
+            root.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+            root.addView(toggle, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            root.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+            parts += listOf(top, toggle, bottom)
+            parent.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            read()
+            show(!playing) // standing still, they show; playing, they wait for a tap
+            main.postDelayed(tick, 250)
+        }
+
+        fun remove() {
+            main.removeCallbacks(tick)
+            parent.removeView(root)
+        }
+
+        // playOrPause pauses, keeping the controls, or plays (from the start again after
+        // the end), hiding them.
+        private fun playOrPause() {
+            val mp = player ?: return
+            tryMp {
+                if (mp.isPlaying) {
+                    mp.pause()
+                } else {
+                    mp.start()
+                    show(false)
+                }
+            }
+            read()
+        }
+
+        // read follows the player: where it is, how long, its speed, and whether it plays;
+        // the controls come back when it stops (paused elsewhere, or at its end).
+        private fun read() {
+            val mp = player ?: return
+            tryMp {
+                val was = playing
+                playing = mp.isPlaying
+                val end = mp.duration.toLong()
+                length.text = clock(end)
+                if (!dragging) {
+                    val now = mp.currentPosition.toLong()
+                    at.text = clock(now)
+                    seek.progress = if (end > 0) (now * 1000 / end).toInt() else 0
+                }
+                speed.text = "%s×".format(mp.playbackParams.speed.toString().removeSuffix(".0"))
+                toggle.setImageResource(if (playing) R.drawable.video_pause else R.drawable.video_play)
+                if (was && !playing) show(true)
+            }
+        }
+
+        private fun show(on: Boolean) {
+            shown = on
+            root.setBackgroundColor(if (on) Color.argb(0x66, 0, 0, 0) else Color.TRANSPARENT)
+            for (v in parts) v.visibility = if (on) View.VISIBLE else View.GONE
+        }
+
+        private fun duration(): Long = player?.let { mp -> tryMp { mp.duration.toLong() } } ?: 0L
+
+        private fun icon(res: Int, size: Int) = ImageButton(ctx).apply {
+            setImageResource(res)
+            background = null
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = ViewGroup.LayoutParams(dp(size), dp(size))
+            minimumWidth = dp(size)
+            minimumHeight = dp(size)
+            setPadding(0, 0, 0, 0)
+        }
+
+        private fun label(text: String) = TextView(ctx).apply {
+            this.text = text
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+
+        private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
+    }
+}
+
+// tryMp runs f on a MediaPlayer that Go may have released meanwhile, which then refuses.
+private inline fun <T> tryMp(f: () -> T): T? =
+    try {
+        f()
+    } catch (_: IllegalStateException) {
+        null
+    }
+
+// clock is ms as m:ss, or h:mm:ss from an hour.
+private fun clock(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }

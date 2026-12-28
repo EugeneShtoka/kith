@@ -2268,7 +2268,7 @@ func (u *ui) layoutFull(ctx context.Context, gtx C) D {
 			u.place(within(p.size, image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)}))
 			return u.videoTap.Layout(gtx, func(gtx C) D { return D{Size: gtx.Constraints.Max} })
 		}
-		if p.bare {
+		if p.bare || ownControls {
 			video(gtx)
 		} else {
 			layout.Flex{Axis: layout.Vertical}.Layout(gtx,

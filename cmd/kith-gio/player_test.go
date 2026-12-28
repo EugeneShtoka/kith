@@ -484,3 +484,25 @@ func TestATapOnAFullscreenVideoHidesItsBarAndAnotherShowsIt(t *testing.T) {
 		t.Error("fullscreen again, the bar stayed hidden")
 	}
 }
+
+// The shell's own controls (Android's, over a fullscreen picture) ask for the next speed
+// and to leave fullscreen; the player does both as the dock's buttons would.
+func TestTheShellsControlsAskTheNextSpeedAndToLeaveFullscreen(t *testing.T) {
+	path, _ := fakeMPV(t, map[string]any{})
+	p := &player{video: true, full: true, speed: 1, engine: engine{mpv: new(exec.Cmd), ipc: path}}
+	u := newUI(new(app.Window), nil, true, themeOf(config.Config{}, config.Device{}), config.Device{}, "")
+	u.player = p
+	u.takeAsks(p, []string{"speed"})
+	if p.speed != nextSpeed(1) || !p.full {
+		t.Fatalf("speed asked: at %v, fullscreen %v; want %v, still fullscreen", p.speed, p.full, nextSpeed(1))
+	}
+	u.takeAsks(p, []string{"leave"})
+	if p.full {
+		t.Error("leaving asked, it stayed fullscreen")
+	}
+	other := &player{video: true, full: true, speed: 1}
+	u.takeAsks(other, []string{"leave", "speed"})
+	if !other.full || other.speed != 1 {
+		t.Error("a player no longer playing took the asks")
+	}
+}

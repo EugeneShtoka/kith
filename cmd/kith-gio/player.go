@@ -125,14 +125,42 @@ func (u *ui) followPlayer(p *player) {
 	}
 }
 
+// takeAsks does what the shell's controls over p asked: the next speed, or leaving
+// fullscreen.
+func (u *ui) takeAsks(p *player, asks []string) {
+	if len(asks) == 0 {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.player != p {
+		return
+	}
+	for _, a := range asks {
+		switch a {
+		case "speed":
+			u.playerKey("player.next_speed")
+		case "leave":
+			if p.full {
+				u.setFull(p, false)
+			}
+		}
+	}
+	u.w.Invalidate()
+}
+
 // readPlayer reads where p is once; false when it is no longer the player.
 func (u *ui) readPlayer(p *player) bool {
 	u.mu.Lock()
 	gone, running, before := u.player != p || p.err != nil, p.running(), p.pos
 	sizeless := p.video && p.size == image.Point{}
+	win := p.win
 	u.mu.Unlock()
 	if gone || !running {
 		return !gone
+	}
+	if win != nil {
+		u.takeAsks(p, win.asks())
 	}
 	was := p.paused.Load()
 	pos, length, err := p.progress()
@@ -309,6 +337,9 @@ func (u *ui) seekBar(p *player, changed, dragging bool) {
 // turns to the way the video is, its own rotation off or not, and back.
 func (u *ui) setFull(p *player, full bool) {
 	p.full, p.bare = full, false
+	if p.win != nil {
+		p.win.overlay(full)
+	}
 	if full {
 		u.w.Option(app.Fullscreen.Option(), turnFor(p.size).Option())
 	} else {
