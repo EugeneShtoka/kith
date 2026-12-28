@@ -13,6 +13,8 @@ kithd on another machine, joined the way `kith join` joins a laptop
 
 - **One pane at a time**: the room list, under the place's name with the places along
   the bottom, or the open room, which back leaves. No new chat yet.
+- **The magnifier on the list's bar** opens Go to: rooms, places and people, everywhere or
+  in the place shown (tap the word at the field's end to change it).
 - **The ⋮ on the list's bar** has message search (everywhere or in the place shown),
   People, the profile (with more than one) and Settings, one column wide. Settings has
   everything the desktop window's page has but Import a chat, which does not use the

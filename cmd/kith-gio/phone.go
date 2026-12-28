@@ -32,6 +32,7 @@ var (
 	// The desktop toolbar's pages.
 	settingsIcon = mustIcon(icons.ActionSettings)
 	peopleIcon   = mustIcon(icons.SocialPeople)
+	goToIcon     = mustIcon(icons.MapsDirections)
 	// A setting's What it does.
 	helpIcon = mustIcon(icons.ActionHelpOutline)
 )
@@ -70,14 +71,12 @@ const narrowWidth = 600 // dp
 // phone is the narrow layout's own state.
 type phone struct {
 	roomShown bool // the open room fills the window, not the list
-	filtering bool // the Go to field is shown over the list
 	find      widget.Clickable
 	// The list bar's ⋮ opens a menu of what the desktop's toolbar offers: message search
 	// (its field shown over the list, seeking), People, the profile and Settings.
 	more, shut, card                   widget.Clickable
 	menu, seeking                      bool
 	toSearch, toPeople, toProfile, set widget.Clickable
-	scope                              widget.Clickable // the search field's Everywhere or This place
 	sheet                              *sheet           // a message's or a room's actions, held open
 	heldPress                          time.Time        // the press that opened it, whose click is no tap
 	leave                              widget.Clickable // the room header's ←
@@ -150,14 +149,14 @@ func (u *ui) layoutPhone(ctx context.Context, gtx C) D {
 }
 
 // phoneBack takes back, the room header's ← or Android's: it closes the ⋮ menu or a
-// held sheet, else the selection's menu, else the selection, else a person's card,
-// else People, else the Settings page, else the open thread, else the room, else the
-// search's hits, else its field, else the Go to field. With none of them, back is left
-// to Android.
+// held sheet, else Go to, else the selection's menu, else the selection, else a
+// person's card, else People, else the Settings page, else the open thread, else the
+// room, else the search's hits, else its field. With none of them, back is left to
+// Android.
 func (u *ui) phoneBack(gtx C) {
 	back := u.phone.leave.Clicked(gtx)
 	p := &u.phone
-	if p.menu || p.sheet != nil || u.bulk != nil || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || p.filtering {
+	if p.menu || p.sheet != nil || u.bulk != nil || u.person != nil || u.people != nil || u.settings != nil || p.roomShown || u.searching != nil || p.seeking || u.going != nil {
 		for {
 			ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 			if !ok {
@@ -176,6 +175,8 @@ func (u *ui) phoneBack(gtx C) {
 		p.menu = false
 	case p.sheet != nil:
 		p.sheet = nil
+	case u.going != nil:
+		u.going = nil
 	case u.bulk != nil && u.bulk.menu:
 		u.bulk.menu = false
 	case u.bulk != nil:
@@ -196,9 +197,6 @@ func (u *ui) phoneBack(gtx C) {
 	case p.seeking:
 		p.seeking = false
 		u.search.SetText("")
-	default:
-		u.phone.filtering = false
-		u.filter.SetText("")
 	}
 }
 
@@ -249,8 +247,7 @@ func (u *ui) phoneMenu(ctx context.Context, gtx C) {
 	case p.shut.Clicked(gtx):
 		p.menu = false
 	case p.toSearch.Clicked(gtx):
-		p.menu, p.seeking, p.filtering = false, true, false
-		u.filter.SetText("")
+		p.menu, p.seeking = false, true
 		u.searchScope, u.focus = scopeAll, &u.search
 	case p.toPeople.Clicked(gtx):
 		p.menu = false
@@ -289,47 +286,20 @@ func (u *ui) menuRow(btn *widget.Clickable, label string) layout.FlexChild {
 // layoutPhoneSearch is message search's field under the list's bar, with its scope:
 // everywhere or the place the list shows (no room is open beside the list to search).
 func (u *ui) layoutPhoneSearch(ctx context.Context, gtx C) D {
-	clicked := u.phone.scope.Clicked(gtx)
-	switch {
-	case clicked && u.searchScope == scopeAll:
-		u.searchScope = scopeRow
-	case clicked, u.searchScope == scopeRoom:
+	if u.searchScope == scopeRoom {
 		u.searchScope = scopeAll
 	}
-
-	for {
-		ev, ok := u.search.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := ev.(widget.SubmitEvent); ok {
-			u.runSearch(ctx)
-		}
-	}
+	u.searchKeys(ctx, gtx)
 	fill(gtx, u.pal.bar)
 	return layout.Inset{Left: unit.Dp(8), Right: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
-
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D {
-				return u.field(gtx, u.editor(&u.search, "Search messages").Layout)
-
-			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.phone.scope, scopeNames[u.searchScope], true, false) }),
-		)
+		return u.scopedField(gtx, &u.search, "Search messages", &u.nav.scope, u.searchScope)
 	})
 }
 
-// layoutPhoneBar is the list's top bar: the place's name, the Go to field's toggle and
-// the ⋮ menu.
+// layoutPhoneBar is the list's top bar: the place's name, Go to and the ⋮ menu.
 func (u *ui) layoutPhoneBar(gtx C) D {
 	if u.phone.find.Clicked(gtx) {
-		u.phone.filtering = !u.phone.filtering
-		if u.phone.filtering {
-			u.focus = &u.filter
-		} else {
-			u.filter.SetText("")
-		}
+		u.goTo()
 	}
 	title := "Rooms"
 	if r := &u.rail; r.sel < len(r.rows) {

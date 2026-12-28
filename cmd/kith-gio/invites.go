@@ -110,9 +110,9 @@ func (u *ui) answerInvite(ctx context.Context, room domain.Room, accept bool) {
 }
 
 // inviteRows is how many rows of the room list the invitations take: a heading and one
-// each, none while the Go to field filters.
+// each.
 func (u *ui) inviteRows() int {
-	if len(u.invites.rooms) == 0 || u.filter.Text() != "" {
+	if len(u.invites.rooms) == 0 {
 		return 0
 	}
 	return 1 + len(u.invites.rooms)
