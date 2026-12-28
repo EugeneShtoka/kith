@@ -22,6 +22,9 @@ import (
 // videoWindow: a desktop plays a video in a window of its own (player_x11.go).
 const videoWindow = true
 
+// ownControls: the Gio window draws the player's bar, in its row and fullscreen.
+const ownControls = false
+
 // mediaDir is where a playing attachment is kept: the runtime dir.
 func mediaDir() (string, error) { return xdg.RuntimeDir, nil }
 

@@ -125,14 +125,40 @@ func (u *ui) followPlayer(p *player) {
 	}
 }
 
+// takeAsks does what the shell's controls over p asked: the next speed, or fullscreen
+// and back.
+func (u *ui) takeAsks(p *player, asks []string) {
+	if len(asks) == 0 {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.player != p {
+		return
+	}
+	for _, a := range asks {
+		switch a {
+		case "speed":
+			u.playerKey("player.next_speed")
+		case "full":
+			u.setFull(p, !p.full)
+		}
+	}
+	u.w.Invalidate()
+}
+
 // readPlayer reads where p is once; false when it is no longer the player.
 func (u *ui) readPlayer(p *player) bool {
 	u.mu.Lock()
 	gone, running, before := u.player != p || p.err != nil, p.running(), p.pos
 	sizeless := p.video && p.size == image.Point{}
+	win := p.win
 	u.mu.Unlock()
 	if gone || !running {
 		return !gone
+	}
+	if win != nil {
+		u.takeAsks(p, win.asks())
 	}
 	was := p.paused.Load()
 	pos, length, err := p.progress()
@@ -212,6 +238,7 @@ func (u *ui) place(r image.Rectangle) {
 		}
 		p.at = r
 		p.err = p.start("--wid=" + strconv.FormatUint(p.win.id(), 10))
+		p.win.overlay(overlayOf(p))
 		return
 	}
 	if r != p.at {
@@ -309,10 +336,33 @@ func (u *ui) seekBar(p *player, changed, dragging bool) {
 // turns to the way the video is, its own rotation off or not, and back.
 func (u *ui) setFull(p *player, full bool) {
 	p.full, p.bare = full, false
+	if p.win != nil {
+		p.win.overlay(overlayOf(p))
+	}
 	if full {
 		u.w.Option(app.Fullscreen.Option(), turnFor(p.size).Option())
 	} else {
 		u.w.Option(app.Windowed.Option(), app.AnyOrientation.Option())
+	}
+}
+
+// The shell's controls over a video's picture (overlay): none (the dock's bar has them),
+// small in its row, or fullscreen.
+const (
+	overlayNone = iota
+	overlayRow
+	overlayFull
+)
+
+// overlayOf is which of the shell's controls p's picture has.
+func overlayOf(p *player) int {
+	switch {
+	case p.full:
+		return overlayFull
+	case p.inRow:
+		return overlayRow
+	default:
+		return overlayNone
 	}
 }
 

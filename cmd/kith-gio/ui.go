@@ -126,7 +126,7 @@ type ui struct {
 	muteBtn   widget.Clickable
 	speedBtn  widget.Clickable
 	fullBtn   widget.Clickable // a video's fullscreen, and back
-	videoTap  widget.Clickable // the video fullscreen, which hides its bar or shows it
+	videoTap  widget.Clickable // the video fullscreen, which hides its bar or shows it; on Android, in its row too, for the shell's controls
 	volume    widget.Float     // the dock's slider, 0 to 1
 	position  widget.Float     // the bar's ball: where the player is, 0 to 1
 	leftWidth int              // the room list and its rule, where the room pane starts
@@ -205,6 +205,7 @@ type ui struct {
 	markdown    bool             // [composer] markdown: the formatting bar shows
 	formats     formatBar
 	narrow      bool  // laid out for a phone (phone.go), as of the last frame
+	upright     bool  // a phone held upright, where videos and GIFs span the timeline (mediaSize)
 	phone       phone // that layout's state
 	profiles    profileMenu
 	phrases     phraseCache // the open room's next-word index
@@ -962,11 +963,7 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	case u.profiles.picking || u.profiles.switching != "":
 		return u.layoutProfiles(gtx)
 	}
-	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
-	u.leftWidth = gtx.Dp(300) + gtx.Dp(1)
-	if u.railShown {
-		u.leftWidth += gtx.Dp(railWidth) + gtx.Dp(1)
-	}
+	u.measure(gtx)
 	var dims D
 	if u.narrow {
 		u.leftWidth = 0
@@ -1936,19 +1933,20 @@ func (u *ui) layoutImage(ctx context.Context, gtx C, t *timeline, m domain.Messa
 		go u.loadImage(ctx, t.room, m.ID, p, maxW, maxH, false)
 	}
 	p.drawn = u.frame
+	gif := m.Media.Mime == "image/gif"
 	if !p.ok {
 		w, h := maxW, maxH/2
 		if m.Media.Width > 0 && m.Media.Height > 0 {
-			w, h = fit(m.Media.Width, m.Media.Height, maxW, maxH)
+			w, h = u.mediaSize(gtx, gif, m.Media.Width, m.Media.Height, maxW, maxH)
 		}
 		size := image.Pt(w, h)
 		paint.FillShape(gtx.Ops, u.faint(0x10), clip.Rect{Max: size}.Op())
 		return D{Size: size}
 	}
 	b := p.op.Size()
-	w, h := fit(b.X, b.Y, maxW, maxH)
+	w, h := u.mediaSize(gtx, gif, b.X, b.Y, maxW, maxH)
 	if p.preview && m.Media.Width > 0 && m.Media.Height > 0 {
-		w, h = fit(m.Media.Width, m.Media.Height, maxW, maxH) // the preview drawn at the whole one's size
+		w, h = u.mediaSize(gtx, gif, m.Media.Width, m.Media.Height, maxW, maxH) // the preview drawn at the whole one's size
 	}
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
 	return widget.Image{Src: p.op, Fit: widget.Contain}.Layout(gtx)
@@ -1979,9 +1977,9 @@ func (u *ui) layoutPlayable(ctx context.Context, gtx C, t *timeline, st *msgStat
 		return u.button(gtx, &st.media, name, true, false)
 	}
 	b := p.op.Size()
-	w, h := fit(b.X, b.Y, maxW, maxH)
+	w, h := u.mediaSize(gtx, true, b.X, b.Y, maxW, maxH)
 	if m.Media.Width > 0 && m.Media.Height > 0 {
-		w, h = fit(m.Media.Width, m.Media.Height, maxW, maxH) // the thumbnail drawn at the video's size
+		w, h = u.mediaSize(gtx, true, m.Media.Width, m.Media.Height, maxW, maxH) // the thumbnail drawn at the video's size
 	}
 	size := image.Pt(w, h)
 	return st.media.Layout(gtx, func(gtx C) D {
@@ -2119,6 +2117,28 @@ func (u *ui) viewImage(ctx context.Context, room domain.RoomID, id domain.EventI
 	}()
 }
 
+// measure keeps what this frame's window size decides: laid out for a phone, held
+// upright, and where the room pane starts.
+func (u *ui) measure(gtx C) {
+	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
+	u.upright = u.narrow && gtx.Constraints.Max.Y > gtx.Constraints.Max.X
+	u.leftWidth = gtx.Dp(300) + gtx.Dp(1)
+	if u.railShown {
+		u.leftWidth += gtx.Dp(railWidth) + gtx.Dp(1)
+	}
+}
+
+// mediaSize is how big a picture of w×h is drawn in the timeline: fitted into maxW×maxH,
+// or, a video or GIF (moving) on a phone held upright, as wide as the timeline, however
+// tall that makes it.
+func (u *ui) mediaSize(gtx C, moving bool, w, h, maxW, maxH int) (int, int) {
+	if moving && u.upright {
+		full := gtx.Constraints.Max.X
+		return full, max(1, h*full/max(1, w))
+	}
+	return fit(w, h, maxW, maxH)
+}
+
 // fit scales w×h down to fit maxW×maxH, never up.
 func fit(w, h, maxW, maxH int) (int, int) {
 	scale := min(1, float64(maxW)/float64(w), float64(maxH)/float64(h))
@@ -2212,6 +2232,9 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 	}
 	state, toggle, toggleName, playing := playerState(p)
 	bar := func(gtx C) D { return u.playerButtons(gtx, p, playing, toggle, toggleName) }
+	if u.videoTap.Clicked(gtx) && ownControls && p.win != nil {
+		p.win.tap()
+	}
 	if !p.video {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D { return u.recordingRow(gtx, m, bar) }),
@@ -2228,19 +2251,24 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 	maxW := min(gtx.Constraints.Max.X, gtx.Dp(640))
 	w, h := maxW, maxW*9/16
 	if p.size.X > 0 && p.size.Y > 0 {
-		w, h = fit(p.size.X, p.size.Y, maxW, gtx.Dp(360))
+		w, h = u.mediaSize(gtx, true, p.size.X, p.size.Y, maxW, gtx.Dp(360))
 	}
-	// In a phone on its side the timeline is low: the picture leaves room for the sender
-	// over it and the bar under it.
-	w, h = fit(w, h, w, max(gtx.Dp(90), u.timeline.size.Y-gtx.Dp(76)))
+	if !u.upright {
+		// In a phone on its side the timeline is low: the picture leaves room for the
+		// sender over it and the bar under it.
+		w, h = fit(w, h, w, max(gtx.Dp(90), u.timeline.size.Y-gtx.Dp(76)))
+	}
 	st.videoAt, st.videoSize = st.bodyAt.Add(image.Pt(0, st.bodyY)), image.Pt(w, h)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
 			paint.FillShape(gtx.Ops, color.NRGBA{A: 0xff}, clip.Rect{Max: st.videoSize}.Op())
-			return D{Size: st.videoSize}
+			if !ownControls {
+				return D{Size: st.videoSize}
+			}
+			return u.videoTap.Layout(gtx, func(gtx C) D { return D{Size: st.videoSize} }) // a tap for the shell's controls
 		}),
 		layout.Rigid(func(gtx C) D {
-			if state == "Playing" {
+			if state == "Playing" || ownControls && playing { // the shell's controls say paused
 				return D{}
 			}
 			l := material.Caption(u.th, state)
@@ -2248,6 +2276,9 @@ func (u *ui) layoutInRow(gtx C, st *msgState, m domain.Message) D {
 			return l.Layout(gtx)
 		}),
 		layout.Rigid(func(gtx C) D {
+			if ownControls && p.err == nil {
+				return D{} // the shell's controls lie over the picture, once it plays; till then, nothing to show
+			}
 			gtx.Constraints.Max.X = min(maxW, max(w, gtx.Dp(240))) // the picture's width; a tall video's is too narrow
 			return u.strip(gtx, bar)
 		}),
@@ -2264,14 +2295,18 @@ func (u *ui) layoutFull(ctx context.Context, gtx C) D {
 	paint.FillShape(gtx.Ops, color.NRGBA{A: 0xff}, clip.Rect{Max: size}.Op())
 	if u.playerClicks(gtx, p) {
 		if u.videoTap.Clicked(gtx) {
-			p.bare = !p.bare
+			if ownControls && p.win != nil {
+				p.win.tap()
+			} else {
+				p.bare = !p.bare
+			}
 		}
 		_, toggle, toggleName, playing := playerState(p)
 		video := func(gtx C) D {
 			u.place(within(p.size, image.Rectangle{Min: u.inset, Max: u.inset.Add(gtx.Constraints.Max)}))
 			return u.videoTap.Layout(gtx, func(gtx C) D { return D{Size: gtx.Constraints.Max} })
 		}
-		if p.bare {
+		if p.bare || ownControls {
 			video(gtx)
 		} else {
 			layout.Flex{Axis: layout.Vertical}.Layout(gtx,
