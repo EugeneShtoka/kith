@@ -40,7 +40,7 @@ func railRowToProto(r domain.RailRow) *v1.RailRow {
 		Key: r.Key, Label: r.Label, Icon: r.Icon, Kind: railRowKind(r), Space: string(r.Space),
 		Home: string(r.Home), Owner: string(r.Owner),
 		Sticky: r.Sticky, First: r.First, CountInLabel: r.CountInLabel, HideWhenEmpty: r.HideWhenEmpty,
-		SepAfter: r.SepAfter, Rooms: RoomIDsToStrings(r.Rooms),
+		SepAfter: r.SepAfter, Rooms: RoomIDsToStrings(r.Rooms), Drafts: r.Drafts,
 	}
 }
 
@@ -49,7 +49,7 @@ func protoToRailRow(pb *v1.RailRow) domain.RailRow {
 		Key: pb.GetKey(), Label: pb.GetLabel(), Icon: pb.GetIcon(), Space: domain.SpaceID(pb.GetSpace()),
 		Home: domain.Protocol(pb.GetHome()), Owner: domain.RoomOwner(pb.GetOwner()),
 		Sticky: pb.GetSticky(), First: pb.GetFirst(), CountInLabel: pb.GetCountInLabel(), HideWhenEmpty: pb.GetHideWhenEmpty(),
-		SepAfter: pb.GetSepAfter(), Rooms: StringsToRoomIDs(pb.GetRooms()),
+		SepAfter: pb.GetSepAfter(), Rooms: StringsToRoomIDs(pb.GetRooms()), Drafts: pb.GetDrafts(),
 	}
 }
 

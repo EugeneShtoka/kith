@@ -51,7 +51,7 @@ starting point, which you can change, rename or delete like any other:
 | All | Every room (`*`) | Always |
 | DMs | Direct messages (`dm`) | Always |
 | Unread | Rooms with something unread (`unread`) | Always |
-| Drafts | Rooms where you left an unsent message (`draft`) | While there is one |
+| Drafts | Rooms and threads where you left an unsent message (`draft`) | While there is one |
 | Pinned | The rooms you put in it | While it holds something |
 | Spam | Rooms you or a [filter](filters.md) put there | While something is there |
 | Archived | The rooms you put in it: they stop counting and leave everything but the space they belong to | While it holds something |
