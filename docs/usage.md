@@ -131,7 +131,7 @@ A tag can also change how its rooms behave elsewhere (each off unless set):
 | --- | --- |
 | `counts_unread = false` | Its rooms count as read everywhere else: no badge, not `unread` or `mention` to other tags' rules, skipped by mark-all-read. The tag itself still sees them as they are. |
 | `exclusive = [...]` | Where its rooms leave, any of: `"tags"`, every other tag (of two such tags holding a room, the first configured keeps it); `"spaces"`, the spaces they do not belong to, such as ones you filed them in; `"origin"`, the spaces they belong to (a bridge's space, a community, the Matrix space that is their home). The starter's Archived is `["tags", "spaces"]`, so archived rooms stay findable where they live; Spam is all three. |
-| `sticky = true` | The open room stays listed until you move off it, as in Unread. |
+| `sticky = true` | The open room stays listed until you move off it or leave the tag, as in Unread. |
 | `hide_when_empty = true` | No rail row while it holds nothing. |
 | `first = true` | At the top of the rail, unless `[display.rail] order` places it. |
 | `count_in_label = true` | The row says how many rooms it holds. |

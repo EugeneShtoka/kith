@@ -477,6 +477,7 @@ func (u *ui) open(ctx context.Context, room domain.RoomID) {
 		u.present(room)
 		u.expanded = "" // left: its threads are capped again
 	}
+	u.rail.left = false
 	u.phone.roomShown = true
 	if !u.narrow {
 		u.focus = &u.composer // a phone's keyboard comes up only when you tap the field

@@ -30,6 +30,7 @@ type rail struct {
 	silenced map[domain.RoomID]bool              // a silent tag holds it: no unread counted
 	served   map[domain.RoomID]domain.ServedRoom // each room as kithd served it: its home
 	sel      int
+	left     bool // the row moved since the open room was opened: a sticky row no longer keeps it
 	btns     []widget.Clickable
 	list     widget.List
 }
@@ -60,12 +61,13 @@ func (u *ui) loadRail(ctx context.Context) {
 	u.mu.Lock()
 	sel := 0
 	if old := u.rail.sel; old < len(u.rail.rows) {
-		was := u.rail.rows[old]
+		was, found := u.rail.rows[old], false
 		for i := range served.Rows {
 			if row := &served.Rows[i]; row.Key == was.Key && row.Space == was.Space {
-				sel = i
+				sel, found = i, true
 			}
 		}
+		u.rail.left = u.rail.left || !found
 	}
 	u.rail.rows, u.rail.holds, u.rail.silenced, u.rail.served, u.rail.sel = served.Rows, holds, silenced, rooms, sel
 	u.rail.btns = make([]widget.Clickable, len(served.Rows))
@@ -83,9 +85,16 @@ func (u *ui) inRow(room domain.RoomID) bool {
 }
 
 // stickyRow is whether the selected row keeps the open room listed until another is
-// opened, as a sticky tag asks: Unread, so a room read on opening stays in the list.
+// opened or the row is left, as a sticky tag asks: Unread, so a room read on opening
+// stays in the list.
 func (u *ui) stickyRow() bool {
-	return len(u.rail.rows) > 0 && u.rail.rows[u.rail.sel].Sticky
+	return len(u.rail.rows) > 0 && u.rail.rows[u.rail.sel].Sticky && !u.rail.left
+}
+
+// toRow moves the rail to its i-th row.
+func (r *rail) toRow(i int) {
+	r.left = r.left || i != r.sel
+	r.sel = i
 }
 
 // rowUnread sums the unread of a row's rooms, silenced ones left out, as the desktop
@@ -114,7 +123,7 @@ func (u *ui) railCheck(gtx C, i int) D {
 func (u *ui) railTap(gtx C, i int) {
 	r := &u.rail
 	if u.tapped(gtx, &r.btns[i]) && !u.pickPlace(i) {
-		r.sel = i
+		r.toRow(i)
 		u.roomList.Position = layout.Position{}
 		if !u.narrow && u.scale.get().RoomsHidden {
 			u.toPane(paneRooms) // which shows the list, to pick from

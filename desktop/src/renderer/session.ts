@@ -415,6 +415,8 @@ interface Run {
   rail: RailResponse | undefined;
   row: RowRef | undefined;
   rowAt: number;
+  /** The rail left its row since the open room was opened: a sticky row no longer keeps it. */
+  left: boolean;
   /** The Messages stream has said where it starts: a page read from now misses no change. */
   positioned: boolean;
   /** The open room's timeline, and the device settings it follows: undefined while read. */
@@ -1208,6 +1210,7 @@ export class Session {
    * it opened, and stays there while it is open.
    */
   private show(run: Run, room: string): void {
+    run.left = false;
     if (room === this.view.open) {
       return;
     }
@@ -1721,6 +1724,7 @@ export class Session {
       rail: undefined,
       row: undefined,
       rowAt: 0,
+      left: false,
       positioned: false,
       timeline: undefined,
       askLater: undefined,
@@ -2446,7 +2450,9 @@ export class Session {
         run.rail = rail;
         run.joined = named(run.own, rail);
         run.rowAt = placed(rail.rows, run.row, run.rowAt);
-        run.row = refOf(rail.rows[run.rowAt]);
+        const row = refOf(rail.rows[run.rowAt]);
+        run.left ||= run.row !== undefined && (row?.key !== run.row.key || row.space !== run.row.space);
+        run.row = row;
         this.set({});
       },
       (err: unknown) => {
@@ -2465,6 +2471,7 @@ export class Session {
     if (run === undefined || row === undefined) {
       return;
     }
+    run.left ||= i !== this.view.row;
     run.rowAt = i;
     run.row = refOf(row);
     this.set({});
@@ -3206,7 +3213,7 @@ export class Session {
     next.rail = run?.rail?.rows ?? [];
     next.row = run?.rail === undefined ? -1 : placed(next.rail, run.row, run.rowAt);
     next.silenced = silencedRooms(run?.rail);
-    next.rooms = listed(joined, run?.rail, next.row, next.open);
+    next.rooms = listed(joined, run?.rail, next.row, next.open, run?.left === true);
     next.joined = joined;
     next.unreadTotal = total(joined, next.unread, next.silenced);
     // A hit is listed only while its room is in the profile: one that left since it was

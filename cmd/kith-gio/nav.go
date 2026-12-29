@@ -426,7 +426,7 @@ func (u *ui) jump(ctx context.Context, n string) bool {
 	if row < 0 {
 		return false
 	}
-	u.rail.sel = row
+	u.rail.toRow(row)
 	u.roomList.Position = layout.Position{}
 	reveal(&u.rail.list.List, row, len(u.rail.rows))
 	return true
@@ -475,7 +475,7 @@ func (u *ui) move(path string, count int) bool {
 		}
 		to, _ := moved(path, count, u.rail.sel, u.rail.list.Position.Count, n)
 		if to != u.rail.sel {
-			u.rail.sel = to
+			u.rail.toRow(to)
 			u.roomList.Position = layout.Position{}
 		}
 		reveal(&u.rail.list.List, to, n)
