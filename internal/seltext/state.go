@@ -139,11 +139,15 @@ func (s *State) update(gtx layout.Context) {
 func (s *State) pointer(gtx layout.Context, e pointer.Event) {
 	switch e.Kind {
 	case pointer.Press:
-		if !e.Buttons.Contain(pointer.ButtonPrimary) {
+		// Android reports no buttons for a finger.
+		if e.Source != pointer.Touch && !e.Buttons.Contain(pointer.ButtonPrimary) {
 			return
 		}
-		gtx.Execute(key.FocusCmd{Tag: s})
 		s.pressed, s.moved, s.pressAt = true, false, e.Position
+		if e.Source == pointer.Touch {
+			return // a finger opens links; its drag is a scroll, not a selection
+		}
+		gtx.Execute(key.FocusCmd{Tag: s})
 		s.anchor = s.offsetAt(e.Position)
 		s.caret = s.anchor
 	case pointer.Drag:
@@ -154,7 +158,9 @@ func (s *State) pointer(gtx layout.Context, e pointer.Event) {
 		if d := e.Position.Sub(s.pressAt); d.X*d.X+d.Y*d.Y > slop*slop {
 			s.moved = true
 		}
-		s.caret = s.offsetAt(e.Position)
+		if e.Source != pointer.Touch {
+			s.caret = s.offsetAt(e.Position)
+		}
 	case pointer.Release, pointer.Cancel:
 		if s.pressed && !s.moved && e.Kind == pointer.Release {
 			if link := s.linkAt(e.Position); link != "" {

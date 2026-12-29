@@ -16,8 +16,18 @@ import (
 )
 
 // A click on a link opens it with only the frames the window draws for it: none need
-// follow the release's.
+// follow the release's. A finger's press has no buttons, as Android reports it.
 func TestAClickOpensTheLink(t *testing.T) {
+	for name, press := range map[string]pointer.Event{
+		"mouse":  {Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary},
+		"finger": {Kind: pointer.Press, Source: pointer.Touch},
+	} {
+		t.Run(name, func(t *testing.T) { clickOpensTheLink(t, press) })
+	}
+}
+
+func clickOpensTheLink(t *testing.T, press pointer.Event) {
+	t.Helper()
 	const link = "https://example.org/page"
 	dir := t.TempDir()
 	out := filepath.Join(dir, "opened")
@@ -30,10 +40,11 @@ func TestAClickOpensTheLink(t *testing.T) {
 
 	w := newSpanWindow(t, domain.Message{ID: "$a", Sender: "@ann:x", Body: link})
 	at := w.in("$a", 20)
+	press.Position = at
 	w.r.WakeupTime()
 	for _, e := range []pointer.Event{
-		{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at},
-		{Kind: pointer.Release, Source: pointer.Mouse, Position: at.Add(f32.Pt(1, 1))},
+		press,
+		{Kind: pointer.Release, Source: press.Source, Position: at.Add(f32.Pt(1, 1))},
 	} {
 		w.r.Queue(e)
 		for range 10 {
