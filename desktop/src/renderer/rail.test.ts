@@ -259,6 +259,38 @@ describe("the rail", () => {
     expect(listed()).toEqual(["!b"]);
   });
 
+  it("drops the open room from a sticky row left and come back to, until it is opened there again", async () => {
+    const at = (revision: number, unread: string[]) => {
+      const r = rail(revision, [
+        ["Unread", unread],
+        ["All", ["!a", "!b"]],
+      ]);
+      for (const row of r.rows) {
+        row.sticky = row.key === "Unread";
+      }
+      return r;
+    };
+    await started(["!a", "!b"], at(1, ["!a"]));
+    session.open("!a");
+    await served("Home", at(2, []));
+    session.selectRow(0); // the row it is on: not left
+    expect(listed()).toEqual(["!a"]);
+    session.selectRow(1);
+    expect(view().open).toBe("!a"); // listed there too, so it stays open
+    session.selectRow(0);
+    expect(listed()).toEqual([]);
+    await served("Home", at(3, ["!a"])); // a new message
+    session.open("!a");
+    await served("Home", at(4, []));
+    expect(listed()).toEqual(["!a"]);
+    const gone = at(5, []); // the row hidden, then served again
+    gone.rows.shift();
+    await served("Home", gone);
+    await served("Home", at(6, []));
+    session.selectRow(0);
+    expect(listed()).toEqual([]);
+  });
+
   it("empties with a profile gone from the config, and the window asks for one", async () => {
     kithd.profiles = ["Home", "Work"];
     kithd.remembered = "Home";

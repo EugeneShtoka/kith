@@ -223,6 +223,7 @@ func (u *ui) cursorRow(rows []listRow) int {
 func (u *ui) enterRow(ctx context.Context, row listRow) {
 	room := u.rooms[row.room].ID
 	u.roomAt, u.threadAt = room, row.key()
+	u.rail.left = false // picked again, so a sticky row keeps it once read
 	switch {
 	case room != u.current:
 		u.openLocked(ctx, room)

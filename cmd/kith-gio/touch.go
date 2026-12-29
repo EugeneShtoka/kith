@@ -195,7 +195,8 @@ func (u *ui) placeAction(ctx context.Context, key, path string) {
 	case "rail.select":
 		u.selectPlace(i)
 	case "rail.mark_read":
-		u.rail.sel, u.pane = i, paneRail
+		u.rail.toRow(i)
+		u.pane = paneRail
 		u.markRailRead(ctx)
 	}
 }
