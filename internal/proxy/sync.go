@@ -276,6 +276,9 @@ func (s *syncer) refresh(ctx context.Context, profiles []string) {
 				}
 			}
 		}
+		if err := s.keepIcons(ctx, profiles); err != nil && ctx.Err() == nil {
+			s.log.Debug("keeping the rails' icons", "err", err)
+		}
 	}
 }
 

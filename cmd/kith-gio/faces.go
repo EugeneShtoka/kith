@@ -6,6 +6,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"maps"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -133,6 +134,13 @@ func (u *ui) layoutGlyph(gtx C, id, text string, size unit.Dp) D {
 
 // faceInk is the letters on a face's hue.
 var faceInk = color.NRGBA{R: 0x11, G: 0x12, B: 0x14, A: 0xff}
+
+// forgetFailedFaces has every picture not there fetched again when next drawn: kith-proxy
+// answers from its store at each start and holds few of them, so what was asked before it
+// reached the bridge failed. One still being fetched may be about to fail too.
+func (u *ui) forgetFailedFaces() {
+	maps.DeleteFunc(u.faces, func(_ face, p *picture) bool { return !p.ok })
+}
 
 // loadFace reads f's picture at px square, the size it is first drawn at.
 // shortcut: a picture that is not square fits in px×px and Cover then enlarges it, a

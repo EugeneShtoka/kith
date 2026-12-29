@@ -396,7 +396,8 @@ runs here: it hears every one ([Several bridges](#several-bridges)).
   the file gives back what they held the next time the proxy starts. It also keeps a
   preview of every picture in those messages, at most 320 pixels a side, newest first,
   until `[cache] previews_max_mb` (256 by default), past which the oldest go first; a
-  picture the bridge cannot read as one has none.
+  picture the bridge cannot read as one has none. The spaces' and tags' picture icons are
+  kept whole.
   Offline, the desktop window, the Gio window and Android show a picture's preview in its
   place (the Gio window until the room is opened again). Once the bridge
   has not answered for 10 seconds, the clients here read that copy: the rooms open, the
