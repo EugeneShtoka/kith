@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -82,4 +83,62 @@ func TestARoomThatFailsToLoadSaysSoAndIsAskedAgainOffline(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Told that its messages may be stale (its stream could not resume), the window reads the
+// open room and the list's order again, keeping what it shows.
+func TestToldToReadAgainTheOpenRoomIsReadAgain(t *testing.T) {
+	k := &missedMessages{listed: make(chan struct{}, 1)}
+	u := kithdUI(t, k)
+	u.timeline = timeline{
+		room: "!r", slots: map[string]int{}, pictures: map[string]string{},
+		threads: map[domain.EventID][]domain.Thread{}, state: map[domain.EventID]*msgState{},
+		reactions: map[domain.EventID][]domain.Reaction{}, threadBtns: map[domain.EventID]*widget.Clickable{},
+		images: map[domain.EventID]*picture{},
+		msgs:   []domain.Message{{ID: "$0", RoomID: "!r", Body: "shown", Timestamp: time.Unix(0, 0)}},
+	}
+	u.current, u.phone.asked = "!r", true
+
+	u.changed(t.Context(), domain.ChangeMessages)
+	select {
+	case <-k.listed:
+	case <-time.After(5 * time.Second):
+		t.Error("the rooms' newest times were not read again")
+	}
+	var got []string
+	for deadline := time.Now().Add(5 * time.Second); len(got) < 2 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		got = nil
+		u.mu.Lock()
+		for i := range u.timeline.msgs {
+			got = append(got, u.timeline.msgs[i].Body)
+		}
+		u.mu.Unlock()
+	}
+	if want := []string{"shown", "hi"}; !slices.Equal(got, want) {
+		t.Errorf("the open room shows %q, want %q", got, want)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.phone.asked {
+		t.Error("the phone's previews are not read again")
+	}
+}
+
+// missedMessages answers a room's newest page, and says when the rooms' newest times are
+// asked for.
+type missedMessages struct {
+	failingTimeline
+	listed chan struct{}
+}
+
+func (*missedMessages) Rooms(context.Context, *connect.Request[v1.RoomsRequest]) (*connect.Response[v1.RoomsResponse], error) {
+	return connect.NewResponse(&v1.RoomsResponse{}), nil
+}
+
+func (k *missedMessages) LastMessages(context.Context, *connect.Request[v1.LastMessagesRequest]) (*connect.Response[v1.LastMessagesResponse], error) {
+	select {
+	case k.listed <- struct{}{}:
+	default:
+	}
+	return connect.NewResponse(&v1.LastMessagesResponse{}), nil
 }
