@@ -230,10 +230,6 @@ func (u *ui) layoutFiling(ctx context.Context, gtx C) {
 			rows = append(rows, layout.Rigid(material.Body2(u.th, "Reading where it can go…").Layout))
 		}
 		for i, p := range f.places {
-			mark := "☐ "
-			if f.ticked[i] {
-				mark = "☑ "
-			}
 			kind := "tag"
 			if p.Space != "" {
 				kind = "space"
@@ -242,8 +238,8 @@ func (u *ui) layoutFiling(ctx context.Context, gtx C) {
 				return u.cardRow(gtx, &f.btns[i], i == f.at, func(gtx C) D {
 					l := material.Caption(u.th, "  "+kind)
 					l.Color = u.pal.muted
-					return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-						layout.Flexed(1, material.Body1(u.th, mark+p.Label).Layout),
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, func(gtx C) D { return u.checked(gtx, f.ticked[i], material.Body1(u.th, p.Label)) }),
 						layout.Rigid(l.Layout),
 					)
 				})

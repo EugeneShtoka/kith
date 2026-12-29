@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"gioui.org/app"
@@ -214,6 +215,31 @@ func TestThePagesRowsChangeTheirSettings(t *testing.T) {
 	drawSettings(t, u)
 	if u.settings != nil {
 		t.Fatal("Done did not close the page")
+	}
+}
+
+// Settings names the window's profile, with several, and its button opens the picker.
+func TestSettingsOpensTheProfilePicker(t *testing.T) {
+	u := settingsUI(t, "")
+	drawSettings(t, u)
+	if rows := u.profileRows(); rows != nil {
+		t.Fatalf("%d profile rows with no choice of one", len(rows))
+	}
+	u.profiles = profileMenu{names: []string{"Home", "Work"}, current: "Home"}
+	var r input.Router
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(1200, 20000)), Source: r.Source()}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.layoutSettings(t.Context(), gtx)
+	r.Frame(gtx.Ops)
+	if !slices.ContainsFunc(r.AppendSemantics(nil), func(n input.SemanticNode) bool { return n.Desc.Label == "Home" }) {
+		t.Fatal("the page does not name the profile")
+	}
+	u.profiles.open.Click()
+	u.layoutSettings(t.Context(), gtx)
+	if !u.profiles.picking {
+		t.Fatal("the profile's button did not open the picker")
 	}
 }
 

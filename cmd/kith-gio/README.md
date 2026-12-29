@@ -10,7 +10,7 @@ side by side.
 
 It attaches to the local kithd as the terminal client does (`daemon.Remote`, no kith-relay)
 and looks like the desktop: its theme from `[gui.theme]` (the device's over the shared), the
-top bar (rail toggle, back and forward through the rooms opened, Go to), kithd's rail with
+top bar (the panels' menu, back and forward through the rooms opened, Go to), kithd's rail with
 each row's unread, the room list with faces and counts, the room's header, and a timeline
 of sender runs with their pictures (initials on their hue otherwise, as `faces.ts`), day
 dividers, inline images, scrollback paging, thread summaries, "Message deleted", and files
@@ -151,12 +151,12 @@ too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, the
 network once the cache is read out.
 
 With several `[[profile]]`s and none named by `-profile` or remembered by the device, the
-window first asks which to run in, as the desktop does; after, the toolbar's profile button
+window first asks which to run in, as the desktop does; after, Settings' Profile section
 opens the same list (`profiles.go`). A move writes the drafts in the profile they were
 typed in and waits for them (a draft that cannot be written keeps the window where it is),
 moves kithd's streams over (`SwitchProfile`), remembers the profile as the device's
 `profile_in_use`, and starts the window over in it; the link to kithd, the tray and failed
-sends carry over. The phone layout has no profile button yet.
+sends carry over.
 
 A config change, however made (Settings in another window, the TUI, by hand), is drawn
 without a restart, as the desktop does: the device file is read again with it, and the
@@ -172,9 +172,10 @@ meanwhile is kept, and the page says so). Its Theme sets the mode, faces, each m
 colors, each account's and each picked person's, every device's (the bridge's config,
 through kithd) or, with "only this device", this device's, written the same way. "System"
 mode follows the desktop portal's color scheme, as it changes. This window's text size,
-its zoom (ctrl+= / ctrl+- / ctrl+0), the room list's width and whether the spaces are
-drawn as their icons only (the name shown with the mouse over one) are kept by the window
-alone, in kith-gio/scale.json in the user's config folder; it has no menu bar to hide. Every device's settings are the
+its zoom (ctrl+= / ctrl+- / ctrl+0), the room list's width, whether the spaces are
+drawn as their icons only (the name shown with the mouse over one) and which of the two
+columns show (the toolbar's ▥ menu; a hidden room list comes back while a place is picked
+from or a search's hits are listed) are kept by the window alone, in kith-gio/scale.json in the user's config folder; it has no menu bar to hide. Every device's settings are the
 bridge's config.toml as kithd lists them (ConfigSettings), grouped as the TUI groups them,
 each set at once over the file as the page read it (SetConfigSetting) with the same rule
 for another writer's change, read again on every config change, and marked where the

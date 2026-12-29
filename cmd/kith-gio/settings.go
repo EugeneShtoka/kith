@@ -13,8 +13,11 @@ import (
 	"slices"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -373,6 +376,9 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 		u.say("Reading what you write for its languages")
 		go u.offerLanguages(ctx, true)
 	}
+	if u.profiles.open.Clicked(gtx) {
+		u.profiles.picking = true
+	}
 	u.windowClicks(gtx, p)
 	for key, s := range deviceSettings {
 		btns := p.btns[key]
@@ -545,13 +551,10 @@ func (u *ui) layoutSettings(ctx context.Context, gtx C) D {
 // settingRows are the page's sections, as the desktop's: reading, notifications,
 // writing, emoji, spelling and completion.
 func (u *ui) settingRows(p *settingsPage) []layout.Widget {
-	head := func(text string) layout.Widget {
-		return func(gtx C) D { return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, text).Layout) }
-	}
-	rows := []layout.Widget{head("Reading"), u.settingRow(p, "send_receipts")}
+	rows := []layout.Widget{u.section("Reading"), u.settingRow(p, "send_receipts")}
 	rows = append(rows, u.ruleRows(p)...)
 	rows = append(rows, u.settingRow(p, "unread_line"),
-		head("Notifications"), u.settingRow(p, "notifications"))
+		u.section("Notifications"), u.settingRow(p, "notifications"))
 	if ruleChannels {
 		rows = append(rows, func(gtx C) D {
 			return u.row(gtx,
@@ -561,13 +564,13 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		})
 	}
-	rows = append(rows, head("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
-		head("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
+	rows = append(rows, u.section("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
+		u.section("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
 	rows = append(rows, u.codeRows(p)...)
 	rows = append(rows, u.settingRow(p, "reactions_scope"))
 	rows = append(rows, u.paletteRows(p)...)
 	rows = append(append(rows,
-		head("Spelling"),
+		u.section("Spelling"),
 		u.detail("Checked by kithd, with the dictionaries and your own words the terminal client uses."),
 		u.settingRow(p, "spell_underline"), u.settingRow(p, "rare_underline"), u.settingRow(p, "autocorrect"),
 		u.settingRow(p, "check_before_send"), u.settingRow(p, "rare_before_send"),
@@ -578,12 +581,25 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 				grow(1, u.detail("reads every message kept here for its languages, and offers what they need")),
 			)
 		},
-		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), slices.Concat(u.windowRows(p), u.themeRows(p), u.placeIconRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
+		u.section("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
+	), slices.Concat(u.profileRows(), u.windowRows(p), u.themeRows(p), u.placeIconRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
 	if picksFiles {
 		rows = append(rows, u.importRows()...)
 	}
 	return rows
+}
+
+// section starts a section of the page: a rule across it, then its title.
+func (u *ui) section(title string) layout.Widget {
+	return func(gtx C) D {
+		return layout.Inset{Top: unit.Dp(22), Bottom: unit.Dp(4)}.Layout(gtx, func(gtx C) D {
+			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(2))
+			paint.FillShape(gtx.Ops, u.pal.border, clip.Rect{Max: size}.Op())
+			l := material.H6(u.th, title)
+			l.Font.Weight, l.Color = font.Bold, u.pal.accent
+			return layout.Inset{Top: unit.Dp(14)}.Layout(gtx, l.Layout)
+		})
+	}
 }
 
 // detail is a line in the muted color.
@@ -677,11 +693,7 @@ func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
 	if s.choices == nil {
 		btns := p.buttons(key, 1)
 		on, _ := value.(bool)
-		mark := "☐ "
-		if on {
-			mark = "☑ "
-		}
-		return func(gtx C) D { return u.cardRow(gtx, &btns[0], false, material.Body1(u.th, mark+s.label).Layout) }
+		return func(gtx C) D { return u.checkRow(gtx, &btns[0], on, s.label) }
 	}
 	btns := p.buttons(key, len(s.choices))
 	labels, on, what := make([]string, len(s.choices)), -1, ""
@@ -803,9 +815,7 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 	scale := u.scale.get().valid()
 	rows := []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "This window").Layout)
-		},
+		u.section("This window"),
 		u.detail("Kept by this window alone, not in device.toml. ctrl+= and ctrl+- zoom it, ctrl+0 sets it back."),
 		func(gtx C) D {
 			labels, on := make([]string, len(fontSizes)), -1
@@ -839,10 +849,6 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 				rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop("room list"), p.widths[:], labels, on, true) }))
 		},
 		func(gtx C) D {
-			mark := "☐ "
-			if scale.SpaceIcons {
-				mark = "☑ "
-			}
-			return u.cardRow(gtx, &p.iconsOnly, false, material.Body1(u.th, mark+"Spaces as icons only").Layout)
+			return u.checkRow(gtx, &p.iconsOnly, scale.SpaceIcons, "Spaces as icons only")
 		})
 }

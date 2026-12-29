@@ -341,7 +341,7 @@ func builtInValue(key string) string {
 // people picked.
 func (u *ui) themeRows(p *settingsPage) []layout.Widget {
 	rows := []layout.Widget{
-		func(gtx C) D { return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Theme").Layout) },
+		u.section("Theme"),
 		u.detail(`Every device's, kept in the bridge's config. A row with "only this device" on is kept in this device's device.toml instead, over every device's.`),
 	}
 	if p.themeNote != "" {
@@ -432,12 +432,8 @@ func (u *ui) themeFileRows(p *settingsPage) []layout.Widget {
 // themeTail is a row's "only this device" and, where its file sets the key, Reset.
 func (u *ui) themeTail(p *settingsPage, t themeLayers, key string, r *themeRow) []cell {
 	own := t.ownsKey(key)
-	mark := "☐ only this device"
-	if own {
-		mark = "☑ only this device"
-	}
 	out := []cell{rigid(func(gtx C) D {
-		return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.only, mark, !p.busy, false) })
+		return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.checkButton(gtx, &r.only, own, !p.busy, "only this device") })
 	})}
 	if t.layer(key, own) != "" {
 		label := "Reset"

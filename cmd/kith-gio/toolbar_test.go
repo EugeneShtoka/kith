@@ -117,3 +117,54 @@ func TestTheToolbarIconsOpenAndCloseTheirPage(t *testing.T) {
 		t.Fatal("People again did not close the list")
 	}
 }
+
+// The toolbar's ▥ opens the panels' menu, whose boxes hide and show the columns and draw
+// the spaces as icons; a hidden room list comes back while the keys are in it, and esc
+// closes the menu.
+func TestThePanelsMenuPicksTheColumns(t *testing.T) {
+	u, r, frame := desktopUI(t)
+	u.scale = &scaleStore{now: defaultScale}
+	u.pane = paneTimeline
+	press := func(btn *widget.Clickable) {
+		t.Helper()
+		u.mu.Lock()
+		btn.Click()
+		u.mu.Unlock()
+		frame()
+		frame()
+	}
+	left := func(what string, want int) {
+		t.Helper()
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if u.leftWidth != want {
+			t.Fatalf("%s: the room pane starts at %d, want %d", what, u.leftWidth, want)
+		}
+	}
+	const spaces, icons, rooms = 170 + 1, 60 + 1, 300 + 1
+	frame()
+	left("both shown", spaces+rooms)
+	press(&u.nav.rail)
+	press(&u.panels.spacesIcons)
+	left("icons only", icons+rooms)
+	press(&u.panels.spaces)
+	left("no spaces", rooms)
+	press(&u.panels.rooms)
+	left("neither", 0)
+	press(&u.panels.spaces)
+	left("no room list", icons)
+	if !u.panels.open {
+		t.Fatal("a box ticked closed the menu")
+	}
+	r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	frame()
+	frame()
+	if u.panels.open {
+		t.Fatal("esc left the menu open")
+	}
+	u.mu.Lock()
+	u.toPane(paneRooms)
+	u.mu.Unlock()
+	frame()
+	left("the keys in the list", icons+rooms)
+}

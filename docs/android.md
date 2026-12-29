@@ -16,7 +16,7 @@ kithd on another machine, joined the way `kith join` joins a laptop
 - **The magnifier on the list's bar** opens Go to: rooms, places and people, everywhere or
   in the place shown (tap the word at the field's end to change it).
 - **The ⋮ on the list's bar** has message search (everywhere or in the place shown),
-  People, the profile (with more than one) and Settings, one column wide. Settings has
+  People and Settings, one column wide. Settings has the profile (with more than one) and
   everything the desktop window's page has but Import a chat, which does not use the
   phone's file picker yet. Back closes each of them; it is also the way back through
   rooms, which the desktop's ← → walk.
