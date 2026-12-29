@@ -33,17 +33,39 @@ type kithdLink struct {
 	held     time.Time // since when kith-proxy answers from its store (Status.held_since)
 	via      []string  // the bridges the accounts are served from, each once
 	reads    int       // status reads begun; only the newest is taken
-	start    time.Time // when the window began following kithd; zero: no grace
+	since    time.Time // when it was last not well, or the window came back to it so; zero: well
 }
 
-// linkGrace is how long after start the window says it is connecting rather than
-// offline or lost: at start kith-proxy answers from its store and the streams attach
-// only once it has reached kithd, which takes a moment on any link.
-const linkGrace = 5 * time.Second
+// linkGrace is how long the link is not well before the window says offline or lost
+// rather than connecting. kith-proxy forwards only once kithd has answered it for 5s
+// (proxy's liveAfter) and the streams reattach after that, so it is longer than both.
+const linkGrace = 10 * time.Second
 
-// inGrace is whether now is within linkGrace of start.
+// well is whether kithd itself answers and the streams are up.
+func (l kithdLink) well() bool {
+	return l.read && !l.detached && l.lost == "" && l.held.IsZero()
+}
+
+// inGrace is whether the link has been not well for less than linkGrace.
 func (l kithdLink) inGrace(now time.Time) bool {
-	return !l.start.IsZero() && now.Sub(l.start) < linkGrace
+	return !l.since.IsZero() && now.Sub(l.since) < linkGrace
+}
+
+// settle keeps since when the link stopped being well, after a change to it at now.
+func (l *kithdLink) settle(now time.Time) {
+	if l.well() {
+		l.since = time.Time{}
+	} else if l.since.IsZero() {
+		l.since = now
+	}
+}
+
+// returned starts the grace again as the window is come back to at now: Android freezes
+// an app in the background, so it had no chance to reconnect meanwhile.
+func (l *kithdLink) returned(now time.Time) {
+	if !l.since.IsZero() {
+		l.since = now
+	}
 }
 
 // bannerKind is how a banner line is marked, as the desktop's classes.
@@ -67,7 +89,7 @@ func (l kithdLink) line(now time.Time) (string, bannerKind) {
 	switch {
 	case l.ended:
 		return "Stopped following " + kithd + ": restart the window.", bannerLost
-	case l.inGrace(now) && (l.detached || l.lost != "" || !l.read || !l.held.IsZero()):
+	case l.inGrace(now) && !l.well():
 		return "Connecting to " + kithd + "…", bannerNote
 	case l.detached || l.lost != "":
 		why := ""
@@ -130,6 +152,7 @@ func (u *ui) readLink(ctx context.Context) {
 		u.kithd.read, u.kithd.lost = true, ""
 		u.kithd.waiting, u.kithd.held, u.kithd.via = waiting, held, via
 	}
+	u.kithd.settle(time.Now())
 	u.mu.Unlock()
 	u.w.Invalidate()
 }
@@ -146,7 +169,7 @@ func (u *ui) streamsEnded() {
 func (u *ui) layoutBanner(gtx C) D {
 	now := time.Now()
 	if u.kithd.inGrace(now) {
-		gtx.Execute(op.InvalidateCmd{At: u.kithd.start.Add(linkGrace)}) // to say what holds once it ends
+		gtx.Execute(op.InvalidateCmd{At: u.kithd.since.Add(linkGrace)}) // to say what holds once it ends
 	}
 	line, kind := u.kithd.line(now)
 	if line == "" {
