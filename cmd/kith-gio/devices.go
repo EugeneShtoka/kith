@@ -407,9 +407,7 @@ func (u *ui) joinClicks(ctx context.Context, gtx C) {
 func (u *ui) devicesRows() []layout.Widget {
 	v := &u.devices
 	rows := []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Devices").Layout)
-		},
+		u.section("Devices"),
 		u.detail("A device paired with this kithd may do everything this window may: read and send on every account, change the config, pair and unpair devices. Pair only your own."),
 	}
 	if v.note != "" {

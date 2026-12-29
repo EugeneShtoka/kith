@@ -13,9 +13,12 @@ import (
 
 	"connectrpc.com/connect"
 	"gioui.org/io/input"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 
 	v1 "github.com/EugeneShtoka/kith/internal/api/backend/v1"
 	"github.com/EugeneShtoka/kith/internal/config"
@@ -292,5 +295,27 @@ func TestMutingRulesRoundTrips(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A ticked box and a plain one are the same box: the same size, neither drawn by a font,
+// and a screen reader hears which is ticked.
+func TestACheckboxTickedIsTheSameBox(t *testing.T) {
+	u := &ui{th: material.NewTheme(), pal: themeOf(config.Config{}, config.Device{})}
+	var sizes [2]image.Point
+	for i, on := range []bool{false, true} {
+		var r input.Router
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Constraints{Max: image.Pt(400, 100)}, Source: r.Source()}
+		sizes[i] = u.checkButton(gtx, new(widget.Clickable), on, true, "Unread line").Size
+		r.Frame(gtx.Ops)
+		if !slices.ContainsFunc(r.AppendSemantics(nil), func(n input.SemanticNode) bool {
+			return n.Desc.Class == semantic.CheckBox && n.Desc.Selected == on
+		}) {
+			t.Errorf("no checkbox ticked %v", on)
+		}
+	}
+	if sizes[0] != sizes[1] {
+		t.Errorf("unticked %v, ticked %v", sizes[0], sizes[1])
 	}
 }

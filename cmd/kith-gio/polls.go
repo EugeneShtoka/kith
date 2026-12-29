@@ -276,25 +276,24 @@ func (u *ui) pollButton(gtx C, btn *widget.Clickable, cursor bool, face layout.W
 	})
 }
 
-// layoutAnswer is one answer: its mark (● chosen, or ☑ ticked where several may be),
+// layoutAnswer is one answer: its mark (● chosen, or a checkbox where several may be),
 // its text and tally, and a bar of its share; this person's own on a raised ground.
 func (u *ui) layoutAnswer(gtx C, p *domain.Poll, o domain.PollOption, ticked bool) D {
 	mark := "○ "
-	switch {
-	case p.Multiple && !p.Closed && ticked:
-		mark = "☑ "
-	case p.Multiple && !p.Closed:
-		mark = "☐ "
-	case o.Mine:
+	if o.Mine {
 		mark = "● "
+	}
+	answer := material.Body2(u.th, mark+o.Text).Layout
+	if p.Multiple && !p.Closed {
+		answer = func(gtx C) D { return u.checked(gtx, ticked, material.Body2(u.th, o.Text)) }
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	rec := op.Record(gtx.Ops)
 	dims := layout.UniformInset(unit.Dp(6)).Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
-				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-					layout.Flexed(1, material.Body2(u.th, mark+o.Text).Layout),
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, answer),
 					layout.Rigid(func(gtx C) D {
 						l := material.Caption(u.th, "  "+p.Tally(o))
 						l.Color = u.pal.muted

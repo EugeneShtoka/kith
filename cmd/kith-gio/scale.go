@@ -28,6 +28,9 @@ type windowScale struct {
 	RoomList int     `json:"roomList"` // the room list's width, dp
 	// SpaceIcons draws the spaces beside the room list as their icons alone.
 	SpaceIcons bool `json:"spaceIcons"`
+	// SpacesHidden and RoomsHidden fold those columns away.
+	SpacesHidden bool `json:"spacesHidden"`
+	RoomsHidden  bool `json:"roomsHidden"`
 }
 
 // zooms are the steps ctrl+= and ctrl+- move through, as a browser's.

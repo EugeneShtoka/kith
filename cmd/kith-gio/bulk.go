@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -115,15 +116,46 @@ func (u *ui) placePicked(i int) bool {
 
 // layoutCheck is a selection's checkbox, before a row.
 func (u *ui) layoutCheck(gtx C, on bool) D {
+	return layout.Inset{Left: unit.Dp(8), Right: unit.Dp(2)}.Layout(gtx, func(gtx C) D { return u.checkbox(gtx, on) })
+}
+
+// checkbox is a box, ticked when on: icons, as fonts draw ☑ as an emoji beside a plain ☐.
+func (u *ui) checkbox(gtx C, on bool) D {
 	ic, c := uncheckedIcon, u.pal.muted
 	if on {
 		ic, c = checkedIcon, u.pal.accent
 	}
-	return layout.Inset{Left: unit.Dp(8), Right: unit.Dp(2)}.Layout(gtx, func(gtx C) D {
-		gtx.Constraints.Min.X = gtx.Dp(20)
-		gtx.Constraints.Max.X = gtx.Dp(20)
-		return ic.Layout(gtx, c)
+	gtx.Constraints.Min.X = gtx.Dp(20)
+	gtx.Constraints.Max.X = gtx.Dp(20)
+	return ic.Layout(gtx, c)
+}
+
+// checked is l after its checkbox, which a screen reader hears ticked or not.
+func (u *ui) checked(gtx C, on bool, l material.LabelStyle) D {
+	semantic.CheckBox.Add(gtx.Ops)
+	semantic.SelectedOp(on).Add(gtx.Ops)
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return u.checkbox(gtx, on) }),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+		layout.Rigid(l.Layout),
+	)
+}
+
+// checkButton is checked as a click target no wider than its label, muted and doing
+// nothing when not enabled.
+func (u *ui) checkButton(gtx C, btn *widget.Clickable, on, enabled bool, label string) D {
+	l := material.Body2(u.th, label)
+	if !enabled {
+		gtx, l.Color = gtx.Disabled(), u.pal.muted
+	}
+	return btn.Layout(gtx, func(gtx C) D {
+		return layout.UniformInset(unit.Dp(5)).Layout(gtx, func(gtx C) D { return u.checked(gtx, on, l) })
 	})
+}
+
+// checkRow is a card's or the settings page's row that ticks and unticks label.
+func (u *ui) checkRow(gtx C, btn *widget.Clickable, on bool, label string) D {
+	return u.cardRow(gtx, btn, false, func(gtx C) D { return u.checked(gtx, on, material.Body1(u.th, label)) })
 }
 
 // bulkActions are what ⋮ offers on the selection.

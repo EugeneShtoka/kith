@@ -365,9 +365,7 @@ func (u *ui) controlClicks(ctx context.Context, gtx C, s *v1.ConfigSetting, r *b
 // bridgeRows are the bridge settings' rows, by the TUI's groups.
 func (u *ui) bridgeRows(p *settingsPage) []layout.Widget {
 	rows := []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Every device's settings").Layout)
-		},
+		u.section("Every device's settings"),
 		u.detail("The bridge's own (config.toml), shared with the terminal client and every device. Programs, folders, addresses, accounts, keys, the log and what an assistant may reach are set in the terminal client or the file."),
 	}
 	if p.bridge.note != "" {
@@ -442,20 +440,11 @@ func (u *ui) bridgeRow(p *settingsPage, s *v1.ConfigSetting) []layout.Widget {
 // bridgeControl is a setting's control, by its kind.
 func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) layout.Widget {
 	now := inForce(s)
-	button := func(i int, label string, on bool) cell {
-		return rigid(func(gtx C) D {
-			return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx C) D { return u.button(gtx, &r.choices[i], label, !p.busy, on) })
-		})
-	}
 	label := rigid(material.Body1(u.th, s.GetLabel()+"  ").Layout)
 	switch s.GetKind() {
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_TOGGLE:
 		r.choices = sized(r.choices, 1)
-		mark := "☐ "
-		if now.GetFlag() {
-			mark = "☑ "
-		}
-		return func(gtx C) D { return u.row(gtx, button(0, mark+s.GetLabel(), false)) }
+		return func(gtx C) D { return u.checkButton(gtx, &r.choices[0], now.GetFlag(), !p.busy, s.GetLabel()) }
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_CHOICE:
 		words := choicesOf(s)
 		r.choices = sized(r.choices, len(words))

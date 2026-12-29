@@ -431,9 +431,7 @@ func (u *ui) signOutClicks(ctx context.Context, gtx C) {
 func (u *ui) accountsRows() []layout.Widget {
 	a := &u.accounts
 	rows := []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Accounts").Layout)
-		},
+		u.section("Accounts"),
 		u.detail("Sign a network account in again, or set a new one up: the network leads the way, a step at a time."),
 	}
 	if a.note != "" {

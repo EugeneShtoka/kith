@@ -213,6 +213,8 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 		return func(path string) bool { return u.chooseLink(ctx, gtx, path) }
 	case u.sameAs != nil && !gtx.Focused(&u.sameAs.named) && !gtx.Focused(&u.sameAs.color):
 		return u.sameKey
+	case u.panels.open:
+		return u.panelsKey
 	case u.settings != nil && u.focusedField(gtx) == nil:
 		return u.settingsKey
 	case u.person != nil && u.person.editing == nil && u.person.adding == nil:
@@ -278,7 +280,7 @@ func (u *ui) windowKey(ctx context.Context, path string) bool {
 			step = panes - 1
 		}
 		next := (u.pane + step) % panes
-		for next == paneRail && !u.railShown || next == paneThread && u.timeline.thread == "" {
+		for next == paneRail && u.scale.get().SpacesHidden || next == paneThread && u.timeline.thread == "" {
 			next = (next + step) % panes
 		}
 		u.toPane(next)
@@ -369,7 +371,7 @@ func (u *ui) navKey(ctx context.Context, path string, count int) bool {
 			u.toPane(paneTimeline)
 		case u.pane == paneTimeline:
 			u.toPane(paneRooms)
-		case u.pane == paneRooms && u.railShown:
+		case u.pane == paneRooms && !u.scale.get().SpacesHidden:
 			u.toPane(paneRail)
 		default:
 			return false

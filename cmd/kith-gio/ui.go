@@ -95,7 +95,7 @@ type ui struct {
 
 	pal          palette
 	faces        map[face]*picture
-	railShown    bool
+	panels       panelsMenu
 	history      []domain.RoomID // rooms opened, for back and forward
 	at           int             // where in history the open room is
 	nav          struct{ rail, back, forward, goTo, scope, people, settings widget.Clickable }
@@ -257,7 +257,7 @@ type picture struct {
 
 func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev config.Device, devicePath string) *ui {
 	u := &ui{
-		w: w, backend: backend, th: material.NewTheme(), local: local, railShown: true,
+		w: w, backend: backend, th: material.NewTheme(), local: local,
 		pane: paneComposer, selves: map[string]bool{},
 		mentions: map[*widget.Editor][]domain.Mention{}, drafts: newDrafts(),
 		unread: map[domain.RoomID]domain.Unread{}, faces: map[face]*picture{}, saves: map[domain.EventID]*save{},
@@ -1009,8 +1009,8 @@ func (u *ui) layout(ctx context.Context, gtx C) D {
 	return dims
 }
 
-// panes are the window's columns under the toolbar: the rail when shown, the room list,
-// and the open room, ruled apart.
+// panes are the window's columns under the toolbar: the rail and the room list when
+// shown, and the open room, ruled apart.
 func (u *ui) panes(ctx context.Context) []layout.FlexChild {
 	rule := func(gtx C) D {
 		size := image.Pt(gtx.Dp(1), gtx.Constraints.Max.Y)
@@ -1019,7 +1019,7 @@ func (u *ui) panes(ctx context.Context) []layout.FlexChild {
 	}
 	spaces, rooms := u.scale.get().columns()
 	panes := []layout.FlexChild{}
-	if u.railShown {
+	if !u.scale.get().SpacesHidden {
 		panes = append(panes,
 			layout.Rigid(func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Dp(spaces)
@@ -1029,20 +1029,26 @@ func (u *ui) panes(ctx context.Context) []layout.FlexChild {
 			}),
 			layout.Rigid(rule))
 	}
+	if u.roomsShown() {
+		panes = append(panes,
+			layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Dp(rooms)
+				gtx.Constraints.Max.X = gtx.Constraints.Min.X
+				fill(gtx, u.pal.surface)
+				return u.layoutRooms(ctx, gtx)
+			}),
+			layout.Rigid(rule))
+	}
 	return append(panes,
-		layout.Rigid(func(gtx C) D {
-			gtx.Constraints.Min.X = gtx.Dp(rooms)
-			gtx.Constraints.Max.X = gtx.Constraints.Min.X
-			fill(gtx, u.pal.surface)
-			return u.layoutRooms(ctx, gtx)
-		}),
-		layout.Rigid(rule),
 		layout.Flexed(1, func(gtx C) D { return u.layoutRoom(ctx, gtx) }))
 }
 
 // layoutCards draws the cards up over the window, in the order they stack.
 func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	u.layoutBulk(ctx, gtx)
+	if u.panels.open {
+		u.layoutPanels(gtx)
+	}
 	if u.viewing != nil {
 		u.layoutViewer(gtx)
 	}
@@ -1105,11 +1111,11 @@ func (u *ui) title() {
 	u.w.Option(app.Title(title))
 }
 
-// layoutToolbar is the desktop's top bar: the rail's toggle, back and forward through
+// layoutToolbar is the desktop's top bar: the panels' menu, back and forward through
 // the rooms opened, search and its scope, and the pages.
 func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 	if u.nav.rail.Clicked(gtx) {
-		u.railShown = !u.railShown
+		u.panels.open = true
 	}
 	if u.nav.back.Clicked(gtx) && u.at > 0 {
 		u.at--
@@ -1128,14 +1134,14 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		gap := layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.rail, "▥", true, u.railShown) }), gap,
+			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.rail, "▥", true, u.panels.open) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.back, "←", u.at > 0, false) }), gap,
 			layout.Rigid(func(gtx C) D { return u.button(gtx, &u.nav.forward, "→", u.at < len(u.history)-1, false) }), gap,
 			layout.Flexed(1, func(gtx C) D {
 				return u.scopedField(gtx, &u.search, "Search: words, from:, since:, until:", &u.nav.scope, u.searchScope)
 			}), gap,
 			layout.Rigid(func(gtx C) D { return u.toolbarIcon(gtx, &u.nav.goTo, goToIcon, "Go to", u.going != nil) }), gap,
-			layout.Rigid(u.layoutProfileButton), layout.Rigid(u.peopleButton(ctx)), gap,
+			layout.Rigid(u.peopleButton(ctx)), gap,
 			layout.Rigid(u.settingsButton(ctx)),
 		)
 	})
@@ -2002,8 +2008,11 @@ func (u *ui) measure(gtx C) {
 	u.narrow = gtx.Constraints.Max.X < gtx.Dp(narrowWidth)
 	u.upright = u.narrow && gtx.Constraints.Max.Y > gtx.Constraints.Max.X
 	spaces, rooms := u.scale.get().columns()
-	u.leftWidth = gtx.Dp(rooms) + gtx.Dp(1)
-	if u.railShown {
+	u.leftWidth = 0
+	if u.roomsShown() {
+		u.leftWidth += gtx.Dp(rooms) + gtx.Dp(1)
+	}
+	if !u.scale.get().SpacesHidden {
 		u.leftWidth += gtx.Dp(spaces) + gtx.Dp(1)
 	}
 }
