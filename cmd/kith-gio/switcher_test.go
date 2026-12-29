@@ -81,3 +81,31 @@ func TestAStickyRowKeepsTheOpenRoomListed(t *testing.T) {
 		}
 	}
 }
+
+// A sticky row left and come back to no longer keeps the open room: Unread is empty when
+// nothing new came. Entering the room there again keeps it again.
+func TestAStickyRowLeftDropsTheOpenRoom(t *testing.T) {
+	const a = domain.RoomID("matrix:!a:x")
+	u := &ui{
+		rooms:   []domain.Room{{ID: a}},
+		current: a,
+		pane:    paneRail,
+		rail: rail{
+			rows:  []domain.RailRow{{Key: "tag:Unread", Label: "Unread", Sticky: true}, {Key: "all", Label: "All"}},
+			holds: []map[domain.RoomID]bool{{}, {a: true}},
+		},
+	}
+	u.move("nav.up", 1) // already on the first row: not left
+	if got := u.filtered(); !slices.Equal(got, []int{0}) {
+		t.Fatalf("before leaving: rooms %v, want the open one", got)
+	}
+	u.move("nav.down", 1)
+	u.move("nav.up", 1)
+	if got := u.filtered(); u.rail.sel != 0 || len(got) != 0 {
+		t.Fatalf("back on row %d: rooms %v, want none", u.rail.sel, got)
+	}
+	u.enterRow(t.Context(), listRow{room: 0})
+	if got := u.filtered(); !slices.Equal(got, []int{0}) {
+		t.Errorf("entered again: rooms %v, want the open one", got)
+	}
+}

@@ -157,7 +157,7 @@ func (u *ui) takeGoTo(ctx context.Context, s *goToView, row goToRow) {
 		u.openLocked(ctx, row.room)
 	default:
 		u.going, u.searching = nil, nil // a search's hits would cover the place's rooms
-		u.rail.sel = row.place
+		u.rail.toRow(row.place)
 		u.roomList.Position = layout.Position{}
 		reveal(&u.rail.list.List, row.place, len(u.rail.rows))
 		u.toPane(paneRooms)

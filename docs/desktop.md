@@ -123,7 +123,7 @@ The window fills its height, and each part scrolls on its own:
   which put you in its composer), unless `[display] read_delay` (or a
   `[[display.read_rule]]`'s `delay`) says how many seconds resting on it reads it, as
   in the terminal. In a tag marked `sticky` (Unread, say), the room you read stays
-  listed until you move off it.
+  listed until you move off it or leave the tag.
 - **A room's threads** with unread replies are listed under it, newest first, each led
   by `[display.threads] marker` (`↳`) and named by its first message, as in the
   terminal. A thread you read keeps its row while it is open or the cursor is on it.
