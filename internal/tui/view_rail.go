@@ -193,6 +193,9 @@ func (m Model) roomListLine(r roomRow, inner int, selected, active bool) string 
 			badge = countBadge(r.thread.Unread)
 		}
 		label := rowLabel{lead: m.prefs.device.Threads.RowMark(), name: m.threadRowLabel(r.thread), color: tint}
+		if g, _ := m.currentGroup(); g.drafts { // its room may not be listed above it
+			label.name = m.roomLabelHere(r.room) + " › " + label.name
+		}
 		if m.threadDrafted(r.room.ID, r.thread.Root) {
 			label.trail = draftMark
 		}

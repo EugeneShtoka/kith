@@ -85,6 +85,7 @@ type term struct {
 	every bool
 	tag   string               // a tag's name, lower-cased
 	state func(RoomState) bool // a state word
+	draft bool                 // the state word is draft
 	place string               // a place entry (RoomFacts.Names)
 	// shownAs is a place:<name> term's name: its spaces match on the room's facts, a
 	// tag of that name (tag, then) through the set, so cycles are broken alike.
@@ -103,7 +104,7 @@ func parseTerm(raw string, known map[string]bool) (term, error) {
 	case s == termEvery:
 		t.every = true
 	case stateWords[lower] != nil:
-		t.state = stateWords[lower]
+		t.state, t.draft = stateWords[lower], lower == "draft"
 	case hasPrefixFold(s, termTag):
 		name, _ := TagOf(s)
 		if name == "" {
@@ -341,6 +342,13 @@ func (s TagSet) Automatic(i int) bool {
 func isKind(entry string) bool {
 	entry = strings.TrimSpace(entry)
 	return strings.EqualFold(entry, entryDirect) || strings.EqualFold(entry, entryGroup)
+}
+
+// HoldsDrafts reports whether tag i's rule takes rooms for their drafts alone, so its row
+// can list the drafts' places instead.
+func (s TagSet) HoldsDrafts(i int) bool {
+	positive := s.tags[i].positive
+	return len(positive) > 0 && !slices.ContainsFunc(positive, func(t term) bool { return !t.draft })
 }
 
 // HoldsEvery reports whether tag i's rule takes every room ("*").

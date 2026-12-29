@@ -134,10 +134,25 @@ func startRecording(_ context.Context, path string) (*recorder, error) {
 	return &recorder{r: r, path: path}, nil
 }
 
-// stop ends the recording, its file complete.
+// stop ends the recording, its file complete and as WhatsApp plays it.
 func (r *recorder) stop() error {
 	if err := jvm(func(env *C.JNIEnv) *C.char { return C.recEnd(env, r.r, 1) }); err != nil {
 		return fmt.Errorf("end the recording: %w", err)
+	}
+	return repackVoice(r.path)
+}
+
+// repackVoice packs the recording at path again, in place.
+func repackVoice(path string) error {
+	data, err := os.ReadFile(path) // #nosec G304 -- the window's own recording
+	if err != nil {
+		return fmt.Errorf("read the recording: %w", err)
+	}
+	if data, err = repackOpus(data); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write the recording: %w", err)
 	}
 	return nil
 }

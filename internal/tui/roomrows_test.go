@@ -391,3 +391,38 @@ func TestADraftedThreadIsNotListedUnderNever(t *testing.T) {
 		t.Errorf("a thread row is listed under never:\n%s", frame)
 	}
 }
+
+// The Drafts group lists the places drafted in, whatever in_room_list says: a thread, named
+// with its room, and the room itself only for a draft of its own; enter opens the thread.
+func TestTheDraftsGroupListsThreadsRatherThanTheirRoom(t *testing.T) {
+	t.Parallel()
+
+	m, b := drafting(t)
+	m.prefs.device.Threads.InRoomList = config.ThreadsNever
+	b.load = []domain.StoredDraft{
+		{RoomID: mx + "!a:x", Body: "in the room", Updated: time.Now()},
+		{RoomID: mx + "!a:x", ThreadRoot: mx + "$one", Body: "first words", Updated: time.Now()},
+		{RoomID: mx + "!b:x", ThreadRoot: mx + "$two", Body: "second words", Updated: time.Now()},
+		{RoomID: mx + "!b:x", ThreadRoot: mx + "$three", Body: "third words", Updated: time.Now()},
+	}
+	next, cmd := asModel(m.Update(changedMsg{change: domain.ChangeDrafts}))
+	m = deliver(t, next, cmd)
+	m.rail.cursor = indexOfGroup(m.rail.groups, draftsGroupKey)
+
+	var got []string
+	for _, r := range m.roomRows() {
+		got = append(got, string(r.room.ID)+" "+string(r.thread.Root))
+	}
+	want := []string{mx + "!a:x ", mx + "!a:x " + mx + "$one", mx + "!b:x " + mx + "$three", mx + "!b:x " + mx + "$two"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows %q, want %q", got, want)
+	}
+	m.focus = paneRooms
+	if frame := stripStyles(m.View().Content); !strings.Contains(frame, "Bravo › third") {
+		t.Errorf("the thread's row does not name its room and draft:\n%s", frame)
+	}
+	m, _ = m.selectRoom(m.filteredRooms()[1])
+	if m, _ = m.openSelectedRoom(); m.rows.opening != mx+"$three" {
+		t.Errorf("opening = %q, want Bravo's first drafted thread", m.rows.opening)
+	}
+}

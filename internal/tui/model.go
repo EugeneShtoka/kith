@@ -65,6 +65,8 @@ type group struct {
 	// sticky keeps the open room listed until you move off it; countInLabel appends the room
 	// count; hidesEmpty is a tag's hide_when_empty.
 	sticky, countInLabel, hidesEmpty bool
+	// drafts lists the places drafted in instead of the rooms (domain.RailRow.Drafts).
+	drafts bool
 	// network is the one network all its rooms are on, "" otherwise; set by rebuiltRail only while
 	// the rail colors by network.
 	network domain.Protocol
@@ -90,6 +92,7 @@ func groupsOf(rows []domain.RailRow) []group {
 		groups = append(groups, group{
 			key: r.Key, label: r.Label, icon: r.Icon, space: r.Space, sepAfter: r.SepAfter,
 			sticky: r.Sticky, countInLabel: r.CountInLabel, hidesEmpty: r.HideWhenEmpty, home: r.Home, owner: r.Owner,
+			drafts: r.Drafts,
 		})
 	}
 	return groups

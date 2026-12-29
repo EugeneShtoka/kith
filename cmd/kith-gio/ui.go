@@ -738,6 +738,16 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 	switch c {
 	case domain.ChangeRooms:
 		go u.rereadRooms(ctx)
+	case domain.ChangeMessages:
+		// The message stream could not resume: what arrived meanwhile is read instead.
+		u.mu.Lock()
+		room := u.timeline.room
+		u.phone.asked = false // the previews too
+		u.mu.Unlock()
+		go u.rereadRooms(ctx) // ordered by their newest messages
+		if room != "" {
+			go u.fill(ctx, room)
+		}
 	case domain.ChangeRail:
 		go u.loadRail(ctx)
 	case domain.ChangeAccounts:
@@ -1307,7 +1317,7 @@ func (u *ui) layoutListRow(ctx context.Context, gtx C, row listRow, open, cursor
 func (u *ui) layoutRoomRow(ctx context.Context, gtx C, btn *widget.Clickable, i int) D {
 	room := u.rooms[i]
 	threads := 0
-	if u.display.Threads.Mode() != config.ThreadsNever && !room.IsInvite() && !u.rail.silenced[room.ID] {
+	if u.display.Threads.Mode() != config.ThreadsNever && !room.IsInvite() && !u.rail.silenced[room.ID] && !u.draftsRow() {
 		threads = len(u.threadsUnder(room.ID))
 	}
 	if u.foldBtns[i].Clicked(gtx) {
@@ -1384,6 +1394,9 @@ func (u *ui) layoutRoomUnread(gtx C, n domain.Unread) D {
 // root's text and its unread replies; or a count's, of the threads not listed.
 func (u *ui) layoutThreadRow(gtx C, row listRow) D {
 	label := threadLabel(row.thread)
+	if u.draftsRow() { // its room may not be listed above it
+		label = u.roomName(u.rooms[row.room]) + " › " + label
+	}
 	if row.more > 0 {
 		label = fmt.Sprintf("+%d more threads", row.more)
 		if row.more == 1 {
