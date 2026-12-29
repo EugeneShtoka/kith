@@ -738,6 +738,16 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 	switch c {
 	case domain.ChangeRooms:
 		go u.rereadRooms(ctx)
+	case domain.ChangeMessages:
+		// The message stream could not resume: what arrived meanwhile is read instead.
+		u.mu.Lock()
+		room := u.timeline.room
+		u.phone.asked = false // the previews too
+		u.mu.Unlock()
+		go u.rereadRooms(ctx) // ordered by their newest messages
+		if room != "" {
+			go u.fill(ctx, room)
+		}
 	case domain.ChangeRail:
 		go u.loadRail(ctx)
 	case domain.ChangeAccounts:
