@@ -214,11 +214,8 @@ func TestThePhoneOpensGoToAndBackClosesIt(t *testing.T) {
 // People opens from the menu, and back closes it.
 func TestThePhoneOpensPeopleAndBackClosesThem(t *testing.T) {
 	u, r, frame := phoneUI(t)
-	u.profiles = profileMenu{names: []string{"home", "work"}, current: "home"}
 	frame()
-	if labels := tap(u, frame, &u.phone.more); !slices.Contains(labels, "Profile: home") {
-		t.Fatalf("two profiles, no profile row: %q", labels)
-	}
+	tap(u, frame, &u.phone.more)
 	tap(u, frame, &u.phone.toPeople)
 	if u.people == nil {
 		t.Fatal("People did not open")

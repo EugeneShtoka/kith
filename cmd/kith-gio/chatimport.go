@@ -292,9 +292,7 @@ func (u *ui) senderChoices(i int, s domain.ExportSender) []domain.Member {
 func (u *ui) importRows() []layout.Widget {
 	v := &u.imports
 	rows := []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Import a chat").Layout)
-		},
+		u.section("Import a chat"),
 		u.detail("A chat's older history, from the phone's Export chat (WhatsApp's: the .zip, or the .txt in it). Only what is older than the chat's oldest message here is added, as text."),
 	}
 	if v.note != "" {

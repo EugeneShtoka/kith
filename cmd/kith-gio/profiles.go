@@ -82,9 +82,7 @@ func (u *ui) profileRows() []layout.Widget {
 		return nil
 	}
 	return []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Profile").Layout)
-		},
+		u.section("Profile"),
 		func(gtx C) D {
 			return u.row(gtx,
 				rigid(material.Body1(u.th, "This window runs in  ").Layout),

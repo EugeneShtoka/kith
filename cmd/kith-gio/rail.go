@@ -116,6 +116,9 @@ func (u *ui) railTap(gtx C, i int) {
 	if u.tapped(gtx, &r.btns[i]) && !u.pickPlace(i) {
 		r.sel = i
 		u.roomList.Position = layout.Position{}
+		if !u.narrow && u.scale.get().RoomsHidden {
+			u.toPane(paneRooms) // which shows the list, to pick from
+		}
 	}
 	if (u.bulk == nil || !u.bulk.places) && u.held(gtx, &r.btns[i]) {
 		if u.narrow {
@@ -205,7 +208,7 @@ func (u *ui) layoutRailRow(gtx C, i int) D {
 }
 
 // layoutRailIcon is the rail's i-th row as its icon alone (its initials when it has
-// none), its unread, or the count its label would hold, under it; the mouse over it shows
+// none), its unread, or the count its label would hold, on its top right corner; the mouse over it shows
 // its label.
 func (u *ui) layoutRailIcon(gtx C, i int) D {
 	r := &u.rail
@@ -218,7 +221,7 @@ func (u *ui) layoutRailIcon(gtx C, i int) D {
 		semantic.LabelOp(row.Label).Add(gtx.Ops)
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Top: unit.Dp(6), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Top: unit.Dp(3), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
 					gtx.Constraints.Min.X = 0
@@ -226,22 +229,31 @@ func (u *ui) layoutRailIcon(gtx C, i int) D {
 				}),
 				layout.Rigid(func(gtx C) D {
 					gtx.Constraints.Min.X = 0
-					switch {
-					case row.Icon == "":
-						return u.layoutGlyph(gtx, row.Key, initials(row.Label), 24)
-					case domain.IsPictureIcon(row.Icon):
-						return u.layoutIcon(gtx, &row, 24)
-					}
-					l := material.H6(u.th, row.Icon)
-					l.MaxLines = 1
-					return l.Layout(gtx)
-				}),
-				layout.Rigid(func(gtx C) D {
+					icon := layout.Inset{Top: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
+						switch {
+						case row.Icon == "":
+							return u.layoutGlyph(gtx, row.Key, initials(row.Label), 24)
+						case domain.IsPictureIcon(row.Icon):
+							return u.layoutIcon(gtx, &row, 24)
+						}
+						l := material.H6(u.th, row.Icon)
+						l.MaxLines = 1
+						return l.Layout(gtx)
+					})
 					if count == 0 {
-						return D{}
+						return icon
 					}
-					gtx.Constraints.Min.X = 0
-					return layout.Inset{Top: unit.Dp(2)}.Layout(gtx, func(gtx C) D { return u.badge(gtx, fmt.Sprint(count), mentions > 0) })
+					small := gtx // so a long count leaves the icon in sight
+					small.Metric.PxPerDp *= 0.8
+					small.Metric.PxPerSp *= 0.8
+					rec := op.Record(gtx.Ops)
+					badge := u.badge(small, fmt.Sprint(count), mentions > 0)
+					pill := rec.Stop()
+					edge := (gtx.Constraints.Max.X + icon.Size.X) / 2 // the row's, from the icon's left
+					at := op.Offset(image.Pt(min(icon.Size.X-gtx.Dp(8), edge-badge.Size.X), 0)).Push(gtx.Ops)
+					pill.Add(gtx.Ops)
+					at.Pop()
+					return icon
 				}),
 			)
 		})

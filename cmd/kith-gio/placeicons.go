@@ -66,9 +66,7 @@ func (u *ui) iconPlaces() []domain.RailRow {
 func (u *ui) placeIconRows(p *settingsPage) []layout.Widget {
 	s := &p.icons
 	rows := []layout.Widget{
-		func(gtx C) D {
-			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Space and tag icons").Layout)
-		},
+		u.section("Space and tag icons"),
 		u.detail("Shown on the rail and the phone's place bar on every device: a few letters or an emoji (Enter sets it), or a picture."),
 	}
 	if s.note != "" {
