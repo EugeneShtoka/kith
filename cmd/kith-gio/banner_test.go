@@ -43,7 +43,7 @@ func TestBannerSaysTheLinksState(t *testing.T) {
 	}
 }
 
-// Within linkGrace of start the window is still connecting, whatever the store or a
+// Within linkGrace of the link failing the window is still connecting, whatever the store or a
 // first failed read says; once it has passed, offline and lost show. Waiting and ended
 // are said at once.
 func TestBannerSaysConnectingUntilTheGraceHasPassed(t *testing.T) {
@@ -56,17 +56,64 @@ func TestBannerSaysConnectingUntilTheGraceHasPassed(t *testing.T) {
 		at   time.Time
 		want string
 	}{
-		{"held early", kithdLink{start: start, read: true, held: start}, early, "Connecting to kithd…"},
-		{"held late", kithdLink{start: start, read: true, held: start}, late, "Offline: showing what this device held at 09:00."},
-		{"detached early", kithdLink{start: start, read: true, detached: true}, early, "Connecting to kithd…"},
-		{"lost early", kithdLink{start: start, bridge: "elitedesk", lost: "timeout"}, early, "Connecting to kithd on bridge elitedesk…"},
-		{"lost late", kithdLink{start: start, lost: "timeout"}, late, "kithd is not reachable (timeout). Trying again."},
-		{"well early", kithdLink{start: start, read: true}, early, ""},
-		{"ended early", kithdLink{start: start, read: true, ended: true}, early, "Stopped following kithd: restart the window."},
-		{"waiting early", kithdLink{start: start, waiting: "the cache is locked"}, early, "kithd is waiting: the cache is locked"},
+		{"held early", kithdLink{since: start, read: true, held: start}, early, "Connecting to kithd…"},
+		{"held late", kithdLink{since: start, read: true, held: start}, late, "Offline: showing what this device held at 09:00."},
+		{"detached early", kithdLink{since: start, read: true, detached: true}, early, "Connecting to kithd…"},
+		{"lost early", kithdLink{since: start, bridge: "elitedesk", lost: "timeout"}, early, "Connecting to kithd on bridge elitedesk…"},
+		{"lost late", kithdLink{since: start, lost: "timeout"}, late, "kithd is not reachable (timeout). Trying again."},
+		{"well early", kithdLink{since: start, read: true}, early, ""},
+		{"ended early", kithdLink{since: start, read: true, ended: true}, early, "Stopped following kithd: restart the window."},
+		{"waiting early", kithdLink{since: start, waiting: "the cache is locked"}, early, "kithd is waiting: the cache is locked"},
 	} {
 		if got, _ := tc.link.line(tc.at); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// The grace runs from when the link stopped being well: a second sign of the same outage
+// does not restart it, coming back to the window does, and being well ends it.
+func TestBannerGraceRunsFromTheOutage(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 29, 9, 0, 0, 0, time.Local)
+	l := kithdLink{read: true}
+	l.settle(t0)
+	if !l.since.IsZero() {
+		t.Fatalf("well, yet since %v", l.since)
+	}
+	l.detached = true
+	l.settle(t0)
+	l.held = t0
+	l.settle(t0.Add(linkGrace / 2))
+	if got, _ := l.line(t0.Add(linkGrace - 1)); got != "Connecting to kithd…" {
+		t.Errorf("within the grace: %q", got)
+	}
+	if got, _ := l.line(t0.Add(linkGrace)); got != "kithd is not reachable. Trying again." {
+		t.Errorf("after the grace: %q", got)
+	}
+	l.detached, l.held = false, time.Time{}
+	l.settle(t0.Add(linkGrace))
+	if !l.since.IsZero() {
+		t.Error("well again, yet the grace still runs")
+	}
+}
+
+// Coming back to the window restarts the grace of an outage, and starts none when well.
+func TestComingBackToTheWindowRestartsTheGrace(t *testing.T) {
+	t.Parallel()
+	left := time.Date(2026, 12, 29, 9, 0, 0, 0, time.Local)
+	back := left.Add(time.Hour)
+	l := kithdLink{read: true, held: left, since: left}
+	l.returned(back)
+	if got, _ := l.line(back.Add(linkGrace - 1)); got != "Connecting to kithd…" {
+		t.Errorf("just back: %q", got)
+	}
+	if got, _ := l.line(back.Add(linkGrace)); got != "Offline: showing what this device held at 09:00." {
+		t.Errorf("back a while: %q", got)
+	}
+	l = kithdLink{read: true}
+	l.returned(back)
+	if !l.since.IsZero() {
+		t.Error("well, yet a grace runs")
 	}
 }

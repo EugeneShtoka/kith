@@ -339,6 +339,7 @@ func (u *ui) focusChanged(ctx context.Context, focused bool) {
 	gained := focused && !u.focused
 	u.focused = focused
 	if gained {
+		u.kithd.returned(time.Now())
 		u.present(u.current)
 	}
 	u.mu.Unlock()
