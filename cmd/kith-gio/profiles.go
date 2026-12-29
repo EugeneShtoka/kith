@@ -15,8 +15,8 @@ import (
 )
 
 // profileMenu is which [[profile]] the window runs in, and the picker that changes it:
-// at start when the config has several and the device remembers none, and from the
-// toolbar's profile button after. A choice moves the whole window (run): the drafts are
+// at start when the config has several and the device remembers none, and from Settings
+// after. A choice moves the whole window (run): the drafts are
 // written in the profile they were typed in, then the window starts over in the new one,
 // remembered as the device's profile_in_use for the next start.
 type profileMenu struct {
@@ -25,7 +25,7 @@ type profileMenu struct {
 	picking   bool     // the picker fills the window
 	switching string   // the profile being moved to, "" when none
 	move      func(name string)
-	open      widget.Clickable // the toolbar's button
+	open      widget.Clickable // Settings' button
 	cancel    widget.Clickable
 	btns      []widget.Clickable
 }
@@ -51,7 +51,7 @@ func (u *ui) layoutProfiles(gtx C) D {
 		rows := []layout.FlexChild{
 			layout.Rigid(material.H6(u.th, "Which profile should this window run in?").Layout),
 			layout.Rigid(func(gtx C) D {
-				l := material.Body2(u.th, "It is remembered for the next start; the profile button changes it.")
+				l := material.Body2(u.th, "It is remembered for the next start; Settings changes it.")
 				l.Color = u.pal.muted
 				return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(12)}.Layout(gtx, l.Layout)
 			}),
@@ -74,19 +74,24 @@ func (u *ui) layoutProfiles(gtx C) D {
 	})
 }
 
-// layoutProfileButton is the toolbar's profile button, which opens the picker; nothing
-// while the config has one profile.
-func (u *ui) layoutProfileButton(gtx C) D {
+// profileRows are Settings' Profile section, whose button opens the picker; none while
+// the config has one profile.
+func (u *ui) profileRows() []layout.Widget {
 	p := &u.profiles
 	if len(p.names) < 2 {
-		return D{}
+		return nil
 	}
-	if p.open.Clicked(gtx) {
-		p.picking = true
+	return []layout.Widget{
+		func(gtx C) D {
+			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, material.H6(u.th, "Profile").Layout)
+		},
+		func(gtx C) D {
+			return u.row(gtx,
+				rigid(material.Body1(u.th, "This window runs in  ").Layout),
+				rigid(func(gtx C) D { return u.button(gtx, &p.open, p.current, true, false) }),
+			)
+		},
 	}
-	return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-		return u.button(gtx, &p.open, p.current, true, false)
-	})
 }
 
 // choose moves the window to the profile named; the one it runs in only closes the picker.

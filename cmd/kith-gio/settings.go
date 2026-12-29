@@ -373,6 +373,9 @@ func (u *ui) settingsClicks(ctx context.Context, gtx C, p *settingsPage) {
 		u.say("Reading what you write for its languages")
 		go u.offerLanguages(ctx, true)
 	}
+	if u.profiles.open.Clicked(gtx) {
+		u.profiles.picking = true
+	}
 	u.windowClicks(gtx, p)
 	for key, s := range deviceSettings {
 		btns := p.btns[key]
@@ -579,7 +582,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		},
 		head("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
-	), slices.Concat(u.windowRows(p), u.themeRows(p), u.placeIconRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
+	), slices.Concat(u.profileRows(), u.windowRows(p), u.themeRows(p), u.placeIconRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
 	if picksFiles {
 		rows = append(rows, u.importRows()...)
 	}

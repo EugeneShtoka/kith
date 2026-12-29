@@ -136,11 +136,12 @@ func back(r *input.Router, frame func() []string) {
 	frame()
 }
 
-// The list bar's ⋮ opens a menu of message search, People and Settings (the profile
-// only when there are several); Settings fills the list's place, laid out for the
+// The list bar's ⋮ opens a menu of message search, People and Settings, never
+// the profile, which Settings has; Settings fills the list's place, laid out for the
 // phone, and Android's back closes the menu, then the page.
 func TestThePhoneMenuReachesSettingsAndBackLeavesThem(t *testing.T) {
 	u, r, frame := phoneUI(t)
+	u.profiles = profileMenu{names: []string{"Home", "Work"}, current: "Home"}
 	if labels := frame(); !slices.Contains(labels, "More") {
 		t.Fatalf("the list bar offers no menu: %q", labels)
 	}

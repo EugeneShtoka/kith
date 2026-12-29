@@ -73,14 +73,14 @@ type phone struct {
 	roomShown bool // the open room fills the window, not the list
 	find      widget.Clickable
 	// The list bar's ⋮ opens a menu of what the desktop's toolbar offers: message search
-	// (its field shown over the list, seeking), People, the profile and Settings.
-	more, shut, card                   widget.Clickable
-	menu, seeking                      bool
-	toSearch, toPeople, toProfile, set widget.Clickable
-	sheet                              *sheet           // a message's or a room's actions, held open
-	heldPress                          time.Time        // the press that opened it, whose click is no tap
-	leave                              widget.Clickable // the room header's ←
-	places                             layout.List
+	// (its field shown over the list, seeking), People and Settings.
+	more, shut, card        widget.Clickable
+	menu, seeking           bool
+	toSearch, toPeople, set widget.Clickable
+	sheet                   *sheet           // a message's or a room's actions, held open
+	heldPress               time.Time        // the press that opened it, whose click is no tap
+	leave                   widget.Clickable // the room header's ←
+	places                  layout.List
 	// latest is each room's newest message, the rows' previews; asked once, then kept
 	// by the messages stream.
 	latest map[domain.RoomID]domain.Message
@@ -252,25 +252,19 @@ func (u *ui) phoneMenu(ctx context.Context, gtx C) {
 	case p.toPeople.Clicked(gtx):
 		p.menu = false
 		u.openPeople(ctx)
-	case p.toProfile.Clicked(gtx):
-		p.menu, u.profiles.picking = false, true
 	case p.set.Clicked(gtx):
 		p.menu = false
 		u.showSettings(ctx)
 	}
 }
 
-// layoutPhoneMenu is the ⋮ menu, a card over the list; the profile's row only when the
-// config has more than one.
+// layoutPhoneMenu is the ⋮ menu, a card over the list.
 func (u *ui) layoutPhoneMenu(gtx C) {
 	p := &u.phone
 	row := u.menuRow
 	u.layoutCard(gtx, &p.shut, &p.card, func(gtx C) D {
-		rows := []layout.FlexChild{row(&p.toSearch, "Search messages"), row(&p.toPeople, "People")}
-		if len(u.profiles.names) > 1 {
-			rows = append(rows, row(&p.toProfile, "Profile: "+u.profiles.current))
-		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(rows, row(&p.set, "Settings"))...)
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			row(&p.toSearch, "Search messages"), row(&p.toPeople, "People"), row(&p.set, "Settings"))
 	})
 }
 

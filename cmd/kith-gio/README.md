@@ -151,12 +151,12 @@ too): from the cache 2000 at a time (`MessagesAround`), as the desktop does, the
 network once the cache is read out.
 
 With several `[[profile]]`s and none named by `-profile` or remembered by the device, the
-window first asks which to run in, as the desktop does; after, the toolbar's profile button
+window first asks which to run in, as the desktop does; after, Settings' Profile section
 opens the same list (`profiles.go`). A move writes the drafts in the profile they were
 typed in and waits for them (a draft that cannot be written keeps the window where it is),
 moves kithd's streams over (`SwitchProfile`), remembers the profile as the device's
 `profile_in_use`, and starts the window over in it; the link to kithd, the tray and failed
-sends carry over. The phone layout has no profile button yet.
+sends carry over.
 
 A config change, however made (Settings in another window, the TUI, by hand), is drawn
 without a restart, as the desktop does: the device file is read again with it, and the

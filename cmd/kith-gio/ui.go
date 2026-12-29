@@ -1135,7 +1135,7 @@ func (u *ui) layoutToolbar(ctx context.Context, gtx C) D {
 				return u.scopedField(gtx, &u.search, "Search: words, from:, since:, until:", &u.nav.scope, u.searchScope)
 			}), gap,
 			layout.Rigid(func(gtx C) D { return u.toolbarIcon(gtx, &u.nav.goTo, goToIcon, "Go to", u.going != nil) }), gap,
-			layout.Rigid(u.layoutProfileButton), layout.Rigid(u.peopleButton(ctx)), gap,
+			layout.Rigid(u.peopleButton(ctx)), gap,
 			layout.Rigid(u.settingsButton(ctx)),
 		)
 	})
