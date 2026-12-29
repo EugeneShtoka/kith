@@ -3021,7 +3021,10 @@ type RailRow struct {
 	// rooms are the rooms the row holds.
 	Rooms []string `protobuf:"bytes,12,rep,name=rooms,proto3" json:"rooms,omitempty"`
 	// icon is drawn in place of the row's initials (a tag's icon, a space's); empty for none.
-	Icon          string `protobuf:"bytes,13,opt,name=icon,proto3" json:"icon,omitempty"`
+	Icon string `protobuf:"bytes,13,opt,name=icon,proto3" json:"icon,omitempty"`
+	// drafts says the row holds rooms for their drafts: a client lists the places drafted
+	// in, a room or its threads, instead of the rooms.
+	Drafts        bool `protobuf:"varint,14,opt,name=drafts,proto3" json:"drafts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3145,6 +3148,13 @@ func (x *RailRow) GetIcon() string {
 		return x.Icon
 	}
 	return ""
+}
+
+func (x *RailRow) GetDrafts() bool {
+	if x != nil {
+		return x.Drafts
+	}
+	return false
 }
 
 // RailRoom is one room as the rail judged it (domain.ServedRoom).
@@ -23032,7 +23042,7 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\fRailResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12'\n" +
 	"\x04rows\x18\x02 \x03(\v2\x13.backend.v1.RailRowR\x04rows\x12*\n" +
-	"\x05rooms\x18\x03 \x03(\v2\x14.backend.v1.RailRoomR\x05rooms\"\xe1\x02\n" +
+	"\x05rooms\x18\x03 \x03(\v2\x14.backend.v1.RailRoomR\x05rooms\"\xf9\x02\n" +
 	"\aRailRow\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12+\n" +
@@ -23047,7 +23057,8 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	" \x01(\bR\rhideWhenEmpty\x12\x1b\n" +
 	"\tsep_after\x18\v \x01(\bR\bsepAfter\x12\x14\n" +
 	"\x05rooms\x18\f \x03(\tR\x05rooms\x12\x12\n" +
-	"\x04icon\x18\r \x01(\tR\x04icon\"\xc0\x01\n" +
+	"\x04icon\x18\r \x01(\tR\x04icon\x12\x16\n" +
+	"\x06drafts\x18\x0e \x01(\bR\x06drafts\"\xc0\x01\n" +
 	"\bRailRoom\x12+\n" +
 	"\x05facts\x18\x01 \x01(\v2\x15.backend.v1.RoomFactsR\x05facts\x12\x0e\n" +
 	"\x02in\x18\x02 \x03(\tR\x02in\x12\x14\n" +

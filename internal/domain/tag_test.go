@@ -406,3 +406,26 @@ func TestABigRoomKeepsNoMediaUnlessARuleNamesIt(t *testing.T) {
 		}
 	}
 }
+
+// Only a rule taking rooms for their drafts alone has its drafts' places listed.
+func TestATagHoldsDraftsWhenItsRuleTakesNothingElse(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		rule []string
+		want bool
+	}{
+		{[]string{"draft"}, true},
+		{[]string{"Draft", "not dm"}, true},
+		{[]string{"draft", "unread"}, false},
+		{[]string{"not draft"}, false},
+		{nil, false},
+	} {
+		set, _, err := NewTagSet([]Tag{{Name: "T", Rule: c.rule}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := set.HoldsDrafts(0); got != c.want {
+			t.Errorf("rule %q holds drafts = %v, want %v", c.rule, got, c.want)
+		}
+	}
+}
