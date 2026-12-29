@@ -671,6 +671,24 @@ func (s *Store) PutAnswer(ctx context.Context, method, profile, request string, 
 	return nil
 }
 
+// Requests is the requests method has a response kept for in profile.
+func (s *Store) Requests(ctx context.Context, method, profile string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT request FROM answers WHERE method = ? AND profile = ?", method, profile)
+	if err != nil {
+		return nil, fmt.Errorf("clientstore: the requests of %s: %w", method, err)
+	}
+	return texts(rows)
+}
+
+// DropAnswer deletes the response kept for method asked in profile with request.
+func (s *Store) DropAnswer(ctx context.Context, method, profile, request string) error {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM answers WHERE method = ? AND profile = ? AND request = ?",
+		method, profile, request); err != nil {
+		return fmt.Errorf("clientstore: drop %s: %w", method, err)
+	}
+	return nil
+}
+
 // RoomAnswer is the response kept for method about room, if any.
 func (s *Store) RoomAnswer(ctx context.Context, method, room string) ([]byte, bool, error) {
 	var response []byte
