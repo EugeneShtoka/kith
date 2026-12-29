@@ -68,6 +68,9 @@ func (m Model) roomRows() []roomRow {
 		return m.frameRows
 	}
 	rooms := m.filteredRooms()
+	if g, _ := m.currentGroup(); g.drafts {
+		return m.draftRows(rooms)
+	}
 	rows := make([]roomRow, 0, len(rooms))
 	mode := m.prefs.device.Threads.Mode()
 	view := m.unreadView()
@@ -84,6 +87,39 @@ func (m Model) roomRows() []roomRow {
 		rows = m.appendThreadRows(rows, rooms[i], mode)
 	}
 	return rows
+}
+
+// draftRows is the places holding a draft in rooms: the room when its own timeline does,
+// and each of its threads that does, however threads are listed elsewhere. A room with
+// none known here (put in the tag by hand) is listed itself.
+func (m Model) draftRows(rooms []domain.Room) []roomRow {
+	var rows []roomRow
+	for i := range rooms {
+		id := rooms[i].ID
+		roots := m.draftedThreads(id)
+		if _, own := m.drafts[place{room: id}]; own || len(roots) == 0 {
+			rows = append(rows, roomRow{room: rooms[i]})
+		}
+		for _, root := range roots {
+			rows = append(rows, roomRow{room: rooms[i], thread: m.draftedThread(id, root)})
+		}
+	}
+	return rows
+}
+
+// draftedThread is the row of a thread holding a draft, titled by the draft's own words
+// when its root's are not known.
+func (m Model) draftedThread(id domain.RoomID, root domain.EventID) domain.ThreadUnread {
+	for _, t := range m.unread[id].Threads {
+		if t.Root == root {
+			return t
+		}
+	}
+	known := m.rows.known[id]
+	if i := slices.IndexFunc(known, func(t domain.Thread) bool { return t.Root == root }); i >= 0 {
+		return domain.ThreadUnread{Root: root, LatestAt: known[i].LatestAt, Latest: known[i].Latest, Title: known[i].Title}
+	}
+	return domain.ThreadUnread{Root: root, Title: m.drafts[place{room: id, thread: root}].input}
 }
 
 func (m Model) threadCap(room domain.Room) int {
@@ -220,9 +256,9 @@ func (m Model) moreThreadsLabel(n int) string {
 
 // rowCursor is the selected row's position, derived from the selected room and thread IDs so
 // it survives reindexing. A row gone from under it (folded, capped) leaves it on its room's
-// own row.
+// own row, else its room's first (a draft's thread).
 func (m Model) rowCursor(rows []roomRow) int {
-	own := 0
+	own, found := 0, false
 	for i := range rows {
 		if rows[i].room.ID != m.openRoom {
 			continue
@@ -230,8 +266,8 @@ func (m Model) rowCursor(rows []roomRow) int {
 		if m.rows.onMore == (rows[i].more > 0) && m.rows.cursor == rows[i].thread.Root {
 			return i
 		}
-		if !rows[i].isThread() && rows[i].more == 0 {
-			own = i
+		if !found || (!rows[i].isThread() && rows[i].more == 0) {
+			own, found = i, true
 		}
 	}
 	return own
@@ -374,10 +410,11 @@ func hasThreadCursorIn(u domain.Unread, root domain.EventID) bool {
 	return false
 }
 
-// listThreadsCmd fetches, once per room in view, the thread lists mode "all" needs; a room's
+// listThreadsCmd fetches, once per room in view, the thread lists mode "all" needs, and a
+// group of drafts for its threads' titles; a room's
 // list is refreshed on open (selectRoom).
 func (m Model) listThreadsCmd() tea.Cmd {
-	if m.prefs.device.Threads.Mode() != config.ThreadsAll {
+	if g, _ := m.currentGroup(); m.prefs.device.Threads.Mode() != config.ThreadsAll && !g.drafts {
 		return nil
 	}
 	var cmds []tea.Cmd

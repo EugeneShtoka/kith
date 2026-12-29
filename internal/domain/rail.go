@@ -57,6 +57,9 @@ type RailRow struct {
 	Owner RoomOwner
 	// The tag's flags (Tag): Sticky, First, CountInLabel, HideWhenEmpty.
 	Sticky, First, CountInLabel, HideWhenEmpty bool
+	// Drafts says it holds rooms for their drafts (TagSet.HoldsDrafts): a client lists
+	// the places drafted in, a room or its threads, instead of the rooms.
+	Drafts bool
 	// SepAfter draws a divider beneath the row (ShownRows).
 	SepAfter bool
 	// Rooms is the rooms it holds, in the order they were given.
@@ -188,6 +191,7 @@ func railRows(spec RailSpec, spaces []Space) ([]RailRow, []railHolds) {
 		rows = append(rows, RailRow{
 			Key: TagEntry(t.Name), Label: t.Name, Icon: t.Icon,
 			Sticky: t.Sticky, First: t.First, CountInLabel: t.CountInLabel, HideWhenEmpty: t.HideWhenEmpty,
+			Drafts: spec.Tags.HoldsDrafts(i),
 		})
 		holds = append(holds, func(_ *RailRoom, judged RoomTags) bool { return judged.shows(i) })
 	}

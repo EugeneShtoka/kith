@@ -97,6 +97,42 @@ func TestThreadRowsUnderTheirRooms(t *testing.T) {
 	}
 }
 
+// A row of drafts lists the places drafted in: each thread, and the room only for a draft
+// of its own (or none known here), whatever in_room_list says; the cursor on a room not
+// listed itself is on its first thread.
+func TestARowOfDraftsListsThePlacesDraftedIn(t *testing.T) {
+	u := &ui{
+		rooms:  []domain.Room{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}},
+		unread: map[domain.RoomID]domain.Unread{"a": threadsUnread("a1", "a9")},
+		known:  map[domain.RoomID][]domain.Thread{"b": {{Root: "b1", Title: "the root"}}},
+		rail:   rail{rows: []domain.RailRow{{Key: "tag:Drafts", Drafts: true}}},
+		drafts: newDrafts(),
+	}
+	u.display.Threads.InRoomList = config.ThreadsNever
+	for at, body := range map[place]string{
+		{room: "a", thread: "a1"}: "x", {room: "a", thread: "a2"}: "my words", {room: "a"}: "", {room: "a", thread: "a3"}: "",
+		{room: "b", thread: "b1"}: "x", {room: "b"}: "x",
+		{room: "c"}: "x",
+	} {
+		u.drafts.base[at] = domain.StoredDraft{RoomID: at.room, ThreadRoot: at.thread, Body: body}
+	}
+	rows := u.listRows([]int{0, 1, 2, 3})
+	if got, want := rowNames(u, rows), []string{"a/a1", "a/a2", "b", "b/b1", "c", "d"}; !slices.Equal(got, want) {
+		t.Fatalf("rows %v, want %v", got, want)
+	}
+	if rows[0].thread.Unread != 1 || rows[1].thread.Title != "my words" || rows[3].thread.Title != "the root" {
+		t.Errorf("thread rows %+v, %+v, %+v: want a1 unread, a2 titled by its draft, b1 by its root", rows[0].thread, rows[1].thread, rows[3].thread)
+	}
+	u.roomAt = "a"
+	if got := u.cursorRow(rows); got != 0 {
+		t.Errorf("cursor on row %d, want a's first", got)
+	}
+	u.rail.rows[0].Drafts = false
+	if got, want := rowNames(u, u.listRows([]int{0, 1})), []string{"a", "b"}; !slices.Equal(got, want) {
+		t.Errorf("another row lists %v, want %v", got, want)
+	}
+}
+
 // The cursor is on its row within its room, else on its room's own row: a thread row
 // gone, or a row of another room, falls back to the room.
 func TestTheRoomListCursorFallsBackToItsRoom(t *testing.T) {

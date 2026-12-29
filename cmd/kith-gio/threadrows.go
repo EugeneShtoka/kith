@@ -37,6 +37,9 @@ func (r listRow) key() rowKey { return rowKey{r.thread.Root, r.more > 0} }
 // "never", nor under an invite, a room a silent tag holds, or one folded away; the room
 // whose count was entered lists them all.
 func (u *ui) listRows(shown []int) []listRow {
+	if u.draftsRow() {
+		return u.draftRows(shown)
+	}
 	threads := u.display.Threads
 	rows := make([]listRow, 0, len(shown))
 	for _, i := range shown {
@@ -58,6 +61,49 @@ func (u *ui) listRows(shown []int) []listRow {
 		}
 	}
 	return rows
+}
+
+// draftsRow is whether the rail's row lists the places drafted in, not rooms.
+func (u *ui) draftsRow() bool { return len(u.rail.rows) > 0 && u.rail.rows[u.rail.sel].Drafts }
+
+// draftRows is the places holding a draft in shown's rooms: the room when its own
+// timeline does, and each of its threads that does, however threads are listed
+// elsewhere. A room with none known here (put in the tag by hand) is listed itself.
+func (u *ui) draftRows(shown []int) []listRow {
+	var rows []listRow
+	for _, i := range shown {
+		room := u.rooms[i].ID
+		var roots []domain.EventID
+		for at := range u.drafts.base {
+			if at.room == room && at.thread != "" && !u.drafts.base[at].Empty() {
+				roots = append(roots, at.thread)
+			}
+		}
+		slices.Sort(roots)
+		if len(roots) == 0 || !u.drafts.base[place{room: room}].Empty() {
+			rows = append(rows, listRow{room: i})
+		}
+		for _, root := range roots {
+			rows = append(rows, listRow{room: i, thread: u.draftedThread(room, root)})
+		}
+	}
+	return rows
+}
+
+// draftedThread is the row of a thread holding a draft, titled by the draft's own words
+// when its root's are not known.
+func (u *ui) draftedThread(room domain.RoomID, root domain.EventID) domain.ThreadUnread {
+	for _, th := range u.unread[room].Threads {
+		if th.Root == root {
+			return th
+		}
+	}
+	if known := u.known[room]; known != nil {
+		if i := slices.IndexFunc(known, func(th domain.Thread) bool { return th.Root == root }); i >= 0 {
+			return domain.ThreadUnread{Root: root, Latest: known[i].Latest, LatestAt: known[i].LatestAt, Title: known[i].Title}
+		}
+	}
+	return domain.ThreadUnread{Root: root, Title: u.drafts.base[place{room: room, thread: root}].Body}
 }
 
 // threadsUnder is room's threads with unread replies, newest first, then in the open
@@ -84,10 +130,10 @@ func (u *ui) threadsUnder(room domain.RoomID) []domain.ThreadUnread {
 }
 
 // askThreads asks kithd, once per room shown, for every thread in it, while
-// in_room_list is "all"; an invite has none to ask for. Opening a room asks again
+// in_room_list is "all" or the row lists drafts, whose threads need titles; an invite has none to ask for. Opening a room asks again
 // (loadThreads).
 func (u *ui) askThreads(ctx context.Context, shown []int) {
-	if u.display.Threads.Mode() != config.ThreadsAll {
+	if u.display.Threads.Mode() != config.ThreadsAll && !u.draftsRow() {
 		return
 	}
 	for _, i := range shown {
@@ -154,7 +200,7 @@ func (u *ui) threadCap(room domain.RoomID) int {
 }
 
 // cursorRow is the index in rows of the room list's cursor: its thread's or count's row,
-// else its room's own; -1 when no row is its room's.
+// else its room's own, else its room's first (a draft's thread); -1 when no row is its room's.
 func (u *ui) cursorRow(rows []listRow) int {
 	at := -1
 	for i, r := range rows {
@@ -164,7 +210,7 @@ func (u *ui) cursorRow(rows []listRow) int {
 		if r.key() == u.threadAt {
 			return i
 		}
-		if r.key() == (rowKey{}) {
+		if at < 0 || r.key() == (rowKey{}) {
 			at = i
 		}
 	}
