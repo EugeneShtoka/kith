@@ -118,6 +118,8 @@ func linkOnce(ctx context.Context, st *store.Container, name string, show func(u
 			if err := show(resp.ProvisioningURL); err != nil {
 				return signalhelper.Device{}, fmt.Errorf("%w: %w", errShow, err)
 			}
+		case signalmeow.StateProvisioningProcessingResponse:
+			resp.AllowContinue() // the phone scanned: linking fails unless told to go on
 		case signalmeow.StateProvisioningDataReceived:
 			data := resp.ProvisioningData
 			return signalhelper.Device{ACI: data.ACI.String(), Number: data.Number}, nil
