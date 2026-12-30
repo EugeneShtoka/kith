@@ -4,6 +4,7 @@ import {
   create,
   type DescMessage,
   type DescMethodServerStreaming,
+  fromBinary,
   type MessageInitShape,
   type MessageShape,
 } from "@bufbuild/protobuf";
@@ -270,6 +271,10 @@ const loginCalls: LoginCalls = {
   networks: () => call(backend.loginNetworks, {}).then((r) => r.networks),
   begin: (network, account) => call(backend.beginLogin, { network, account }).then((r) => r.step),
   answer: (login, values) => call(backend.answerLogin, { login, values }).then((r) => r.step),
+  fromPage: async (login) => {
+    const got = await window.kith.answerFromPage(login);
+    return "problem" in got ? got : { step: fromBinary(backend.answerLogin.output, got.response).step };
+  },
   cancel: (login) => call(backend.cancelLogin, { login }).then(() => undefined),
   instead: (login) => call(backend.insteadLogin, { login }).then(() => undefined),
   writeAccount: (record) =>
@@ -848,6 +853,11 @@ export class Session {
   /** answerLogin answers the login's step: the values go to kithd, and are not kept. */
   answerLogin(values: Readonly<Record<string, string>>): void {
     this.login.submit(values);
+  }
+
+  /** answerLoginFromPage answers the login's step from the page it names, in a window of main's. */
+  answerLoginFromPage(): void {
+    this.login.fromPage();
   }
 
   /** cancelLogin abandons the login under way. */

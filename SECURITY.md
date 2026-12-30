@@ -228,6 +228,13 @@ and holds the least:
   a token for it; an attachment is saved where the person picks in a save dialog.
   A queued message is canceled or retried only by an ID kithd showed the window, or
   queued for it, in the profile it runs in.
+- **A sign-in window is apart from both.** A login's step may name a web page to read its
+  answer from (Google Messages: Google's sign-in). Main opens the page `kithd` named, never
+  one the page asks for, in a window with no preload, a session of its own held in memory
+  alone, https navigation only, no permissions, downloads or further windows, and the
+  site's name as its title. Main hands the answer (cookies that sign in to the account)
+  to `kithd`; the page is told only that the step was answered. The session is cleared as
+  the login ends.
 - **Pairing is asked again by main.** A paired device has full authority over the
   bridge, and joining a bridge points this machine at another kithd, so the page can
   only ask for either: main shows the person a dialog of its own, parented to the

@@ -7,7 +7,7 @@
 // own deadline. Answers are never kept or logged here: only which fields a step asked.
 import type { MessageShape } from "@bufbuild/protobuf";
 
-import { BackendService, type LoginStep } from "../gen/backend/v1/services_pb";
+import { BackendService, type LoginPage, type LoginStep } from "../gen/backend/v1/services_pb";
 import { DeviceService } from "../gen/device/v1/device_pb";
 
 const backend = BackendService.method;
@@ -56,8 +56,22 @@ export class Logins {
   /** Counts the window's loads: a login begun in an earlier one is nobody's. */
   private load = 0;
 
-  /** cancel has kithd end a login, carrying header. */
-  constructor(private readonly cancel: (login: string, header: HeadersInit) => Promise<void>) {}
+  constructor(
+    /** cancel has kithd end a login, carrying header. */
+    private readonly cancel: (login: string, header: HeadersInit) => Promise<void>,
+    /** left hears each login the window leads no more, however it ended. */
+    private readonly left: (login: string) => void,
+  ) {}
+
+  /** page is where the step of a login the window leads has the answer to the one field it asks. */
+  page(login: string): { key: string; page: LoginPage } {
+    const { step, answering } = this.mine(login);
+    const [field, ...more] = step.ask;
+    if (answering || field?.page === undefined || more.length > 0) {
+      throw new LoginRefused("kith: the login's step has no page to answer it from");
+    }
+    return { key: field.key, page: field.page };
+  }
 
   /**
    * admit is the ticket for a call of a login, refused unless the window leads that
@@ -83,7 +97,7 @@ export class Logins {
       case backend.cancelLogin.name: {
         const r = input as MessageShape<typeof backend.cancelLogin.input>;
         const held = this.mine(r.login);
-        this.held.delete(r.login); // whatever answer is still on its way, the window leads it no more
+        this.drop(r.login); // whatever answer is still on its way, the window leads it no more
         return { ...ticket, held, login: r.login };
       }
       case backend.insteadLogin.name: {
@@ -138,7 +152,7 @@ export class Logins {
         if (err !== undefined || step === undefined || ended(step)) {
           // A failure ends the login: kithd's own did; one on the way (kithd or the relay
           // away) may not have, and nobody leads it now, so kithd is told to end it.
-          this.held.delete(ticket.login);
+          this.drop(ticket.login);
           if (err !== undefined) {
             void this.cancel(ticket.login, held.header).catch(() => undefined);
           }
@@ -168,10 +182,18 @@ export class Logins {
   /** end has kithd end every login the window leads (it is closing), each canceled at most once. */
   end(): Promise<void> {
     const all = [...this.held];
-    this.held.clear();
+    for (const [login] of all) {
+      this.drop(login);
+    }
     return Promise.all(all.map(([login, h]) => this.cancel(login, h.header).catch(() => undefined))).then(
       () => undefined,
     );
+  }
+
+  /** drop is the window leading login no more. */
+  private drop(login: string): void {
+    this.held.delete(login);
+    this.left(login);
   }
 
   /** mine is the login named, refused unless the window leads it. */

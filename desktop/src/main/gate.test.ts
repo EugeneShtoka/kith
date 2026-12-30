@@ -631,6 +631,58 @@ describe("the gate", () => {
     expect(await outcome(window, "CancelLogin", bytes(backend.cancelLogin.input, { login: "l2" }))).toBe("refused");
   });
 
+  it("answers a login from the page kithd named, which the window neither names nor hears", async () => {
+    const page = { open: "https://in.test", at: "https://at.test", cookies: ["SID"], script: "" };
+    const read: string[] = [];
+    const ended: string[] = [];
+    let answer: () => Promise<string | undefined> = () => Promise.resolve("SID=s");
+    gate = new Gate(kithd.transport(), undefined, undefined, undefined, {
+      read: (login, p) => {
+        read.push(`${login} ${p.at}`);
+        return answer();
+      },
+      end: (login) => ended.push(login),
+    });
+    await device();
+    const pageStep = (login: string) =>
+      create(LoginStepSchema, { login, ask: [{ key: "cookies", secret: true, page }] });
+    kithd.beginWith = [pageStep, qrStep];
+    for (let i = 0; i < 2; i++) {
+      await gate.call(window, "BeginLogin", bytes(backend.beginLogin.input, { network: "gmessages" }));
+    }
+    // Another frame's, a login not led here, and a step that has no page.
+    await expect(gate.answerFromPage({ url: "https://at.test", parent: null }, "l1")).rejects.toThrow(Refused);
+    await expect(gate.answerFromPage(window, "l9")).rejects.toThrow(Refused);
+    await expect(gate.answerFromPage(window, "l2")).rejects.toThrow(Refused);
+    expect(read).toEqual([]);
+
+    // No answer from the page: the step is still to answer.
+    answer = () => Promise.resolve(undefined);
+    expect(await gate.answerFromPage(window, "l1")).toHaveProperty("problem");
+    answer = () => Promise.reject(new Error("at.test did not load"));
+    expect(await gate.answerFromPage(window, "l1")).toEqual({ problem: "at.test did not load" });
+
+    // Answered by hand while its page was open: what the page says later answers nothing.
+    let late: (value: string) => void = () => undefined;
+    answer = () => new Promise((resolve) => (late = resolve));
+    const slow = gate.answerFromPage(window, "l1");
+    kithd.answerWith = [pageStep];
+    await gate.call(window, "AnswerLogin", bytes(backend.answerLogin.input, { login: "l1", values: { cookies: "x" } }));
+    late("SID=stale");
+    await expect(slow).rejects.toThrow(Refused);
+
+    answer = () => Promise.resolve("SID=s");
+    const got = await gate.answerFromPage(window, "l1");
+    if (!("response" in got)) {
+      throw new Error("no answer");
+    }
+    expect(fromBinary(backend.answerLogin.output, got.response).step?.done).toBe("logged in");
+    expect(kithd.answered).toEqual([{ cookies: "x" }, { cookies: "SID=s" }]);
+    expect(ended).toEqual(["l1"]);
+    await gate.endLogins();
+    expect(ended).toEqual(["l1", "l2"]);
+  });
+
   it("has kithd end the logins the window led when it reloads or closes, in the profile each began in", async () => {
     await device();
     await leading();

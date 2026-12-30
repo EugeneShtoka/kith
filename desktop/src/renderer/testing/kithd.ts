@@ -337,6 +337,7 @@ export class Kithd {
         this.opened.push(`${url}${stay ? "" : " focused"}`);
         return Promise.resolve(true);
       },
+      answerFromPage: () => Promise.resolve({ problem: "no window here" }),
       pick: () => Promise.resolve([this.offer("report.pdf")]),
       importChat: () => Promise.resolve(undefined), // the dialog closed with none picked
       offer: (file) => Promise.resolve(this.offer(file.name)),
