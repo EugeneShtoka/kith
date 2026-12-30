@@ -11,6 +11,7 @@ import (
 	"golang.org/x/text/unicode/bidi"
 
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/keybind"
 )
 
 func (m Model) commandHelp(keyColumn int) []string {
@@ -36,7 +37,7 @@ func (m Model) jumpHelp(keyColumn int) []string {
 	lines := []string{"", m.theme.Title.Render("Go to (your [keys.jump] bindings)")}
 	for _, seq := range slices.Sorted(maps.Keys(m.keys.jumps)) {
 		target := m.keys.jumps[seq]
-		lines = append(lines, helpRow(keyColumn, spellSequence(seq), drawSentence(m.jumpLabel(target))))
+		lines = append(lines, helpRow(keyColumn, keybind.SpellSequence(seq), drawSentence(m.jumpLabel(target))))
 	}
 	return lines
 }
@@ -53,7 +54,7 @@ func (m Model) tagKeyHelp(keyColumn int) []string {
 		if _, ok := m.rail.tags.Index(tag); !ok {
 			label = isolate(tag) + "  (no such tag)"
 		}
-		lines = append(lines, helpRow(keyColumn, spellSequence(seq), drawSentence(label)))
+		lines = append(lines, helpRow(keyColumn, keybind.SpellSequence(seq), drawSentence(label)))
 	}
 	return lines
 }
@@ -77,7 +78,7 @@ func (m Model) scriptHelp(keyColumn int) []string {
 		if places := m.commandPlaces(name); len(places) > 0 {
 			label += " · only in " + strings.Join(places, ", ")
 		}
-		lines = append(lines, helpRow(keyColumn, spellSequence(seq), drawSentence(label)))
+		lines = append(lines, helpRow(keyColumn, keybind.SpellSequence(seq), drawSentence(label)))
 	}
 	return lines
 }

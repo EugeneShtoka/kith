@@ -14,6 +14,7 @@ import (
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/keybind"
 	"github.com/EugeneShtoka/kith/internal/notify"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
@@ -964,7 +965,7 @@ func toggleEnterKey(c *config.Settings, _ string) error {
 // firstKey is a binding list's preferred key, the one the app shows.
 func firstKey(list string) string {
 	if keys := config.SplitKeys(list); len(keys) > 0 {
-		return spellSequence(keys[0])
+		return keybind.SpellSequence(keys[0])
 	}
 	return "(unbound)"
 }

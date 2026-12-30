@@ -11,6 +11,7 @@ import (
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/keybind"
 )
 
 // The switcher (ctrl+k): type part of a person, room or space name and go there, over lists
@@ -350,7 +351,7 @@ func (m Model) askBinding(target domain.JumpTarget) (Model, tea.Cmd) {
 func (m Model) sequenceBoundTo(target domain.JumpTarget) string {
 	for _, seq := range slices.Sorted(maps.Keys(m.keys.jumps)) {
 		if m.samePlace(m.keys.jumps[seq], target) {
-			return spellSequence(seq)
+			return keybind.SpellSequence(seq)
 		}
 	}
 	return ""
@@ -384,12 +385,12 @@ func (m Model) submitJumpBinding(input string) (Model, tea.Cmd) {
 	if !config.SequenceValid(seq) {
 		return m.say(fmt.Sprintf("%q is not a key name the terminal reports", input)), nil
 	}
-	if why := m.keys.jumpConflict(seq); why != "" {
-		return m.say(spellSequence(seq) + ": " + why), nil
+	if why := m.keys.rules.JumpConflict(seq); why != "" {
+		return m.say(keybind.SpellSequence(seq) + ": " + why), nil
 	}
 	// One sequence per place and one place per sequence.
 	jumps := append(m.jumpsWithout(target), config.Jump{Chord: seq, Target: target.String()})
-	return m.applyJumps(jumps, spellSequence(seq)+" now goes to "+m.targetName(target))
+	return m.applyJumps(jumps, keybind.SpellSequence(seq)+" now goes to "+m.targetName(target))
 }
 
 // jumpsWithout is the configured list, order kept, minus whatever points at a place.

@@ -53,7 +53,9 @@ keymap: sequences such as `g g`, counts such as `12j`, and typing wins). The rai
 room list and the timeline each have a cursor that `[keys.nav]` moves; Tab or
 Ctrl+Shift+1..4 move between panes, Ctrl+K opens Go to, Ctrl+O and Ctrl+I back and
 forward, each `[[keys.jump]]` chord to its room or rail row, and `?` lists the keys bound
-now. The title counts unread, and so does a tray icon (a StatusNotifierItem, as Electron's tray: a disc, red while unread, the count in its tooltip, a click raising the window). On the selected message: reply, edit (your own), delete (asks first), react (a
+now. Enter or a click on a row there changes its keys, by the TUI settings' rules (`internal/keybind`):
+comma-separated, empty for the default, `-` for none, a clash refused with its reason. It lists
+neither the choosers' keys nor the spelling and completion ones. The title counts unread, and so does a tray icon (a StatusNotifierItem, as Electron's tray: a disc, red while unread, the count in its tooltip, a click raising the window). On the selected message: reply, edit (your own), delete (asks first), react (a
 picker that searches emoji by name, your most used first), copy its text or link, open
 a link (with several, a chooser asks which, as the desktop's does; opening hands it to
 kithd, so a chat link opens in the window kithd picks and a web one in the browser), save,

@@ -1,6 +1,10 @@
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/EugeneShtoka/kith/internal/keybind"
+)
 
 // Chord resolution: a complete binding acts at once; an incomplete one is held and shown on
 // the status line; anything else ends the sequence and is judged alone. Never while typing.
@@ -57,5 +61,5 @@ func (m Model) chordPending() string {
 	if len(m.chord) == 0 {
 		return ""
 	}
-	return spellSequence(strings.Join(m.chord, " ")) + "…"
+	return keybind.SpellSequence(strings.Join(m.chord, " ")) + "…"
 }
