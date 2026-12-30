@@ -203,6 +203,8 @@ func (u *ui) press(ctx context.Context, gtx C, name string, typing bool) {
 // it is up; nil when none is.
 func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 	switch {
+	case u.helping != nil && u.prompting != nil:
+		return nil // the keys its row is given are being typed
 	case u.helping != nil:
 		return func(path string) bool { return u.browseHelp(path, u.keymap.count) }
 	case u.revisions != nil:

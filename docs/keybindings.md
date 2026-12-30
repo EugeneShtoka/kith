@@ -324,6 +324,8 @@ No key is fixed: the arrow keys, `esc`, `pgup`/`pgdown`, the palette digits and 
 
 Bindings live in the device file (`~/.config/kith/device.toml`, beside `config.toml`), under the section named in each table. Only write what you change; everything omitted keeps its default. See [Configuration](configuration.md) for the file itself.
 
+You can also change them inside kith: in the terminal client under **Settings → Keys**, and in the Gio window from the `?` overlay, by clicking a row or pressing `enter` on it. Both take the same comma-separated keys, save them to the device file, apply them at once, and refuse a key that clashes, with the reason.
+
 ```toml
 [keys]
 quit = "-"                     # no key at all; bind interrupt to quit from anywhere

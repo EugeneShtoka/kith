@@ -33,6 +33,7 @@ const promptChoices = 8
 // what it does with the words taken; the keys go back to back once it closes.
 type prompt struct {
 	title, hint string
+	note        string // under the field, "" for none
 	back        pane
 	field       widget.Editor
 	choices     []string
@@ -186,6 +187,9 @@ func (u *ui) layoutPrompt(gtx C) {
 			layout.Rigid(material.H6(u.th, p.title).Layout),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx C) D { return u.field(gtx, u.editor(&p.field, p.hint).Layout) }),
+		}
+		if p.note != "" {
+			rows = append(rows, layout.Rigid(material.Caption(u.th, p.note).Layout))
 		}
 		for i, choice := range offered {
 			rows = append(rows, layout.Rigid(func(gtx C) D {

@@ -22,7 +22,10 @@ func TestDefaultKeymapIsClean(t *testing.T) {
 	}
 	defaults := config.DefaultKeys()
 	for _, row := range keyActions {
-		if row.keys(defaults) == unbind {
+		if row.act == actNone {
+			t.Errorf("%s asks for no action (actionOf)", row.name)
+		}
+		if def, _ := defaults.Binding(row.name); def == unbind {
 			continue // no key by default, on purpose (interrupt)
 		}
 		if len(km.keysFor(row.scope, row.act)) == 0 {
@@ -68,7 +71,7 @@ func TestPartialConfigStillGetsDefaults(t *testing.T) {
 		t.Errorf("react = %v, want [e]", got)
 	}
 	for _, row := range keyActions {
-		if row.keys(config.DefaultKeys()) == unbind {
+		if def, _ := config.DefaultKeys().Binding(row.name); def == unbind {
 			continue // no key by default, on purpose
 		}
 		if len(km.keysFor(row.scope, row.act)) == 0 {
