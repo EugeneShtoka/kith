@@ -422,9 +422,9 @@ func (u *ui) devicesRows() []layout.Widget {
 	} else {
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx C) D {
+				layout.Flexed(1, u.short(func(gtx C) D {
 					return u.field(gtx, u.editor(&v.name, "list it as (optional: the name it gives)").Layout)
-				}),
+				})),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx C) D { return u.button(gtx, &v.pair, "Pair a device", true, false) }),
 			)
@@ -447,6 +447,7 @@ func (u *ui) deviceListRows() []layout.Widget {
 	}
 	v.unpair = sized(v.unpair, len(v.list))
 	var rows []layout.Widget
+	var names column
 	for i := range v.list {
 		d := &v.list[i]
 		what := "device"
@@ -473,13 +474,9 @@ func (u *ui) deviceListRows() []layout.Widget {
 		if v.unpairing == d.ID {
 			label = "Unpairing"
 		}
-		rows = append(rows, func(gtx C) D {
-			return u.row(gtx,
-				rigid(material.Body1(u.th, cmp.Or(d.Name, "unnamed")+"  ").Layout),
-				grow(1, u.detail(what+"  "+d.ID)),
-				rigid(func(gtx C) D { return u.button(gtx, &v.unpair[i], label, v.unpairing == "", false) }),
-			)
-		})
+		rows = append(rows, u.detailRow(&names, cmp.Or(d.Name, "unnamed"), what+"  "+d.ID, func(gtx C) D {
+			return u.button(gtx, &v.unpair[i], label, v.unpairing == "", false)
+		}))
 	}
 	return rows
 }
@@ -566,9 +563,9 @@ func (u *ui) joinRows() []layout.Widget {
 		}
 		return append(rows, func(gtx C) D {
 			return u.row(gtx,
-				grow(2, func(gtx C) D { return u.field(gtx, u.editor(&v.joinURI, "kith://pair…").Layout) }),
+				grow(2, u.short(func(gtx C) D { return u.field(gtx, u.editor(&v.joinURI, "kith://pair…").Layout) })),
 				rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-				grow(1, func(gtx C) D { return u.field(gtx, u.editor(&v.joinName, "list this device as (optional)").Layout) }),
+				grow(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&v.joinName, "list this device as (optional)").Layout) })),
 				rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
 				rigid(func(gtx C) D { return u.button(gtx, &v.joinStart, "Join", true, false) }),
 			)

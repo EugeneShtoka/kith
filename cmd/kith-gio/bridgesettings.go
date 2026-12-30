@@ -384,6 +384,7 @@ func (u *ui) bridgeRows(p *settingsPage) []layout.Widget {
 	groups := append(slices.Clone(bridgeGroups), [2]string{"", "Other"})
 	for _, g := range groups {
 		head := false
+		var labels column
 		for _, s := range settings {
 			if (g[0] == "" && known(s)) || (g[0] != "" && s.GetGroup() != g[0]) {
 				continue
@@ -394,7 +395,7 @@ func (u *ui) bridgeRows(p *settingsPage) []layout.Widget {
 					return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, material.Subtitle1(u.th, g[1]).Layout)
 				})
 			}
-			rows = append(rows, u.bridgeRow(p, s)...)
+			rows = append(rows, u.bridgeRow(p, &labels, s)...)
 		}
 	}
 	return rows
@@ -402,15 +403,20 @@ func (u *ui) bridgeRows(p *settingsPage) []layout.Widget {
 
 // bridgeRow is one setting's rows: its control with ? beside it, its bounds and Reset
 // when it has them, and what it does once ? is pressed.
-func (u *ui) bridgeRow(p *settingsPage, s *v1.ConfigSetting) []layout.Widget {
+func (u *ui) bridgeRow(p *settingsPage, col *column, s *v1.ConfigSetting) []layout.Widget {
 	r := p.bridge.row(s.GetPath())
-	control := u.bridgeControl(p, s, r)
+	control := u.bridgeControl(p, col, s, r)
 	out := []layout.Widget{func(gtx C) D {
 		if s.GetDoc() == "" {
 			return control(gtx)
 		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, control),
+			layout.Flexed(1, func(gtx C) D {
+				if !u.narrow {
+					gtx.Constraints.Min.X = 0 // ? beside the control, not at the window's edge
+				}
+				return control(gtx)
+			}),
 			layout.Rigid(func(gtx C) D {
 				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D { return u.toolbarIcon(gtx, &r.what, helpIcon, "What it does", r.showDoc) })
 			}),
@@ -437,14 +443,15 @@ func (u *ui) bridgeRow(p *settingsPage, s *v1.ConfigSetting) []layout.Widget {
 	return out
 }
 
-// bridgeControl is a setting's control, by its kind.
-func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) layout.Widget {
+// bridgeControl is a setting's control, by its kind, its label in col.
+func (u *ui) bridgeControl(p *settingsPage, col *column, s *v1.ConfigSetting, r *bridgeRow) layout.Widget {
 	now := inForce(s)
-	label := rigid(material.Body1(u.th, s.GetLabel()+"  ").Layout)
-	switch s.GetKind() {
-	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_TOGGLE:
+	if s.GetKind() == v1.ConfigSettingKind_CONFIG_SETTING_KIND_TOGGLE { // its label is the box's, in no column
 		r.choices = sized(r.choices, 1)
 		return func(gtx C) D { return u.checkButton(gtx, &r.choices[0], now.GetFlag(), !p.busy, s.GetLabel()) }
+	}
+	label := rigid(u.in(col, material.Body1(u.th, s.GetLabel()+"  ").Layout))
+	switch s.GetKind() {
 	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_CHOICE:
 		words := choicesOf(s)
 		r.choices = sized(r.choices, len(words))
@@ -472,7 +479,7 @@ func (u *ui) bridgeControl(p *settingsPage, s *v1.ConfigSetting, r *bridgeRow) l
 			}))
 			return u.row(gtx, cells...)
 		}
-	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_UNSPECIFIED, v1.ConfigSettingKind_CONFIG_SETTING_KIND_NUMBER,
+	case v1.ConfigSettingKind_CONFIG_SETTING_KIND_UNSPECIFIED, v1.ConfigSettingKind_CONFIG_SETTING_KIND_TOGGLE, v1.ConfigSettingKind_CONFIG_SETTING_KIND_NUMBER,
 		v1.ConfigSettingKind_CONFIG_SETTING_KIND_DURATION, v1.ConfigSettingKind_CONFIG_SETTING_KIND_TEXT:
 	}
 	return u.bridgeEntry(s, r, label)

@@ -332,6 +332,7 @@ func (u *ui) chatRows() []layout.Widget {
 	rows := []layout.Widget{func(gtx C) D {
 		return material.Subtitle1(u.th, fmt.Sprintf("%s: %s, %s", e.Title, plural(e.Messages, "message"), span)).Layout(gtx)
 	}}
+	var names column
 	v.here = sized(v.here, len(e.Rooms))
 	for i := range e.Rooms {
 		r := &e.Rooms[i]
@@ -343,31 +344,26 @@ func (u *ui) chatRows() []layout.Widget {
 			why = append(why, "the file is named after it")
 		}
 		why = append(why, "adds "+plural(r.Adds, "older message"))
-		rows = append(rows, u.chatRow(u.roomNamed(r.ID), strings.Join(why, " · "), &v.here[i], "Import here"))
+		rows = append(rows, u.chatRow(&names, u.roomNamed(r.ID), strings.Join(why, " · "), &v.here[i], "Import here"))
 	}
+	other := u.in(&names, material.Body1(u.th, "Somewhere else  ").Layout)
 	rows = append(rows, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(material.Body1(u.th, "Somewhere else  ").Layout),
-			layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&v.filter, "a chat's name").Layout) }),
+			layout.Rigid(other),
+			layout.Flexed(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&v.filter, "a chat's name").Layout) })),
 		)
 	})
 	listed := matching(u.rooms, u.roomName, v.filter.Text(), otherRooms)
 	v.there = sized(v.there, len(listed))
 	for i := range listed {
-		rows = append(rows, u.chatRow(cmp.Or(u.roomName(listed[i]), string(listed[i].ID)), "", &v.there[i], "Import there"))
+		rows = append(rows, u.chatRow(&names, cmp.Or(u.roomName(listed[i]), string(listed[i].ID)), "", &v.there[i], "Import there"))
 	}
 	return rows
 }
 
-// chatRow is a chat's row: its name, a detail, and its button.
-func (u *ui) chatRow(name, detail string, btn *widget.Clickable, label string) layout.Widget {
-	return func(gtx C) D {
-		return u.row(gtx,
-			rigid(material.Body1(u.th, name+"  ").Layout),
-			grow(1, u.detail(detail)),
-			rigid(func(gtx C) D { return u.button(gtx, btn, label, true, false) }),
-		)
-	}
+// chatRow is a chat's row: its name in col, a detail, and its button.
+func (u *ui) chatRow(col *column, name, detail string, btn *widget.Clickable, label string) layout.Widget {
+	return u.detailRow(col, name, detail, func(gtx C) D { return u.button(gtx, btn, label, true, false) })
 }
 
 // senderRows are the export's names, each with what it may be taken as, the one chosen
@@ -375,13 +371,15 @@ func (u *ui) chatRow(name, detail string, btn *widget.Clickable, label string) l
 func (u *ui) senderRows() []layout.Widget {
 	v := &u.imports
 	rows := []layout.Widget{material.Subtitle1(u.th, "Who wrote it, in "+v.roomName).Layout}
+	var names, counts column
 	for i, s := range v.senders.Senders {
 		choices := u.senderChoices(i, s)
 		v.as[i] = sized(v.as[i], len(choices))
 		btns := v.as[i]
+		name := u.in(&names, material.Body1(u.th, s.Name+"  ").Layout)
+		count := u.in(&counts, u.detail(plural(s.Messages, "message")+"  "))
 		rows = append(rows, func(gtx C) D {
-			cells := []cell{rigid(material.Body1(u.th, s.Name+"  ").Layout),
-				rigid(u.detail(plural(s.Messages, "message") + "  "))}
+			cells := []cell{rigid(name), rigid(count)}
 			for j, m := range choices {
 				label := cmp.Or(m.Name(), "as written, no one's")
 				cells = append(cells, rigid(func(gtx C) D {

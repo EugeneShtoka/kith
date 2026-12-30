@@ -471,14 +471,9 @@ func (u *ui) networkRows() []layout.Widget {
 		if n.Detail != "" {
 			rows = append(rows, u.detail(n.Detail))
 		}
+		var names column
 		for j, acc := range n.Accounts {
-			rows = append(rows, func(gtx C) D {
-				return u.row(gtx,
-					rigid(material.Body1(u.th, acc.Name+"  ").Layout),
-					grow(1, u.detail(acc.Detail)),
-					rigid(func(gtx C) D { return u.button(gtx, &btns[j], "Sign in", true, false) }),
-				)
-			})
+			rows = append(rows, u.detailRow(&names, acc.Name, acc.Detail, func(gtx C) D { return u.button(gtx, &btns[j], "Sign in", true, false) }))
 		}
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx, layout.Rigid(func(gtx C) D { return u.button(gtx, &btns[len(btns)-1], "New account", true, false) }))
@@ -539,19 +534,21 @@ func (u *ui) askRows(r *loginRun) []layout.Widget {
 	if r.note != "" {
 		rows = append(rows, material.Body1(u.th, r.note).Layout)
 	}
+	var labels column
 	for i := range r.ask {
 		f := &r.ask[i]
 		label := f.Label
 		if f.Optional {
 			label += " (may be left empty)"
 		}
+		name := u.in(&labels, func(gtx C) D {
+			gtx.Constraints.Min.X = min(gtx.Dp(140), gtx.Constraints.Max.X)
+			return material.Body1(u.th, label).Layout(gtx)
+		})
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Dp(140)
-					return material.Body1(u.th, label).Layout(gtx)
-				}),
-				layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&r.fields[i], "").Layout) }),
+				layout.Rigid(name),
+				layout.Flexed(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&r.fields[i], "").Layout) })),
 			)
 		})
 		rows = append(rows, u.paragraphs(f.Help)...)
@@ -601,12 +598,14 @@ func (u *ui) signOutRows() []layout.Widget {
 	rows := []layout.Widget{func(gtx C) D {
 		return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, material.Subtitle1(u.th, "Signed in").Layout)
 	}}
+	var names column
 	for i := range accounts {
 		row := &accounts[i]
 		if a.asking != row.Space {
+			name := u.in(&names, material.Body1(u.th, row.Label).Layout)
 			rows = append(rows, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, material.Body1(u.th, row.Label).Layout),
+					layout.Flexed(1, name),
 					layout.Rigid(func(gtx C) D { return u.button(gtx, &a.outs[i], "Sign out", true, false) }),
 				)
 			})

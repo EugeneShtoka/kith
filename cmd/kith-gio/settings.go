@@ -551,10 +551,11 @@ func (u *ui) layoutSettings(ctx context.Context, gtx C) D {
 // settingRows are the page's sections, as the desktop's: reading, notifications,
 // writing, emoji, spelling and completion.
 func (u *ui) settingRows(p *settingsPage) []layout.Widget {
-	rows := []layout.Widget{u.section("Reading"), u.settingRow(p, "send_receipts")}
+	var emoji, spelling, completion column // a flag's label is its box's, in no column
+	rows := []layout.Widget{u.section("Reading"), u.settingRow(p, nil, "send_receipts")}
 	rows = append(rows, u.ruleRows(p)...)
-	rows = append(rows, u.settingRow(p, "unread_line"),
-		u.section("Notifications"), u.settingRow(p, "notifications"))
+	rows = append(rows, u.settingRow(p, nil, "unread_line"),
+		u.section("Notifications"), u.settingRow(p, nil, "notifications"))
 	if ruleChannels {
 		rows = append(rows, func(gtx C) D {
 			return u.row(gtx,
@@ -564,16 +565,16 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 			)
 		})
 	}
-	rows = append(rows, u.section("Writing"), u.settingRow(p, "markdown"), u.settingRow(p, "confirm_sms"), u.settingRow(p, "send_typing"),
-		u.section("Emoji"), u.settingRow(p, "skin_tone"), u.settingRow(p, "emoji_set"))
-	rows = append(rows, u.codeRows(p)...)
-	rows = append(rows, u.settingRow(p, "reactions_scope"))
+	rows = append(rows, u.section("Writing"), u.settingRow(p, nil, "markdown"), u.settingRow(p, nil, "confirm_sms"), u.settingRow(p, nil, "send_typing"),
+		u.section("Emoji"), u.settingRow(p, &emoji, "skin_tone"), u.settingRow(p, &emoji, "emoji_set"))
+	rows = append(rows, u.codeRows(p, &emoji)...)
+	rows = append(rows, u.settingRow(p, &emoji, "reactions_scope"))
 	rows = append(rows, u.paletteRows(p)...)
 	rows = append(append(rows,
 		u.section("Spelling"),
 		u.detail("Checked by kithd, with the dictionaries and your own words the terminal client uses."),
-		u.settingRow(p, "spell_underline"), u.settingRow(p, "rare_underline"), u.settingRow(p, "autocorrect"),
-		u.settingRow(p, "check_before_send"), u.settingRow(p, "rare_before_send"),
+		u.settingRow(p, &spelling, "spell_underline"), u.settingRow(p, &spelling, "rare_underline"), u.settingRow(p, &spelling, "autocorrect"),
+		u.settingRow(p, nil, "check_before_send"), u.settingRow(p, nil, "rare_before_send"),
 		func(gtx C) D {
 			return u.row(gtx,
 				rigid(func(gtx C) D { return u.button(gtx, &p.find, "Find dictionaries for what I write", !p.busy, false) }),
@@ -581,7 +582,7 @@ func (u *ui) settingRows(p *settingsPage) []layout.Widget {
 				grow(1, u.detail("reads every message kept here for its languages, and offers what they need")),
 			)
 		},
-		u.section("Completion"), u.settingRow(p, "complete"), u.settingRow(p, "complete_ghost"), u.settingRow(p, "complete_scope"),
+		u.section("Completion"), u.settingRow(p, nil, "complete"), u.settingRow(p, nil, "complete_ghost"), u.settingRow(p, &completion, "complete_scope"),
 	), slices.Concat(u.profileRows(), u.windowRows(p), u.themeRows(p), u.placeIconRows(p), u.bridgeRows(p), u.accountsRows(), u.devicesRows())...)
 	if picksFiles {
 		rows = append(rows, u.importRows()...)
@@ -620,6 +621,71 @@ type cell struct {
 
 func rigid(w layout.Widget) cell                { return cell{w: w} }
 func grow(weight float32, w layout.Widget) cell { return cell{w: w, weight: weight} }
+
+// column is one column of a category's rows, made anew each frame. A row joins it (with
+// ui.in) as the page's rows are listed, before any is drawn, so it is as wide as its
+// widest cell whether or not that one is scrolled into view.
+type column struct {
+	cells []layout.Widget
+	width int // 0 until a row of it is drawn
+}
+
+// A column grows to columnMax dp at most, a longer cell wrapping in it, and columnGap dp
+// follow it.
+const (
+	columnMax = 400
+	columnGap = 12
+)
+
+// in is w as a cell of col, so what follows it in each of col's rows starts at one x. A
+// phone's rows have no columns: there it is w alone.
+func (u *ui) in(col *column, w layout.Widget) layout.Widget {
+	if u.narrow {
+		return w
+	}
+	col.cells = append(col.cells, w)
+	return func(gtx C) D {
+		gtx.Constraints.Min.X = 0
+		if col.width == 0 {
+			mgtx := gtx.Disabled()
+			mgtx.Constraints.Max.X = gtx.Dp(columnMax)
+			for _, c := range col.cells {
+				m := op.Record(gtx.Ops)
+				col.width = max(col.width, c(mgtx).Size.X)
+				m.Stop() // measured, not drawn
+			}
+		}
+		gap := gtx.Dp(columnGap)
+		gtx.Constraints.Max.X = max(0, min(col.width, gtx.Constraints.Max.X-gap))
+		dims := w(gtx)
+		dims.Size.X = gtx.Constraints.Max.X + gap
+		return dims
+	}
+}
+
+// short keeps w, an input that fills the width it is given, to 320 dp of a wide window.
+func (u *ui) short(w layout.Widget) layout.Widget {
+	if u.narrow {
+		return w
+	}
+	return func(gtx C) D {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
+		gtx.Constraints.Min.X = min(gtx.Constraints.Min.X, gtx.Constraints.Max.X)
+		return w(gtx)
+	}
+}
+
+// detailRow is a row of a name in col, a detail and a control: the control beside the
+// name and the detail after it, or on a phone the detail on a line between them.
+func (u *ui) detailRow(col *column, name, detail string, control layout.Widget) layout.Widget {
+	label, about := u.in(col, material.Body1(u.th, name+"  ").Layout), u.detail(detail)
+	return func(gtx C) D {
+		if u.narrow {
+			return u.row(gtx, rigid(label), grow(1, about), rigid(control))
+		}
+		return u.row(gtx, rigid(label), rigid(control), rigid(layout.Spacer{Width: unit.Dp(columnGap)}.Layout), grow(1, about))
+	}
+}
 
 // row lays cells side by side, centered on one line; a phone's row wraps instead.
 func (u *ui) row(gtx C, cells ...cell) D {
@@ -686,8 +752,8 @@ func wrap(gtx C, cells []cell) D {
 }
 
 // settingRow is a flag's row (a click turns it) or a word's (a dropdown of its choices,
-// and what the one it holds means).
-func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
+// and what the one it holds means), its label in col.
+func (u *ui) settingRow(p *settingsPage, col *column, key string) layout.Widget {
 	s := deviceSettings[key]
 	value := s.get(p.read)
 	if s.choices == nil {
@@ -703,9 +769,10 @@ func (u *ui) settingRow(p *settingsPage, key string) layout.Widget {
 			on, what = i, c.what
 		}
 	}
+	label := u.in(col, material.Body1(u.th, s.label+"  ").Layout)
 	return func(gtx C) D {
 		cells := []cell{
-			rigid(material.Body1(u.th, s.label+"  ").Layout),
+			rigid(label),
 			rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop(key), btns, labels, on, !p.busy) }),
 		}
 		if what != "" {
@@ -728,17 +795,20 @@ func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
 		p.ruleSend, p.ruleDrop = make([][3]widget.Clickable, len(rules)), make([]widget.Clickable, len(rules))
 	}
 	rows := []layout.Widget{u.detail(deviceSettings["read_rules"].label + " (the narrowest that names a room or a sender decides there)")}
+	var places, does column
 	for i, r := range rules {
 		where, from := cmp.Or(r.Match, "any room"), "from anyone"
 		if r.Sender != "" {
 			from = "from " + r.Sender
 		}
+		label := u.in(&places, material.Body1(u.th, where+"  "+from).Layout)
+		send := u.in(&does, func(gtx C) D {
+			return u.sendButtons(gtx, p.drop(fmt.Sprint("rule ", i)), &p.ruleSend[i], sendOf(r), !p.busy)
+		})
 		rows = append(rows, func(gtx C) D {
 			return u.row(gtx,
-				grow(1, material.Body1(u.th, where+"  "+from).Layout),
-				rigid(func(gtx C) D {
-					return u.sendButtons(gtx, p.drop(fmt.Sprint("rule ", i)), &p.ruleSend[i], sendOf(r), !p.busy)
-				}),
+				grow(1, label),
+				rigid(send),
 				rigid(func(gtx C) D { return u.button(gtx, &p.ruleDrop[i], "Remove", !p.busy, false) }),
 			)
 		})
@@ -746,8 +816,8 @@ func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
 	return append(rows, func(gtx C) D {
 		gap := rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
 		return u.row(gtx,
-			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleMatch, "room ID, space:, tag: or place:").Layout) }), gap,
-			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.ruleSender, "sender ID (empty: anyone)").Layout) }), gap,
+			grow(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&p.ruleMatch, "room ID, space:, tag: or place:").Layout) })), gap,
+			grow(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&p.ruleSender, "sender ID (empty: anyone)").Layout) })), gap,
 			rigid(func(gtx C) D { return u.sendButtons(gtx, p.drop("rule new"), &p.ruleNewBtns, p.ruleNew, true) }),
 			rigid(func(gtx C) D { return u.button(gtx, &p.addRule, "Add rule", !p.busy, false) }),
 		)
@@ -756,7 +826,7 @@ func (u *ui) ruleRows(p *settingsPage) []layout.Widget {
 
 // codeRows are [display.emoji] extra: your own :shortcodes:, each with Remove; then a
 // new one's fields.
-func (u *ui) codeRows(p *settingsPage) []layout.Widget {
+func (u *ui) codeRows(p *settingsPage, col *column) []layout.Widget {
 	extra := p.read.Display.Emoji.Extra
 	codes := slices.Sorted(maps.Keys(extra))
 	if len(p.codeDrop) != len(codes) {
@@ -764,9 +834,10 @@ func (u *ui) codeRows(p *settingsPage) []layout.Widget {
 	}
 	rows := []layout.Widget{u.detail(deviceSettings["emoji_extra"].label)}
 	for i, name := range codes {
+		label := u.in(col, material.Body1(u.th, ":"+name+":  "+extra[name]).Layout)
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, material.Body1(u.th, ":"+name+":  "+extra[name]).Layout),
+				layout.Flexed(1, label),
 				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.codeDrop[i], "Remove", !p.busy, false) }),
 			)
 		})
@@ -774,8 +845,8 @@ func (u *ui) codeRows(p *settingsPage) []layout.Widget {
 	return append(rows, func(gtx C) D {
 		gap := rigid(layout.Spacer{Width: unit.Dp(6)}.Layout)
 		return u.row(gtx,
-			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.code, "shortcode").Layout) }), gap,
-			grow(1, func(gtx C) D { return u.field(gtx, u.editor(&p.glyph, "emoji").Layout) }), gap,
+			grow(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&p.code, "shortcode").Layout) })), gap,
+			grow(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&p.glyph, "emoji").Layout) })), gap,
 			rigid(func(gtx C) D { return u.button(gtx, &p.addCode, "Add shortcode", !p.busy, false) }),
 		)
 	})
@@ -801,7 +872,7 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 		},
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx C) D { return u.field(gtx, u.editor(&p.paletteNew, "emoji").Layout) }),
+				layout.Flexed(1, u.short(func(gtx C) D { return u.field(gtx, u.editor(&p.paletteNew, "emoji").Layout) })),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx C) D { return u.button(gtx, &p.addPalette, "Add", !p.busy, false) }),
 			)
@@ -814,6 +885,8 @@ func (u *ui) paletteRows(p *settingsPage) []layout.Widget {
 // where they are side by side, its columns.
 func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 	scale := u.scale.get().valid()
+	var col column
+	size := u.in(&col, material.Body1(u.th, "Text size  ").Layout)
 	rows := []layout.Widget{
 		u.section("This window"),
 		u.detail("Kept by this window alone, not in device.toml. ctrl+= and ctrl+- zoom it, ctrl+0 sets it back."),
@@ -828,13 +901,14 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 					on = i
 				}
 			}
-			return u.row(gtx, rigid(material.Body1(u.th, "Text size  ").Layout),
+			return u.row(gtx, rigid(size),
 				rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop("size"), p.sizes[:], labels, on, true) }))
 		},
 	}
 	if u.narrow {
 		return rows
 	}
+	list := u.in(&col, material.Body1(u.th, "Room list width  ").Layout)
 	return append(rows,
 		func(gtx C) D {
 			labels := make([]string, len(roomListWidths))
@@ -845,7 +919,7 @@ func (u *ui) windowRows(p *settingsPage) []layout.Widget {
 				}
 			}
 			on := slices.Index(roomListWidths[:], scale.RoomList)
-			return u.row(gtx, rigid(material.Body1(u.th, "Room list width  ").Layout),
+			return u.row(gtx, rigid(list),
 				rigid(func(gtx C) D { return u.layoutDropdown(gtx, p.drop("room list"), p.widths[:], labels, on, true) }))
 		},
 		func(gtx C) D {

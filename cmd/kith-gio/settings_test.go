@@ -18,6 +18,7 @@ import (
 	"gioui.org/widget/material"
 
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
 // settingsUI is a window whose device file holds device, the settings page open on it.
@@ -258,5 +259,67 @@ func TestTheNotificationsSwitchTurnsNotificationsEnabled(t *testing.T) {
 		if drawn != on {
 			t.Errorf("turned %v: the window goes by %v", on, drawn)
 		}
+	}
+}
+
+// labelsAt draws the page width wide and returns where each text on it starts, by text.
+func labelsAt(t *testing.T, u *ui, width int) map[string][]int {
+	t.Helper()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	var r input.Router
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(width, 20000)), Source: r.Source()}
+	u.layoutSettings(t.Context(), gtx)
+	r.Frame(gtx.Ops)
+	at := map[string][]int{}
+	nodes := r.AppendSemantics(nil)
+	for i := range nodes {
+		if d := &nodes[i].Desc; d.Label != "" {
+			at[d.Label] = append(at[d.Label], d.Bounds.Min.X)
+		}
+	}
+	return at
+}
+
+// On a wide window a category's controls start at one x, just after its widest label,
+// whatever the window's width; a narrower category's start at their own.
+func TestAWideWindowsControlsLineUpBesideTheirLabels(t *testing.T) {
+	u := settingsUI(t, `
+[display]
+skin_tone = "medium"
+[display.emoji]
+set = "standard"
+extra = { shrug = "🤷", a_much_longer_shortcode_than_that = "🎉" }
+[[display.read_rule]]
+match = "tag:Work"
+send = true
+[[display.read_rule]]
+match = "space:Family and everyone they know"
+`)
+	u.rail.rows = []domain.RailRow{{Key: "A", Label: "A"}, {Key: "B", Label: "A space with a long name"}}
+	at := labelsAt(t, u, 1600)
+	for text, n := range map[string]int{"Remove": 4, "Picture": 2} {
+		if len(at[text]) != n {
+			t.Fatalf("%d of %q drawn, want %d: %v", len(at[text]), text, n, at)
+		}
+	}
+	rules, codes, places := at["Remove"][:2], at["Remove"][2:], at["Picture"]
+	for what, xs := range map[string][]int{"rules": rules, "shortcodes": codes, "places": places} {
+		if xs[0] != xs[1] || xs[0] > 800 {
+			t.Errorf("the %s' controls start at %v, want one x beside the labels", what, xs)
+		}
+	}
+	// The section's dropdowns share its shortcodes' column.
+	for _, held := range []string{"medium ▾", "standard ▾"} {
+		if xs := at[held]; len(xs) != 1 || xs[0] != codes[0] {
+			t.Errorf("%q starts at %v, want %d", held, xs, codes[0])
+		}
+	}
+	if size, list := at["15 px (the default) ▾"], at["300 (the default) ▾"]; len(size) != 1 || len(list) != 1 || size[0] != list[0] || size[0] >= codes[0] {
+		t.Errorf("This window's controls start at %v and %v, want one x, its own", size, list)
+	}
+	if wider := labelsAt(t, u, 2400); !slices.Equal(wider["Remove"], at["Remove"]) || !slices.Equal(wider["Picture"], at["Picture"]) {
+		t.Errorf("a wider window moved the controls: %v, were %v", wider["Remove"], at["Remove"])
 	}
 }
