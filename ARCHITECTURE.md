@@ -160,6 +160,8 @@ internal/logging    → the one log format (slog text, levels, secret scrubbing,
         │              journal client, auto/journal/file target); imports only human
 internal/human      → values formatted for people: a duration as "1m 30s", not "1m0s";
         │              stdlib only, so logging and every layer may use it
+internal/keybind    → [keys], jumps, tags and command keys resolved by mode, and why a
+        │              binding is refused; for the clients that edit them
 internal/themespec  → the theme as data: presets and overrides as color strings,
         │              validated; what every binary's config check needs
 internal/theme      → the theme as styles: themespec's colors as lipgloss styles,

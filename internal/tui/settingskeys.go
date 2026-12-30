@@ -1,11 +1,10 @@
 package tui
 
 import (
-	"errors"
-	"slices"
 	"strings"
 
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/keybind"
 )
 
 // The Keys group: a row per key table, each opening its bindings, plus the
@@ -82,7 +81,7 @@ func keyBindingRows(t config.KeyTable) []setting {
 			help: "keys, comma-separated (k,up; g g for a sequence) — empty restores " + spellBinding(b.Default) + ", - binds nothing",
 			show: func(c config.Settings) string { v, _ := c.Device.Keys.Binding(path); return spellBinding(v) },
 			edit: func(c config.Settings) string { v, _ := c.Device.Keys.Binding(path); return v },
-			set:  func(c *config.Settings, v string) error { return setBinding(c, path, v) },
+			set:  func(c *config.Settings, v string) error { return keybind.Set(&c.Device, path, v) },
 		})
 	}
 	return rows
@@ -94,23 +93,4 @@ func spellBinding(v string) string {
 		return "none"
 	}
 	return v
-}
-
-// setBinding writes a binding, refusing one that adds a keymap problem (a clash, a
-// shadowed sequence, a key the terminal never reports) with its reason.
-func setBinding(c *config.Settings, path, value string) error {
-	before := keymapFor(c.Device).issues
-	if err := c.Device.Keys.SetBinding(path, value); err != nil {
-		return err //nolint:wrapcheck // config says what is wrong
-	}
-	var added []string
-	for _, issue := range keymapFor(c.Device).issues {
-		if !slices.Contains(before, issue) {
-			added = append(added, issue)
-		}
-	}
-	if len(added) > 0 {
-		return errors.New(strings.Join(added, "; "))
-	}
-	return nil
 }

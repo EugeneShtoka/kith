@@ -436,6 +436,16 @@ linters:
             - "$gostd"
             - "rsc.io/qr"
 
+        # The bindings resolved and their clash rules, for every client that edits them.
+        keybind-is-shared-by-the-clients:
+          files:
+            - "**/internal/keybind/**"
+          allow:
+            - "$gostd"
+            - "github.com/EugeneShtoka/kith/internal/config"
+            - "github.com/EugeneShtoka/kith/internal/domain"
+            - "github.com/EugeneShtoka/kith/internal/keybind"
+
         # Selectable rich text for the Gio window: Gio's text layout and nothing of kith's.
         seltext-is-a-leaf:
           files:
@@ -969,6 +979,7 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/emoji"
             - "github.com/EugeneShtoka/kith/internal/filedialog"
             - "github.com/EugeneShtoka/kith/internal/human"
+            - "github.com/EugeneShtoka/kith/internal/keybind"
             - "github.com/EugeneShtoka/kith/internal/keystore"
             - "github.com/EugeneShtoka/kith/internal/pairing"
             # The proxy, which a phone runs in the app's own process.
@@ -1185,6 +1196,7 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/focus"
             - "github.com/EugeneShtoka/kith/internal/logging"
             - "github.com/EugeneShtoka/kith/internal/human"
+            - "github.com/EugeneShtoka/kith/internal/keybind"
             - "github.com/EugeneShtoka/kith/internal/media"
             - "github.com/EugeneShtoka/kith/internal/notify"
             - "github.com/EugeneShtoka/kith/internal/phonebook"
