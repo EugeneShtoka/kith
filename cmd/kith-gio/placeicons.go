@@ -72,11 +72,12 @@ func (u *ui) placeIconRows(p *settingsPage) []layout.Widget {
 	if s.note != "" {
 		rows = append(rows, u.detail(s.note))
 	}
+	var names column
 	places := u.iconPlaces()
 	for i := range places {
 		place := &places[i]
 		r := s.row(place)
-		name := func(gtx C) D {
+		name := u.in(&names, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
 					return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
@@ -86,9 +87,9 @@ func (u *ui) placeIconRows(p *settingsPage) []layout.Widget {
 						return u.layoutIcon(gtx, place, 24)
 					})
 				}),
-				layout.Flexed(1, material.Body1(u.th, place.Label).Layout),
+				layout.Rigid(material.Body1(u.th, place.Label).Layout),
 			)
-		}
+		})
 		controls := []cell{
 			rigid(func(gtx C) D {
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(90), gtx.Dp(90)
