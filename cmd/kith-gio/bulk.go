@@ -158,10 +158,11 @@ func (u *ui) checkRow(gtx C, btn *widget.Clickable, on bool, label string) D {
 	return u.cardRow(gtx, btn, false, func(gtx C) D { return u.checked(gtx, on, material.Body1(u.th, label)) })
 }
 
-// bulkActions are what ⋮ offers on the selection.
+// bulkActions are what ⋮ offers on the selection; Names here is of one room or place.
 func (u *ui) bulkActions(b *bulk) []bulkAction {
+	names := bulkAction{"Names here", (*ui).namePicked}
 	if b.places {
-		return []bulkAction{
+		acts := []bulkAction{
 			{"Mark read", (*ui).markPicked},
 			{"Hide", (*ui).hidePlaces},
 			{"Mute", func(u *ui, ctx context.Context, b *bulk) { u.mutePicked(ctx, b, true, false) }},
@@ -170,8 +171,12 @@ func (u *ui) bulkActions(b *bulk) []bulkAction {
 			{"Unmute all rooms", func(u *ui, ctx context.Context, b *bulk) { u.mutePicked(ctx, b, false, true) }},
 			{"Leave", (*ui).leaveSpaces},
 		}
+		if len(b.rows) == 1 && !b.rows[domain.RailFallbackKey] {
+			acts = slices.Insert(acts, len(acts)-1, names)
+		}
+		return acts
 	}
-	return []bulkAction{
+	acts := []bulkAction{
 		{"Mark read", (*ui).markPicked},
 		{"Mark unread", (*ui).markPickedUnread},
 		{"Mute", func(u *ui, ctx context.Context, b *bulk) { u.mutePicked(ctx, b, true, false) }},
@@ -179,6 +184,10 @@ func (u *ui) bulkActions(b *bulk) []bulkAction {
 		{"Archive", (*ui).archiveRooms},
 		{"Leave", (*ui).leaveRooms},
 	}
+	if len(b.rooms) == 1 {
+		acts = slices.Insert(acts, len(acts)-1, names)
+	}
+	return acts
 }
 
 // bulkClicks takes the selection bar's, its menu's and the undo bar's taps.

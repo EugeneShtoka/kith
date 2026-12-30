@@ -371,5 +371,5 @@ func (u *ui) voterName(v domain.PollVoter) string {
 	if u.selves[v.ID] {
 		return "you"
 	}
-	return cmp.Or(v.KnownAs, v.Name, v.ID)
+	return cmp.Or(v.ShownAs, v.KnownAs, v.Name, v.ID)
 }

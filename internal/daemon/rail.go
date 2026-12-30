@@ -29,12 +29,14 @@ import (
 const railSettle = 50 * time.Millisecond
 
 // profileRail is what one profile's rail is built from besides the rooms: the places
-// its facts are judged with (setup.ProfileConfig), its rail's lists and labels, and
-// whether a badge counts messages (true) or notifications.
+// its facts are judged with (setup.ProfileConfig), its rail's lists and labels,
+// whether a badge counts messages (true) or notifications, and the name rules its rooms'
+// labels follow.
 type profileRail struct {
 	places domain.Places
 	spec   domain.RailSpec
 	local  bool
+	names  domain.NameRules
 }
 
 // profileRails is the config's profiles, and what each one's rail is built from by its
@@ -48,6 +50,10 @@ func profileRails(cfg config.Config) ([]domain.Profile, map[string]profileRail, 
 	if err != nil {
 		return nil, nil, err
 	}
+	names, err := setup.NameRules(cfg.Display)
+	if err != nil {
+		return nil, nil, err
+	}
 	out := make(map[string]profileRail, len(profiles))
 	for _, p := range profiles {
 		view := setup.ProfileConfig(cfg, p.Name)
@@ -56,6 +62,7 @@ func profileRails(cfg config.Config) ([]domain.Profile, map[string]profileRail, 
 			places: places,
 			spec:   setup.RailSpec(places.Tags, view.Display.Rail, view.Display.Names),
 			local:  source != config.UnreadNotifications,
+			names:  names,
 		}
 	}
 	return profiles, out, nil
@@ -310,7 +317,27 @@ func (s *server) buildRail(ctx context.Context, name string) (rail domain.Served
 	}
 	served := built.Served(cfg.spec, rooms)
 	served.PlaceHomes(places.Order)
+	nameRooms(served, cfg.names, in.rooms)
 	return served, wanted, nil
+}
+
+// nameRooms sets how each room's label shows by the name rule of its first home, or its own.
+func nameRooms(rail domain.ServedRail, names domain.NameRules, rooms []domain.Room) {
+	byID := make(map[string]*domain.Room, len(rooms))
+	for i := range rooms {
+		byID[string(rooms[i].ID)] = &rooms[i]
+	}
+	for i := range rail.Rooms {
+		served := &rail.Rooms[i]
+		room := byID[served.Facts.ID]
+		if room == nil {
+			continue
+		}
+		rule := names.In(domain.Scope{RoomID: served.Facts.ID, Space: served.Home, SpaceLabel: served.HomeLabel})
+		if own := room.DisplayName(); rule.ShapeRoom(own, room.Members) != own {
+			served.ShownAs = rule.ShapeRoom(own, room.Members)
+		}
+	}
 }
 
 // railRooms is each room of in as places judge it, its facts and its state (local: a

@@ -499,7 +499,7 @@ func withFirstNames(d config.Display, place string, on bool) []config.NameRule {
 	if on == d.FirstNameOnly {
 		rule.FirstNameOnly = nil
 	}
-	if rule.FirstNameOnly != nil || rule.Strip != "" {
+	if rule.FirstNameOnly != nil || rule.RoomNames != nil || rule.Strip != "" {
 		out = append(out, rule)
 	}
 	return out

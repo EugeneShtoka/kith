@@ -189,6 +189,7 @@ type NameRule struct {
 	// Strip is a regular expression removed from names (a bridge's suffix).
 	Strip         string `toml:"strip"`
 	FirstNameOnly *bool  `toml:"first_name_only"` // nil follows [display] first_name_only
+	RoomNames     *bool  `toml:"room_names"`      // nil follows [display] room_name_rules
 }
 
 // SpaceRule is one [[display.space_rule]]: how one place's room list is drawn.

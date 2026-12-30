@@ -49,7 +49,7 @@ var actions = []action{
 	{"focus_rail", true}, {"focus_rooms", true}, {"focus_timeline", true}, {"focus_composer", true},
 	{"focus_next", false}, {"focus_prev", false},
 	{"insert.send", true}, {"insert.attach", true}, {"insert.cancel", true}, {"spell.open_insert", true},
-	{"rail.mark_read", false},
+	{"rail.mark_read", false}, {"rail.edit", false},
 	{"rooms.mark_read", false}, {"rooms.mark_all_read", false}, {"rooms.mark_unread", false}, {"rooms.fold_threads", false},
 	{"rooms.name", false}, {"rooms.spaces", false}, {"rooms.person", false}, {"timeline.name", false}, {"timeline.person", false},
 	{"timeline.insert", false}, {"timeline.reply", false}, {"timeline.go_reply", false},
@@ -119,6 +119,9 @@ func (u *ui) focusedField(gtx C) any {
 	}
 	if u.prompting != nil {
 		fields = append(fields, &u.prompting.field)
+	}
+	if u.placeNames != nil {
+		fields = append(fields, &u.placeNames.strip)
 	}
 	if s := u.sameAs; s != nil {
 		fields = append(fields, &s.named, &s.color)
@@ -209,6 +212,11 @@ func (u *ui) card(ctx context.Context, gtx C) func(path string) bool {
 		return func(path string) bool { return u.browseHelp(path, u.keymap.count) }
 	case u.revisions != nil:
 		return func(path string) bool { return u.browseHistory(path, u.keymap.count) }
+	case u.placeNames != nil:
+		if u.prompting != nil || gtx.Focused(&u.placeNames.strip) {
+			return nil
+		}
+		return u.placeNamesKey
 	case u.filing != nil:
 		return func(path string) bool { return u.chooseFiling(ctx, path) }
 	case u.linking != nil:
@@ -299,6 +307,9 @@ func (u *ui) windowKey(ctx context.Context, path string) bool {
 func (u *ui) listKey(ctx context.Context, path string) bool {
 	if path == "rail.mark_read" {
 		return u.markRailRead(ctx)
+	}
+	if path == "rail.edit" {
+		return u.pane == paneRail && u.namePlace(ctx, u.rail.sel)
 	}
 	if u.pane != paneRooms || u.roomAt == "" {
 		return false
@@ -580,9 +591,9 @@ func (u *ui) senderKey(ctx context.Context, path string, m domain.Message) (ok, 
 		return false, true
 	}
 	if path == "timeline.name" {
-		u.samePerson(ctx, m.Sender, sender(m))
+		u.samePerson(ctx, m.Sender, knownAs(m))
 	} else {
-		u.openPerson(ctx, &v1.PersonCardRequest{Person: m.Sender}, sender(m))
+		u.openPerson(ctx, &v1.PersonCardRequest{Person: m.Sender}, knownAs(m))
 	}
 	return true, true
 }

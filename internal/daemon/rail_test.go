@@ -163,6 +163,15 @@ func (w *railWorld) fresh(cfg config.Config, name string) domain.ServedRail {
 	}
 	served := domain.BuildRail(spec, spaces, in).Served(spec, in)
 	served.PlaceHomes(places.Order)
+	names, _ := setup.NameRules(cfg.Display)
+	for i := range served.Rooms {
+		r := &served.Rooms[i]
+		at := slices.IndexFunc(rooms, func(room domain.Room) bool { return string(room.ID) == r.Facts.ID })
+		rule := names.In(domain.Scope{RoomID: r.Facts.ID, Space: r.Home, SpaceLabel: r.HomeLabel})
+		if own := rooms[at].DisplayName(); rule.ShapeRoom(own, rooms[at].Members) != own {
+			r.ShownAs = rule.ShapeRoom(own, rooms[at].Members)
+		}
+	}
 	return served
 }
 
@@ -224,7 +233,7 @@ func told(changes <-chan struct{}) int {
 // room was born.
 var (
 	railRooms = []domain.Room{
-		{ID: mx + "!a:x", Name: "Alpha"}, {ID: mx + "!b:x", Name: "Bravo", IsDirect: true},
+		{ID: mx + "!a:x", Name: "Alpha", Members: []string{"Alpha"}}, {ID: mx + "!b:x", Name: "Bravo", IsDirect: true},
 		{ID: "telegram:1/100", Name: "Tele"}, {ID: mx + "!s:x", Name: "Shared"},
 	}
 	railInvites = []domain.Room{
@@ -289,6 +298,10 @@ func railConfig(shape int, unread string) config.Config {
 		Profiles: []config.Profile{{Name: "first", Include: []string{"*"}}, p},
 		Telegram: config.Telegram{Archive: config.NetworkArchive{Follow: &yes}},
 	}
+	if shape%2 == 1 {
+		cfg.Display.NameRules = []config.NameRule{{Match: "space:Work", FirstNameOnly: &yes, Strip: "^Al"}, {Match: "tag:Quiet", RoomNames: new(false)}}
+		cfg.Display.FirstNameOnly = shape > 4
+	}
 	if shape%4 >= 2 {
 		cfg.Display.Names = []config.DisplayName{{Target: config.GroupTarget("Work"), Name: "Job"}}
 		cfg.Display.Priority = []string{"space:Bridge", "tag:Quiet"}
@@ -297,8 +310,8 @@ func railConfig(shape int, unread string) config.Config {
 }
 
 // The rail a profile is served is the rail a fresh build gives over any sequence of
-// changes to what it is built from: a reload (tags, rail lists, names, priority, what a
-// badge counts, the profile's archive and rail), rooms rewritten, spaces refreshed,
+// changes to what it is built from: a reload (tags, rail lists, names, name rules,
+// priority, what a badge counts, the profile's archive and rail), rooms rewritten, spaces refreshed,
 // invitations coming and going, a filter's move and a release, a network archiving a room,
 // unread counts and drafts, a canonical parent found, a Rail racing a reload, and changes
 // that change nothing. After each, CHANGE_RAIL is told exactly when the rail differs from
@@ -353,7 +366,9 @@ func walkRail(t *testing.T, seed uint64, steps int) {
 			log = append(log, "unread counts "+cfg.Display.Unread)
 		case 2:
 			rooms := slices.Clone(railRooms)
-			rooms[rng.IntN(len(rooms))].Name = []string{"Alpha", "Bravo", "Renamed"}[rng.IntN(3)]
+			renamed := &rooms[rng.IntN(len(rooms))]
+			renamed.Name = []string{"Alpha", "Bravo", "Renamed", "Dana Levi"}[rng.IntN(4)]
+			renamed.Members = []string{renamed.Name}
 			if rng.IntN(3) == 0 {
 				rooms = rooms[:len(rooms)-1]
 			}
@@ -705,6 +720,47 @@ func TestTheRailAsksForAParentOnlyWhereItDecides(t *testing.T) {
 		}
 		if !maps.Equal(asks, want) {
 			t.Errorf("exclusive %v: asked %v, want %v", exclusive, asks, want)
+		}
+	}
+}
+
+// A room named after people is served its name as its place's name rule shows it, and
+// follows a rule at once: its clients are told.
+func TestARoomsLabelFollowsItsPlacesNameRule(t *testing.T) {
+	t.Parallel()
+	w := newRailWorld()
+	rooms := []domain.Room{
+		{ID: mx + "!dana:x", Name: "Dana Levi", Members: []string{"Dana Levi"}},
+		{ID: mx + "!title:x", Name: "Dana Levi's team", Members: []string{"Dana Levi"}},
+	}
+	w.set(rooms, []domain.Space{{ID: mx + "!w:x", Name: "Work", Children: []domain.RoomID{rooms[0].ID, rooms[1].ID}}}, nil)
+	h, n := serveRailWorld(t, w)
+	client := h.client()
+	go func() { _ = client.Start(t.Context()) }()
+	defer client.Stop()
+	h.waitAttached(1)
+	changes := railChanges(t, client)
+
+	on, off := true, false
+	for _, tc := range []struct {
+		name  string
+		rules []config.NameRule
+		want  string
+	}{
+		{"no rule", nil, ""},
+		{"first names in Work", []config.NameRule{{Match: "space:Work", FirstNameOnly: &on}}, "Dana"},
+		{"not in its room names", []config.NameRule{{Match: "space:Work", FirstNameOnly: &on, RoomNames: &off}}, ""},
+		{"the room's own rule wins", []config.NameRule{{Match: "space:Work", FirstNameOnly: &on, RoomNames: &off}, {Match: string(rooms[0].ID), Strip: " Levi$"}}, "Dana"},
+	} {
+		told(changes)
+		cfg := config.Config{Profiles: []config.Profile{{Name: "first", Include: []string{"*"}}}, Display: config.Display{NameRules: tc.rules}}
+		mustReload(t, n, cfg)
+		served := servedOnce(t, client, w.fresh(cfg, "first"), tc.name)
+		if got := []string{served.Rooms[0].ShownAs, served.Rooms[1].ShownAs}; got[0] != tc.want || got[1] != "" {
+			t.Errorf("%s: served %q, want %q and the title as it is", tc.name, got, tc.want)
+		}
+		if tc.rules != nil && told(changes) == 0 {
+			t.Errorf("%s: its clients were not told", tc.name)
 		}
 	}
 }

@@ -171,9 +171,13 @@ func (s shaper) scope(room domain.RoomID, home, sender string) domain.Scope {
 	return domain.Scope{RoomID: string(room), Space: home, SpaceLabel: s.order.Label(home), Sender: sender}
 }
 
-// firstOnlyIn reports whether room, in home, shows first names only.
-func (s shaper) firstOnlyIn(room domain.RoomID, home string) bool {
-	return s.rules.In(s.scope(room, home, "")).FirstOnly()
+// label is a direct chat's label as its rule shows it, where the rule shapes room names.
+func (s shaper) label(room domain.RoomID, home, name string) string {
+	rule := s.rules.In(s.scope(room, home, ""))
+	if !rule.ShapesRooms() {
+		return name
+	}
+	return rule.Shape(name)
 }
 
 // shaping is the shaper in force.

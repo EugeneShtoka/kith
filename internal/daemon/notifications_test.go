@@ -967,6 +967,26 @@ func TestNotificationsNamePeopleAsTheTimelineDoes(t *testing.T) {
 	}
 }
 
+// A direct chat's label follows its place's name rule, unless the rule leaves room names.
+func TestANotificationsRoomFollowsTheNameRule(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		rule config.NameRule
+		want string
+	}{
+		{config.NameRule{Match: string(dmRoom), Strip: "^."}, dmName[1:]},
+		{config.NameRule{Match: string(dmRoom), Strip: "^.", RoomNames: new(false)}, dmName},
+	} {
+		cfg := notifsOn("all")
+		cfg.Display.NameRules = []config.NameRule{tc.rule}
+		n, rec, _ := notifier(t, cfg)
+		n.Deliver(context.Background(), msg(dmRoom, alice, "hi"))
+		if sent := rec.all(); len(sent) != 1 || sent[0].Room != tc.want {
+			t.Errorf("%+v: sent %+v, want one from %q", tc.rule, sent, tc.want)
+		}
+	}
+}
+
 // Mentions and senders are named as the room's member list names them now.
 func TestANotificationNamesPeopleAsTheRoomNamesThemNow(t *testing.T) {
 	t.Parallel()

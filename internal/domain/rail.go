@@ -117,6 +117,9 @@ type ServedRoom struct {
 	Silenced bool
 	// Name is the name you gave it ([[display.name]]); empty for none.
 	Name string
+	// ShownAs is its own name as its place's name rule shows it (NameRule.ShapeRoom);
+	// empty where the rule leaves it.
+	ShownAs string
 	// Home is its first home as rules naming a place read it (Scope.Space): a space's
 	// name or tag:<name>, "" for none; HomeLabel is that home's rail label when renamed.
 	Home, HomeLabel string

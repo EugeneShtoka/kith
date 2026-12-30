@@ -94,29 +94,27 @@ func (u *ui) layoutTyping(gtx C) D {
 	if time.Since(u.noteAt) < 2*time.Second && u.note != "" {
 		line = u.note
 	} else if names := u.typing[u.current]; len(names) > 0 {
-		shown := make([]string, len(names))
-		for i, id := range names {
-			shown[i] = u.nameOf(id)
-		}
 		verb := " is typing…"
-		if len(shown) > 1 {
+		if len(names) > 1 {
 			verb = " are typing…"
 		}
-		line = strings.Join(shown, ", ") + verb
+		line = strings.Join(names, ", ") + verb
 	}
 	l := material.Caption(u.th, line)
 	l.Color = u.pal.muted
 	return layout.Inset{Left: unit.Dp(16), Top: unit.Dp(2)}.Layout(gtx, l.Layout)
 }
 
-// nameOf is id's name as the open room's messages give it, else id.
-func (u *ui) nameOf(id string) string {
-	for i := len(u.timeline.msgs) - 1; i >= 0; i-- {
-		if m := &u.timeline.msgs[i]; m.Sender == id && m.SenderName != "" {
-			return m.SenderName
+// typists names who a says is typing, as their room's name rule shows them, else as the
+// network knows them.
+func typists(a domain.Activity) []string {
+	out := slices.Clone(a.Typing)
+	for i := range out {
+		if i < len(a.TypingShownAs) && a.TypingShownAs[i] != "" {
+			out[i] = a.TypingShownAs[i]
 		}
 	}
-	return id
+	return out
 }
 
 // --- Replies ---

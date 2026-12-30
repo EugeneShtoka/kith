@@ -62,12 +62,10 @@ type Notifications struct {
 	limit        notify.Limit
 	rules        []notify.Rule
 	clock        domain.Clock // how a notification writes its {date} and {time}
-	// shape shows names by the name rules; roomRules is whether a direct chat's label
-	// is shaped too.
-	shape     shaper
-	roomRules bool
-	temps     notify.Temps
-	autocopy  domain.AutoCopy
+	// shape shows names by the name rules, a direct chat's label among them.
+	shape    shaper
+	temps    notify.Temps
+	autocopy domain.AutoCopy
 	// profiles are the [[profile]]s: each notification is published to every one
 	// holding its room.
 	profiles []domain.Profile
@@ -352,7 +350,6 @@ func (n *Notifications) Reload(cfg config.Config) error {
 	n.rules, n.limit, n.clock = rules, limit, clock
 	n.profiles, n.profileRails = profiles, rails
 	n.shape = newShaper(cfg, nil)
-	n.roomRules = cfg.Display.ApplyRoomNameRules()
 	n.keep, n.keepRules = keep, keepRules
 	n.useMedia(cfg.Storage)
 	n.autocopy = autocopy
@@ -851,12 +848,12 @@ func (n *Notifications) decide(ctx context.Context, msg domain.Message, scope no
 	space := domain.HomeLabel(home)
 	var once lazyDirectory // read only when someone is to be named
 	n.mu.Lock()
-	shape, roomRules := n.shape, n.roomRules
+	shape := n.shape
 	n.mu.Unlock()
 	name := n.namer(ctx, &once, shape, msg.RoomID, home)
 	room := n.byNumber(ctx, &once, facts.Name)
-	if roomRules && facts.Direct && shape.firstOnlyIn(msg.RoomID, home) {
-		room = domain.FirstName(room)
+	if facts.Direct {
+		room = shape.label(msg.RoomID, home, room)
 	}
 	// NotifyBody keeps what the sender covered up covered.
 	body, _ := domain.ResolveMentions(msg.NotifyBody(), msg.Mentions, func(mn domain.Mention, words string) string {

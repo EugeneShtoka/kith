@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"image"
 	"strings"
@@ -79,12 +80,10 @@ func (p *prompt) taken() string {
 }
 
 // roomName is room as the rail names it: the name you gave it ([[display.name]]), else
-// its own.
+// its own as its place's name rule shows it.
 func (u *ui) roomName(room domain.Room) string {
-	if served := u.rail.served[room.ID]; served.Name != "" {
-		return served.Name
-	}
-	return room.DisplayName()
+	served := u.rail.served[room.ID]
+	return cmp.Or(served.Name, served.ShownAs, room.DisplayName())
 }
 
 // nameRoom asks for a name of your own for room, starting from the one it shows.

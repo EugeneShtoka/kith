@@ -24,7 +24,8 @@ kithd on another machine, joined the way `kith join` joins a laptop
   text or a link, open a link, vote, view, play or save its file, open or start a thread,
   its edit history, and on your own, edit and delete. **Hold a room's row** to select
   it, mark it read or unread, name it, file it into a space or tag, or open the person's
-  card in a direct chat; **hold a place** along the bottom to select it or mark it read.
+  card in a direct chat; **hold a place** along the bottom to select it, mark it read or set how
+  names show there (**Names here**, on a room's sheet too).
 - **Select** turns on checkboxes: tap more rooms (or places), then **⋮** acts on them
   all. Rooms: mark read, mark unread, mute, unmute, archive (into their network's
   archive tag, `[telegram.archive] tag` and the like, else Archived) and leave. Places:

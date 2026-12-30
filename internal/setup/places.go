@@ -283,9 +283,9 @@ func HomeNamer(d config.Display, home string) func(entry string) bool {
 // NameRules builds [display] first_name_only and its [[display.name_rule]]s, refusing
 // a strip that is no regular expression and a fixed name for no one in particular.
 func NameRules(d config.Display) (domain.NameRules, error) {
-	out := domain.NameRules{FirstNameOnly: d.FirstNameOnly, Rules: make([]domain.NameRule, 0, len(d.NameRules))}
+	out := domain.NameRules{FirstNameOnly: d.FirstNameOnly, RoomNames: d.RoomNameRules, Rules: make([]domain.NameRule, 0, len(d.NameRules))}
 	for i, r := range d.NameRules {
-		rule := domain.NameRule{Match: r.Match, Sender: r.Sender, Name: r.Name, FirstNameOnly: r.FirstNameOnly}
+		rule := domain.NameRule{Match: r.Match, Sender: r.Sender, Name: r.Name, FirstNameOnly: r.FirstNameOnly, RoomNames: r.RoomNames}
 		if r.Name != "" && strings.TrimSpace(r.Sender) == "" {
 			return domain.NameRules{}, fmt.Errorf("display.name_rule[%d]: a name needs the sender it is for", i)
 		}

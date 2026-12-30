@@ -12,7 +12,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -713,65 +712,7 @@ func (m Model) labeled(room domain.Room, rule nameRule) string {
 	if alias, ok := m.prefs.roomAliases[room.ID]; ok {
 		return alias
 	}
-	name := m.byNumber(room.DisplayName())
-	if short, ok := rule.within(name, room.Members); ok {
-		return short
-	}
-	return name
-}
-
-// shortenByMembers first-names each member within the name, only if the name is entirely member
-// names plus list punctuation. Longest members match first so overlapping names are not
-// partially replaced.
-func shortenByMembers(name string, members []string) (string, bool) {
-	ordered := append([]string(nil), members...)
-	sort.Slice(ordered, func(i, j int) bool { return len(ordered[i]) > len(ordered[j]) })
-
-	shortened, residue, matched := name, name, false
-	for _, mem := range ordered {
-		if mem == "" || !strings.Contains(residue, mem) {
-			continue
-		}
-		matched = true
-		shortened = strings.Replace(shortened, mem, firstName(mem), 1)
-		residue = strings.Replace(residue, mem, "", 1)
-	}
-	if !matched || peopleNameResidue(residue) != "" {
-		return name, false
-	}
-	return shortened, true
-}
-
-// peopleNameResidue is what remains after removing member names and list punctuation (",",
-// "and", "N others"); non-empty means the name is a title.
-func peopleNameResidue(s string) string {
-	fields := strings.Fields(strings.ReplaceAll(s, ",", " "))
-	kept := make([]string, 0, len(fields))
-	for i := 0; i < len(fields); i++ {
-		if fields[i] == "and" {
-			continue
-		}
-		// Drop a trailing "N others"/"N other" count from FormatHeroes.
-		if isAllDigits(fields[i]) && i+1 < len(fields) &&
-			(fields[i+1] == "others" || fields[i+1] == "other") {
-			i++
-			continue
-		}
-		kept = append(kept, fields[i])
-	}
-	return strings.Join(kept, " ")
-}
-
-func isAllDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
+	return rule.rule.ShapeRoom(m.byNumber(room.DisplayName()), room.Members)
 }
 
 // Init renders from the cache, starts background refreshes and the sync streams.

@@ -3172,8 +3172,11 @@ type RailRoom struct {
 	Name string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
 	// home is its first home, as rules naming a place read it: a space's name or
 	// tag:<name>, "" for none; home_label is that home's rail label when renamed.
-	Home          string `protobuf:"bytes,6,opt,name=home,proto3" json:"home,omitempty"`
-	HomeLabel     string `protobuf:"bytes,7,opt,name=home_label,json=homeLabel,proto3" json:"home_label,omitempty"`
+	Home      string `protobuf:"bytes,6,opt,name=home,proto3" json:"home,omitempty"`
+	HomeLabel string `protobuf:"bytes,7,opt,name=home_label,json=homeLabel,proto3" json:"home_label,omitempty"`
+	// shown_as is its own name as its place's name rule shows it, where name is empty;
+	// empty where the rule leaves it.
+	ShownAs       string `protobuf:"bytes,8,opt,name=shown_as,json=shownAs,proto3" json:"shown_as,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3253,6 +3256,13 @@ func (x *RailRoom) GetHome() string {
 func (x *RailRoom) GetHomeLabel() string {
 	if x != nil {
 		return x.HomeLabel
+	}
+	return ""
+}
+
+func (x *RailRoom) GetShownAs() string {
+	if x != nil {
+		return x.ShownAs
 	}
 	return ""
 }
@@ -23058,7 +23068,7 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\tsep_after\x18\v \x01(\bR\bsepAfter\x12\x14\n" +
 	"\x05rooms\x18\f \x03(\tR\x05rooms\x12\x12\n" +
 	"\x04icon\x18\r \x01(\tR\x04icon\x12\x16\n" +
-	"\x06drafts\x18\x0e \x01(\bR\x06drafts\"\xc0\x01\n" +
+	"\x06drafts\x18\x0e \x01(\bR\x06drafts\"\xdb\x01\n" +
 	"\bRailRoom\x12+\n" +
 	"\x05facts\x18\x01 \x01(\v2\x15.backend.v1.RoomFactsR\x05facts\x12\x0e\n" +
 	"\x02in\x18\x02 \x03(\tR\x02in\x12\x14\n" +
@@ -23067,7 +23077,8 @@ const file_backend_v1_services_proto_rawDesc = "" +
 	"\x04name\x18\x05 \x01(\tR\x04name\x12\x12\n" +
 	"\x04home\x18\x06 \x01(\tR\x04home\x12\x1d\n" +
 	"\n" +
-	"home_label\x18\a \x01(\tR\thomeLabel\"G\n" +
+	"home_label\x18\a \x01(\tR\thomeLabel\x12\x19\n" +
+	"\bshown_as\x18\b \x01(\tR\ashownAs\"G\n" +
 	"\x11AddToSpaceRequest\x12\x19\n" +
 	"\bspace_id\x18\x01 \x01(\tR\aspaceId\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\"\x14\n" +

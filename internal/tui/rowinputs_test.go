@@ -44,7 +44,6 @@ var rowReads = map[string]string{
 	"timeline.layout.rtl":        "derivedKey.rtl (mirrored)",
 	// Set only by applySettings, which bumps conf.rev (derivedKey.cfg).
 	"theme":             "derivedKey.cfg",
-	"prefs.display":     "derivedKey.cfg",
 	"prefs.names":       "derivedKey.cfg",
 	"prefs.device":      "derivedKey.cfg",
 	"prefs.roomAliases": "derivedKey.cfg",

@@ -109,8 +109,8 @@ type ui struct {
 	inset image.Point
 
 	last           map[domain.RoomID]time.Time // each room's newest message, the list's order
-	typing         map[domain.RoomID][]string
-	note           string // a short word on what was just done ("Copied"), shown a moment
+	typing         map[domain.RoomID][]string  // who is typing in each, by name
+	note           string                      // a short word on what was just done ("Copied"), shown a moment
 	noteAt         time.Time
 	viewing        *paint.ImageOp // the image shown over the window; nil for none
 	threadComposer widget.Editor
@@ -172,6 +172,8 @@ type ui struct {
 	pasteText   *widget.Editor       // the field to paste the clipboard's text into next frame
 	dropTag     int                  // the main composer's drop target; its address is the tag
 	filing      *filingView          // the filing card, nil when closed
+	placeNames  *placeNames          // the Names here card, nil when closed
+	nameReads   int                  // reads of names shown differently begun; only the newest is taken
 	people      *peopleList          // the People list, nil when closed
 	going       *goToView            // Go to, nil when closed
 	settings    *settingsPage        // the settings page, in the panes' place; nil when closed
@@ -709,7 +711,7 @@ func (u *ui) follow(ctx context.Context) {
 			u.changed(ctx, c)
 		case a := <-b.Activity():
 			u.mu.Lock()
-			u.typing[a.RoomID] = a.Typing
+			u.typing[a.RoomID] = typists(a)
 			u.mu.Unlock()
 			u.w.Invalidate()
 		case r := <-b.Reactions():
@@ -751,6 +753,8 @@ func (u *ui) changed(ctx context.Context, c domain.Change) {
 		}
 	case domain.ChangeRail:
 		go u.loadRail(ctx)
+	case domain.ChangeNames:
+		go u.renamed(ctx)
 	case domain.ChangeAccounts:
 		go u.readLink(ctx) // a bridge took an account over, or gave it back
 	case domain.ChangeDrafts:
@@ -797,9 +801,12 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 			u.profiles.names = append(u.profiles.names, p.Name)
 		}
 	}
-	page := u.settings
+	page, names := u.settings, u.placeNames
 	u.mu.Unlock()
 	u.w.Invalidate()
+	if names != nil {
+		go u.readPlaceNames(ctx, names)
+	}
 	if page != nil {
 		go u.readBridge(ctx, page)
 	}
@@ -1066,6 +1073,9 @@ func (u *ui) layoutCards(ctx context.Context, gtx C) {
 	}
 	if u.revisions != nil {
 		u.layoutHistory(gtx)
+	}
+	if u.placeNames != nil {
+		u.layoutPlaceNames(ctx, gtx) // under the prompt it asks a person's name with
 	}
 	if u.prompting != nil {
 		u.layoutPrompt(gtx)
@@ -1740,7 +1750,7 @@ func (u *ui) threadSummaries(ctx context.Context, gtx C, t *timeline, m domain.M
 			if th.Count != 1 {
 				replies = fmt.Sprintf("%d replies", th.Count)
 			}
-			l := material.Caption(u.th, replies+" · "+th.LatestSenderName)
+			l := material.Caption(u.th, replies+" · "+cmp.Or(th.LatestSenderShownAs, th.LatestSenderKnownAs, th.LatestSenderName))
 			l.Color, l.Font.Weight = u.pal.link, font.Bold
 			return layout.Inset{Top: unit.Dp(2)}.Layout(gtx, func(gtx C) D { return btn.Layout(gtx, l.Layout) })
 		}))
@@ -2431,12 +2441,11 @@ func (u *ui) submit(ctx context.Context, ed *widget.Editor, root domain.EventID)
 	go u.send(ctx, u.current, draft)
 }
 
-func sender(m domain.Message) string {
-	if m.SenderName != "" {
-		return m.SenderName
-	}
-	return m.Sender
-}
+// sender is m's sender as its place's name rule shows them.
+func sender(m domain.Message) string { return cmp.Or(m.SenderShownAs, knownAs(m)) }
+
+// knownAs is m's sender's whole name, as kithd gives it, else the network's, else their ID.
+func knownAs(m domain.Message) string { return cmp.Or(m.SenderKnownAs, m.SenderName, m.Sender) }
 
 func text(m domain.Message) string {
 	switch {
