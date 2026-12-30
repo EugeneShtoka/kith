@@ -31,6 +31,7 @@ import type { Asks } from "./pairings";
 import { type Relay, startRelay } from "./relay";
 import { fontSizeCSS, ScaleStore, zoomed, zoomKey } from "./scale";
 import { appFile, csp, devCSP } from "./serve";
+import { SignIns } from "./signin";
 
 // Standard and secure, so the window is an origin of its own and loads modules; and the
 // window's pictures, which main answers from kithd (kith-media:).
@@ -44,6 +45,7 @@ protocol.registerSchemesAsPrivileged([
 app.setPath("userData", path.join(app.getPath("appData"), "kith-desktop"));
 
 let window: BrowserWindow | undefined;
+const signIns = new SignIns();
 
 /** How long a closing window has to write its drafts (they wait two seconds at most). */
 const closeWait = 2500;
@@ -57,9 +59,12 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
   app.on("web-contents-created", (_event, contents) => {
-    // The window never leaves its page, and opens no other.
+    // The window never leaves its page, and opens no other; a sign-in window goes where
+    // the sign-in leads.
     contents.on("will-navigate", (event) => {
-      event.preventDefault();
+      if (!signIns.mayGo(contents, event.url)) {
+        event.preventDefault();
+      }
     });
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
   });
@@ -107,6 +112,7 @@ async function start(): Promise<void> {
     },
     asks,
     rejoin,
+    signIns,
   );
 
   serveApp();
@@ -123,6 +129,7 @@ async function start(): Promise<void> {
   ipcMain.handle(channels.copy, (event, text: unknown) =>
     fromTheWindow(event.senderFrame) && typeof text === "string" ? clipboard.writeText(text) : undefined,
   );
+  ipcMain.handle(channels.answerFromPage, (event, login: unknown) => gate.answerFromPage(event.senderFrame, login));
   // Links come from senders: only the web's go to the browser, as they are.
   ipcMain.handle(channels.open, async (event, url: unknown, stay: unknown) => {
     if (!fromTheWindow(event.senderFrame) || typeof url !== "string" || !openable(url)) {

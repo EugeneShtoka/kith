@@ -38,6 +38,8 @@ export const channels = {
   themeMode: "kith:theme-mode",
   /** Text the window copies (a message's, a link): (text). */
   copy: "kith:copy",
+  /** Answering a login's step from the page it names, in a window of main's: (login), answered with a PageAnswer. */
+  answerFromPage: "kith:answer-from-page",
   /** A web link to open in the browser: (url, stay), answered with whether it went. */
   open: "kith:open",
 } as const;
@@ -76,6 +78,12 @@ export interface ChatChosen {
 export interface Sent {
   kept: boolean;
 }
+
+/**
+ * A login's step answered from its page: kithd's response in protobuf binary, or why the
+ * page gave no answer (its window closed), the step still to answer.
+ */
+export type PageAnswer = { response: Uint8Array } | { problem: string };
 
 /** What a stream's port carries, in order. */
 export type StreamEvent =
@@ -154,6 +162,11 @@ export interface KithBridge {
   themeMode(mode: ThemeMode): void;
   /** Puts text on the clipboard, which the window holds none of. */
   copy(text: string): Promise<void>;
+  /**
+   * Answers a login's step from the page it names: main opens it in a window of its own
+   * and hands kithd the answer, which this window is never given.
+   */
+  answerFromPage(login: string): Promise<PageAnswer>;
   /**
    * Opens an http or https link in the browser, the window brought forward again after
    * where stay; resolves to whether it went (any other link is refused).

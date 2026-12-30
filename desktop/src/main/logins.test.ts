@@ -9,12 +9,14 @@ import { LoginRefused, Logins, type Ticket } from "./logins";
 const backend = BackendService.method;
 
 /** The kinds of step kithd answers with; "gone" is a login kithd ended (another client began it again). */
-type Kind = "ask" | "qr" | "configure" | "done" | "gone";
+type Kind = "ask" | "page" | "qr" | "configure" | "done" | "gone";
 
 function stepOf(login: string, kind: Kind): LoginStep {
   switch (kind) {
     case "ask":
       return create(LoginStepSchema, { login, ask: [{ key: "code", label: "Code", secret: true }] });
+    case "page":
+      return create(LoginStepSchema, { login, ask: [{ key: "code", page: { at: `https://${login}.test` } }] });
     case "qr":
       return create(LoginStepSchema, { login, qr: "2@x", instead: "with a code instead" });
     case "configure":
@@ -29,6 +31,7 @@ function stepOf(login: string, kind: Kind): LoginStep {
 type Event =
   | { kind: "begin" }
   | { kind: "answer"; login: number; values: boolean }
+  | { kind: "page"; login: number }
   | { kind: "cancel"; login: number }
   | { kind: "instead"; login: number }
   | { kind: "write"; login: number }
@@ -39,19 +42,20 @@ type Event =
 const event: fc.Arbitrary<Event> = fc.oneof(
   fc.constant({ kind: "begin" as const }),
   fc.record({ kind: fc.constant("answer" as const), login: fc.nat(3), values: fc.boolean() }),
+  fc.record({ kind: fc.constant("page" as const), login: fc.nat(3) }),
   fc.record({ kind: fc.constant("cancel" as const), login: fc.nat(3) }),
   fc.record({ kind: fc.constant("instead" as const), login: fc.nat(3) }),
   fc.record({ kind: fc.constant("write" as const), login: fc.nat(3) }),
   fc.record({
     kind: fc.constant("reply" as const),
     pick: fc.nat(),
-    step: fc.constantFrom<Kind>("ask", "qr", "configure", "done"),
+    step: fc.constantFrom<Kind>("ask", "page", "qr", "configure", "done"),
     fail: fc.boolean(),
   }),
   fc.record({
     kind: fc.constant("reply" as const),
     pick: fc.nat(),
-    step: fc.constantFrom<Kind>("ask", "qr", "configure"),
+    step: fc.constantFrom<Kind>("ask", "page", "qr", "configure"),
     fail: fc.constant(false),
   }),
   fc.record({ kind: fc.constant("supersede" as const), login: fc.nat(3) }),
@@ -68,8 +72,9 @@ describe("the logins the window leads", () => {
   // Whatever the window asks, in whatever order kithd answers: no call of a login gets
   // past the gate unless the window leads it now (begun in this load, not canceled, not
   // ended as far as main heard); a step gets one answer at a time and its account one
-  // write; and no login the window began is left running in kithd once nobody leads it
-  // (the window reloaded, or closed).
+  // write; no login the window began is left running in kithd once nobody leads it
+  // (the window reloaded, or closed); and each one it stops leading is said to be left, so
+  // what was signed in to for it goes.
   it("admit only the window's own live logins, and leave none running", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(event, { maxLength: 50, size: "max" }), async (events) => {
@@ -77,10 +82,15 @@ describe("the logins the window leads", () => {
         const dead = new Set<string>(); // ended, as main heard it, or canceled, or of an earlier load
         let load = 0;
         let n = 0;
-        const logins = new Logins((login) => {
-          live.delete(login);
-          return Promise.resolve();
-        });
+        const led = new Set<string>(); // begun in the load it was answered in, not done at once
+        const left = new Set<string>();
+        const logins = new Logins(
+          (login) => {
+            live.delete(login);
+            return Promise.resolve();
+          },
+          (login) => left.add(login),
+        );
         const flying: Flying[] = [];
         const answering = new Set<string>();
         const writing = new Set<string>();
@@ -115,6 +125,20 @@ describe("the logins the window leads", () => {
                 answering.add(login);
                 flying.push({ ticket: t, login });
               }
+              break;
+            }
+            case "page": {
+              const login = named(e.login);
+              try {
+                expect(logins.page(login).page.at).toBe(`https://${login}.test`);
+              } catch (err) {
+                if (!(err instanceof LoginRefused)) {
+                  throw err;
+                }
+                break;
+              }
+              expect(dead.has(login), `${login}'s page, which the window no longer leads`).toBe(false);
+              expect(answering.has(login), `${login}'s page, its step answered already`).toBe(false);
               break;
             }
             case "cancel": {
@@ -164,6 +188,8 @@ describe("the logins the window leads", () => {
                 }
                 if (f.ticket.load !== load || e.step === "done") {
                   dead.add(login);
+                } else {
+                  led.add(login);
                 }
                 logins.heard(f.ticket, create(backend.beginLogin.output, { step }));
               } else if (method === backend.answerLogin.name) {
@@ -190,7 +216,7 @@ describe("the logins the window leads", () => {
               break;
             case "restart":
               load++;
-              for (const login of live.keys()) {
+              for (const login of [...live.keys(), ...led]) {
                 dead.add(login);
               }
               answering.clear();
@@ -198,6 +224,9 @@ describe("the logins the window leads", () => {
               await logins.restart();
               break;
           }
+          expect([...left].sort(), "the logins said to be left").toEqual(
+            [...led].filter((login) => dead.has(login)).sort(),
+          );
         }
         // Every answer in: no login of an earlier load runs; and once the window closes, none.
         while (flying.length > 0) {
@@ -217,13 +246,20 @@ describe("the logins the window leads", () => {
         ).toEqual([]);
         await logins.end();
         expect([...live.keys()], "a closed window's logins").toEqual([]);
+        expect(
+          [...led].filter((login) => !left.has(login)),
+          "logins never said to be left",
+        ).toEqual([]);
       }),
       { numRuns: 1000 },
     );
   });
 
   it("refuse values a step did not ask, and the other way of a step that offers none", () => {
-    const logins = new Logins(() => Promise.resolve());
+    const logins = new Logins(
+      () => Promise.resolve(),
+      () => undefined,
+    );
     const t = logins.admit(backend.beginLogin.name, create(backend.beginLogin.input), {});
     logins.heard(t, create(backend.beginLogin.output, { step: stepOf("l1", "ask") }));
     const answer = (values: Record<string, string>) =>

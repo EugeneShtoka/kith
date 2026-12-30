@@ -7,6 +7,7 @@ import {
   channels,
   type KithBridge,
   type Offered,
+  type PageAnswer,
   type Sent,
   type StreamEvent,
   type Subscribe,
@@ -35,6 +36,7 @@ const kith: KithBridge = {
   },
   save: (room, event, name) => ipcRenderer.invoke(channels.save, room, event, name) as Promise<boolean>,
   copy: (text) => ipcRenderer.invoke(channels.copy, text) as Promise<void>,
+  answerFromPage: (login) => ipcRenderer.invoke(channels.answerFromPage, login) as Promise<PageAnswer>,
   open: (url, stay) => ipcRenderer.invoke(channels.open, url, stay) as Promise<boolean>,
   pick: () => ipcRenderer.invoke(channels.pick) as Promise<Offered[]>,
   async offer(file) {

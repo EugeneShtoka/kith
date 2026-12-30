@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -769,6 +770,9 @@ func TestPairingAsks(t *testing.T) {
 		talk.notes[0] != "" || !strings.Contains(talk.notes[1], "SAPISID") {
 		t.Errorf("asked %v, notes %q", talk.asked, talk.notes)
 	}
+	if p := talk.asked[0][0].Page; p == nil || p.At != configURL || !slices.Contains(p.Cookies, "OSID") || p.Script != "" {
+		t.Errorf("the cookies' page is %+v", p)
+	}
 	if _, err := a.Login(context.Background(), "nobody", talk); !errors.Is(err, ErrNoAccount) {
 		t.Errorf("Login(nobody) = %v", err)
 	}
@@ -780,6 +784,9 @@ func TestPairingAsks(t *testing.T) {
 	if len(talk.asked) != 4 || talk.asked[0][0].Key != "botguard" || !talk.asked[0][0].Secret || talk.notes[0] != botguardNote ||
 		!strings.Contains(talk.notes[2], "timed out") || !strings.Contains(talk.notes[3], "empty") {
 		t.Errorf("asked %v, notes %q", talk.asked, talk.notes)
+	}
+	if p := talk.asked[0][0].Page; p == nil || !strings.HasSuffix(p.Script, ".then((r) => r.botguard_token)") {
+		t.Errorf("the security check's page is %+v", p)
 	}
 	if n := a.LoginNetwork(); n.Network != "gmessages" || len(n.Accounts) != 1 || n.Accounts[0].Name != "phone" {
 		t.Errorf("LoginNetwork = %+v", n)

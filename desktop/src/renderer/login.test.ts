@@ -11,7 +11,7 @@ const secret = "hunter2-secret";
 const whatsapp: LoginNetwork = create(LoginNetworkSchema, { network: "whatsapp", label: "WhatsApp" });
 
 /** The kinds of step a generated kithd answers with, in the order its login goes through them. */
-type Kind = "ask" | "qr" | "code" | "configure" | "done" | "restart" | "fail";
+type Kind = "ask" | "page" | "script" | "qr" | "code" | "configure" | "done" | "restart" | "fail";
 
 function stepOf(login: string, kind: Kind): LoginStep {
   switch (kind) {
@@ -23,6 +23,18 @@ function stepOf(login: string, kind: Kind): LoginStep {
           { key: "phone", label: "Phone", value: "+1555" },
           { key: "password", label: "Password", secret: true },
         ],
+      });
+    case "page":
+      return create(LoginStepSchema, {
+        login,
+        ask: [
+          { key: "cookies", label: "cookies", secret: true, page: { open: "https://in.test", at: "https://at.test" } },
+        ],
+      });
+    case "script":
+      return create(LoginStepSchema, {
+        login,
+        ask: [{ key: "check", label: "check", secret: true, page: { at: "https://at.test", script: "1" } }],
       });
     case "qr":
       return create(LoginStepSchema, { login, qr: "2@data", instead: "link with a code instead" });
@@ -63,6 +75,8 @@ class Kithd implements LoginCalls {
   doubled = 0;
   answersInFlight = new Map<string, number>();
   written = 0;
+  /** Whether the next page read gives no answer (its window closed), by turns. */
+  private closed = true;
   /** Calls the window made of a login after it canceled it, or of one it did not begin last. */
   strays = 0;
   /** The logins the window canceled; and the login each of its begins was answered with, in order. */
@@ -102,6 +116,27 @@ class Kithd implements LoginCalls {
       }
       l.at++;
       return this.say(login);
+    });
+  }
+
+  fromPage(login: string): Promise<{ step: LoginStep | undefined } | { problem: string }> {
+    this.stray(login);
+    if ((this.answersInFlight.get(login) ?? 0) > 0) {
+      this.doubled++;
+    }
+    this.answersInFlight.set(login, 1);
+    return this.later("page", login, () => {
+      this.answersInFlight.set(login, 0);
+      this.closed = !this.closed;
+      if (!this.closed) {
+        return { problem: "closed" };
+      }
+      const l = this.live.get(login);
+      if (l === undefined) {
+        throw new Error("daemon: that login has ended; begin it again");
+      }
+      l.at++;
+      return { step: this.say(login) };
     });
   }
 
@@ -179,6 +214,7 @@ async function settle(): Promise<void> {
 type Act =
   | { kind: "begin" }
   | { kind: "submit"; leave: boolean }
+  | { kind: "page" }
   | { kind: "cancel" }
   | { kind: "instead" }
   | { kind: "timeout" }
@@ -188,6 +224,7 @@ const act: fc.Arbitrary<Act> = fc.oneof(
   fc.constant({ kind: "begin" as const }),
   fc.record({ kind: fc.constant("submit" as const), leave: fc.boolean() }),
   fc.record({ kind: fc.constant("submit" as const), leave: fc.boolean() }),
+  fc.constant({ kind: "page" as const }),
   fc.constant({ kind: "cancel" as const }),
   fc.constant({ kind: "instead" as const }),
   fc.constant({ kind: "timeout" as const }),
@@ -197,7 +234,7 @@ const act: fc.Arbitrary<Act> = fc.oneof(
 );
 
 const kinds: fc.Arbitrary<Kind[]> = fc
-  .array(fc.constantFrom<Kind>("ask", "qr", "code", "configure"), { maxLength: 4 })
+  .array(fc.constantFrom<Kind>("ask", "page", "script", "qr", "code", "configure"), { maxLength: 4 })
   .chain((steps) => fc.constantFrom<Kind>("done", "restart", "fail").map((end) => [...steps, end]));
 
 describe("a login from the window", () => {
@@ -248,7 +285,12 @@ describe("a login from the window", () => {
               login.begin(whatsapp, "");
               break;
             case "submit":
-              login.submit(a.leave ? { phone: "+1555" } : { phone: "+1555", password: secret });
+              login.submit(
+                a.leave ? { phone: "+1555" } : { phone: "+1555", password: secret, cookies: secret, check: secret },
+              );
+              break;
+            case "page":
+              login.fromPage();
               break;
             case "cancel":
               leading = false;
@@ -323,6 +365,37 @@ describe("a login from the window", () => {
     expect(shown?.run).toBeUndefined();
     expect(shown?.note).toBe("logged in to WhatsApp as main");
     expect(loggedIn).toBe(true);
+  });
+
+  it("answers a step from its page, and runs a later page's script unasked, once", async () => {
+    const kithd = new Kithd(["page", "script", "script", "done"]);
+    let shown: LoginView | undefined;
+    const login = new Login(
+      kithd,
+      (v) => (shown = v),
+      () => undefined,
+    );
+    const answer = async () => {
+      kithd.pending.shift()?.answer();
+      await settle();
+    };
+    login.begin(whatsapp, "");
+    await answer();
+    expect(kithd.pending, "a page opened before the person asked").toHaveLength(0);
+    login.fromPage();
+    expect(shown?.run).toMatchObject({ ask: [], busy: true });
+    await answer(); // closed: the step is still to answer, by hand if they like
+    expect(shown?.run).toMatchObject({ ask: [{ key: "cookies" }], note: "closed", busy: false });
+    login.fromPage();
+    await answer();
+    expect(shown?.run?.answered).toEqual([{ key: "cookies", label: "cookies", shown: secretShown }]);
+    expect(kithd.pending.map((p) => p.what)).toEqual(["page"]); // the script, unasked
+    await answer(); // closed
+    expect(shown?.run).toMatchObject({ ask: [{ key: "check" }], note: "closed" });
+    login.fromPage();
+    await answer(); // refused: kithd asks it again
+    expect(shown?.run?.ask.map((f) => f.key)).toEqual(["check"]);
+    expect(kithd.pending, "a refused script run again unasked").toHaveLength(0);
   });
 
   it("says kithd must restart, as the TUI does attached to a bridge", async () => {

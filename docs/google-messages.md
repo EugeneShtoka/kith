@@ -83,7 +83,14 @@ Inside kith, `:login gmessages` asks what to call the phone, writes it into the
 config, and pairs it. From a shell, `kith login gmessages` does the same.
 
 kith pairs with the Google account the phone's Messages uses (Google discontinued
-pairing by QR code). In a browser, sign in at
+pairing by QR code).
+
+In the [desktop window](desktop.md#accounts), press **Sign in in a window** and sign in to
+that account: kith reads what it needs once you have, Google's security check (below)
+included, and nothing is copied. If Google refuses to sign you in there ("This browser or
+app may not be secure"), close the window and paste the cookies as follows.
+
+Everywhere else, in a browser, sign in at
 <https://messages.google.com/web> with that account, open the developer tools (F12) →
 Network, reload, pick any request to `messages.google.com`, and copy the value of
 the **Cookie** request header. Paste it at kith's prompt. The phone then asks you to

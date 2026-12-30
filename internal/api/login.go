@@ -21,6 +21,22 @@ type LoginField struct {
 	Value string
 	// Secret is drawn as dots and read without echo; Optional takes an empty answer.
 	Secret, Optional bool
+	// Page is where a client that can open a browser window may read the answer from,
+	// instead of asking for it. Only on a field asked alone.
+	Page *LoginPage
+}
+
+// LoginPage is where a login's answer is on the web, once the person is signed in there.
+type LoginPage struct {
+	// Open is where the person signs in; it leads to At.
+	Open string
+	// At is the page the answer is read at: its site's cookies, as a Cookie header's
+	// value, or what Script returns.
+	At string
+	// Cookies are the ones At has once the person is signed in.
+	Cookies []string
+	// Script is JavaScript to run at At, resolving to the answer; "" is the cookies.
+	Script string
 }
 
 // LoginRecord is a new account for the client to write into the config: a Table

@@ -17,6 +17,8 @@ export interface LoginCalls {
   networks(): Promise<LoginNetwork[]>;
   begin(network: string, account: string): Promise<LoginStep | undefined>;
   answer(login: string, values: Record<string, string>): Promise<LoginStep | undefined>;
+  /** fromPage answers the step from the page its field names, which main opens and reads. */
+  fromPage(login: string): Promise<{ step: LoginStep | undefined } | { problem: string }>;
   cancel(login: string): Promise<void>;
   instead(login: string): Promise<void>;
   /** writeAccount writes a configure step's new account into the config (the relay's WriteAccount). */
@@ -115,6 +117,8 @@ export class Login {
   /** The login under way, as kithd names it ("" until it does). */
   private login = "";
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** An answer was read from a page: the person is signed in there, for the login's next page. */
+  private paged = false;
   /** The QR codes asked of the relay: only the last one's answer is drawn. */
   private qrs = 0;
 
@@ -148,6 +152,7 @@ export class Login {
     }
     const gen = ++this.gen;
     this.login = "";
+    this.paged = false;
     this.timer = setTimeout(() => {
       this.abandon(`It waited ${String(loginTimeout / 60000)} minutes and gave up; start it again.`);
     }, loginTimeout);
@@ -202,6 +207,38 @@ export class Login {
     const gen = this.gen;
     this.set({ run: { ...run, ask: [], answered, note: "Signing in…", busy: true } });
     this.next(gen, this.calls.answer(this.login, answers));
+  }
+
+  /**
+   * fromPage answers the step from the page its field names: the person signs in there,
+   * and nothing is copied. A page that gave no answer leaves the step to answer.
+   */
+  fromPage(): void {
+    const run = this.view.run;
+    const [field] = run?.ask ?? [];
+    if (run === undefined || field?.page === undefined) {
+      return;
+    }
+    const gen = this.gen;
+    this.set({ run: { ...run, ask: [], note: "Waiting for the sign-in window…", busy: true } });
+    this.calls.fromPage(this.login).then(
+      (got) => {
+        if (gen !== this.gen) {
+          return;
+        }
+        if ("problem" in got) {
+          this.set({ run: { ...run, note: got.problem } });
+          return;
+        }
+        this.paged = true;
+        const answered = [...run.answered, { key: field.key, label: field.label, shown: secretShown }];
+        this.view = { ...this.view, run: { ...run, answered } }; // drawn with the step that follows
+        this.step(gen, got.step);
+      },
+      (err: unknown) => {
+        this.fail(gen, err);
+      },
+    );
   }
 
   /** instead takes the other way the QR code on screen offers. */
@@ -323,6 +360,10 @@ export class Login {
         busy: false,
       },
     });
+    // Signed in on the page already, its script needs nobody; refused once, the person decides.
+    if (this.paged && step.ask[0]?.page?.script && !run.answered.some((a) => asked.has(a.key))) {
+      this.fromPage();
+    }
   }
 
   /** drawQR has the relay encode data, drawn while the step it came with is shown. */
