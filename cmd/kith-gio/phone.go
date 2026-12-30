@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -471,8 +472,8 @@ func (u *ui) preview(room domain.Room, m domain.Message) string {
 	switch {
 	case u.selves[m.Sender]:
 		return "You: " + body
-	case !room.IsDirect && m.SenderName != "":
-		return m.SenderName + ": " + body
+	case !room.IsDirect && cmp.Or(m.SenderShownAs, m.SenderKnownAs, m.SenderName) != "":
+		return sender(m) + ": " + body
 	}
 	return body
 }

@@ -191,6 +191,11 @@ func TestAPlacesFirstNamesKeepOtherNameRules(t *testing.T) {
 	if !firstNames() || len(d.NameRules) != 2 {
 		t.Fatalf("on as everywhere: %+v, want the place's rule dropped", d.NameRules)
 	}
+	d.NameRules[0].RoomNames = new(false)
+	d.NameRules = withFirstNames(d, "Other", d.FirstNameOnly)
+	if len(d.NameRules) != 2 {
+		t.Fatalf("%+v, want a rule that only says whether it shapes room names kept", d.NameRules)
+	}
 	d.NameRules = withFirstNames(d, "Friends", false)
 	if firstNames() || len(d.NameRules) != 3 {
 		t.Fatalf("off against [display] first_name_only: %+v, want it kept", d.NameRules)

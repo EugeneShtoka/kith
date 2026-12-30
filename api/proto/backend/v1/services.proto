@@ -317,6 +317,9 @@ message RailRoom {
   // tag:<name>, "" for none; home_label is that home's rail label when renamed.
   string home = 6;
   string home_label = 7;
+  // shown_as is its own name as its place's name rule shows it, where name is empty;
+  // empty where the rule leaves it.
+  string shown_as = 8;
 }
 
 message AddToSpaceRequest {

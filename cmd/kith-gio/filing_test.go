@@ -58,9 +58,9 @@ func TestAFilingAsksForWhatChanged(t *testing.T) {
 	}
 }
 
-// A room shows the name you gave it, else its own.
+// A room shows the name you gave it, else its own as its name rule shows it.
 func TestARoomShowsTheNameYouGaveIt(t *testing.T) {
-	u := &ui{rail: rail{served: map[domain.RoomID]domain.ServedRoom{"!a": {Name: "Mine"}, "!b": {}}}}
+	u := &ui{rail: rail{served: map[domain.RoomID]domain.ServedRoom{"!a": {Name: "Mine", ShownAs: "Their"}, "!b": {}, "!d": {ShownAs: "Dana"}}}}
 	for _, tc := range []struct {
 		room domain.Room
 		want string
@@ -68,6 +68,7 @@ func TestARoomShowsTheNameYouGaveIt(t *testing.T) {
 		{domain.Room{ID: "!a", Name: "Theirs"}, "Mine"},
 		{domain.Room{ID: "!b", Name: "Theirs"}, "Theirs"},
 		{domain.Room{ID: "!c"}, "!c"},
+		{domain.Room{ID: "!d", Name: "Dana Levi"}, "Dana"},
 	} {
 		if got := u.roomName(tc.room); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.room.ID, got, tc.want)

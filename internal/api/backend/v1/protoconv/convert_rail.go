@@ -55,13 +55,13 @@ func protoToRailRow(pb *v1.RailRow) domain.RailRow {
 
 func servedRoomToProto(r domain.ServedRoom) *v1.RailRoom {
 	return &v1.RailRoom{Facts: roomFactsToProto(r.Facts), In: r.In, Owner: r.Owner, Silenced: r.Silenced, Name: r.Name,
-		Home: r.Home, HomeLabel: r.HomeLabel,
+		Home: r.Home, HomeLabel: r.HomeLabel, ShownAs: r.ShownAs,
 	}
 }
 
 func protoToServedRoom(pb *v1.RailRoom) domain.ServedRoom {
 	return domain.ServedRoom{Facts: protoToRoomFacts(pb.GetFacts()), In: pb.GetIn(), Owner: pb.GetOwner(), Silenced: pb.GetSilenced(), Name: pb.GetName(),
-		Home: pb.GetHome(), HomeLabel: pb.GetHomeLabel(),
+		Home: pb.GetHome(), HomeLabel: pb.GetHomeLabel(), ShownAs: pb.GetShownAs(),
 	}
 }
 

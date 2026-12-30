@@ -604,7 +604,6 @@ func (m Model) shapedName(name string, roomID domain.RoomID, sender string) stri
 // so every surface applies the same transform.
 type nameRule struct {
 	rule  domain.NameRule // the place's [[display.name_rule]] (domain.NameRules)
-	rooms bool            // also shorten people-named room labels; [display] room_name_rules
 	width int             // truncate sender labels to this many columns, 0 = no limit
 }
 
@@ -614,7 +613,6 @@ func (m Model) nameRuleIn(roomID domain.RoomID, space, sender string) nameRule {
 	scope := domain.Scope{RoomID: string(roomID), Space: space, SpaceLabel: m.rail.homes.Label(space), Sender: sender}
 	return nameRule{
 		rule:  m.prefs.names.In(scope),
-		rooms: m.prefs.display.ApplyRoomNameRules(),
 		width: m.prefs.device.MaxNameLength,
 	}
 }
@@ -625,15 +623,6 @@ func (r nameRule) apply(name string) string {
 		return truncateLogical(name, r.width)
 	}
 	return name
-}
-
-// within shortens participants inside a people-named room label, reporting whether it
-// was one.
-func (r nameRule) within(name string, members []string) (string, bool) {
-	if !r.rule.FirstOnly() || !r.rooms {
-		return name, false
-	}
-	return shortenByMembers(name, members)
 }
 
 // ownSpace is the room's first space in priority order. The timeline uses it: the door
@@ -657,13 +646,6 @@ func (m Model) listedSpace(roomID domain.RoomID) string {
 		}
 	}
 	return m.ownSpace(roomID)
-}
-
-func firstName(s string) string {
-	if i := strings.IndexAny(s, " \t"); i >= 0 {
-		return s[:i]
-	}
-	return s
 }
 
 // senderLabel is the resolved room display name, else the ID's short name.

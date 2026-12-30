@@ -118,21 +118,25 @@ func (u *ui) roomSheet(room domain.Room) {
 	if u.unread[room.ID].Marked {
 		a[2].label = "Clear the unread mark"
 	}
-	a = append(a, sheetAction{"Name this room", "rooms.name"}, sheetAction{"File into a space or tag", "rooms.spaces"})
+	a = append(a, sheetAction{"Name this room", "rooms.name"}, sheetAction{"Names here", "rooms.names"}, sheetAction{"File into a space or tag", "rooms.spaces"})
 	if room.IsDirect {
 		a = append(a, sheetAction{"Their card", "rooms.person"})
 	}
 	u.openSheet(&sheet{title: u.roomName(room), actions: a, room: room.ID})
 }
 
-// placeSheet offers what applies to rail row i: selecting places from it, and marking
-// it read.
+// placeSheet offers what applies to rail row i: selecting places from it, marking it
+// read, and how names show there.
 func (u *ui) placeSheet(i int) {
 	if i < 0 || i >= len(u.rail.rows) {
 		return
 	}
 	row := u.rail.rows[i]
-	u.openSheet(&sheet{title: row.Label, place: row.Key, actions: []sheetAction{{"Select", "rail.select"}, {"Mark read", "rail.mark_read"}}})
+	a := []sheetAction{{"Select", "rail.select"}, {"Mark read", "rail.mark_read"}}
+	if row.Key != domain.RailFallbackKey {
+		a = append(a, sheetAction{"Names here", "rail.edit"})
+	}
+	u.openSheet(&sheet{title: row.Label, place: row.Key, actions: a})
 }
 
 func (u *ui) openSheet(s *sheet) {
@@ -167,6 +171,10 @@ func (u *ui) sheetClicks(ctx context.Context, gtx C) {
 			u.selectRoom(s.room)
 			return
 		}
+		if path == "rooms.names" {
+			u.nameRoomPeople(ctx, s.room)
+			return
+		}
 		if s.room != "" {
 			u.roomAt, u.pane = s.room, paneRooms
 			u.listKey(ctx, path)
@@ -198,6 +206,8 @@ func (u *ui) placeAction(ctx context.Context, key, path string) {
 		u.rail.toRow(i)
 		u.pane = paneRail
 		u.markRailRead(ctx)
+	case "rail.edit":
+		u.namePlace(ctx, i)
 	}
 }
 

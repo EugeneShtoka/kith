@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -338,13 +339,7 @@ func (u *ui) layoutHit(gtx C, s *searchView, i int, room string) D {
 	if room == "" {
 		room = string(h.RoomID)
 	}
-	who := h.SenderKnownAs
-	if who == "" {
-		who = h.SenderName
-	}
-	if who == "" {
-		who = h.Sender
-	}
+	who := cmp.Or(h.SenderShownAs, h.SenderKnownAs, h.SenderName, h.Sender)
 	return s.btns[i].Layout(gtx, func(gtx C) D {
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: unit.Dp(10), Right: unit.Dp(12), Top: unit.Dp(6), Bottom: unit.Dp(6)}.Layout(gtx, func(gtx C) D {

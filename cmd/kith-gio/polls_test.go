@@ -75,7 +75,7 @@ func TestWhoVoted(t *testing.T) {
 	p := poll(false, "a")
 	p.Options[0].Votes, p.Options[1].Votes = 3, 1
 	v := &votersRead{read: true, voters: domain.PollVoters{Voters: []domain.PollVoter{
-		{ID: "@zed", KnownAs: "Zed", Options: []string{"a"}},
+		{ID: "@zed", KnownAs: "Zed Ng", ShownAs: "Zed", Options: []string{"a"}},
 		{ID: "@me", KnownAs: "Me", Options: []string{"a"}},
 		{ID: "@bo", Name: "bo", Options: []string{"b"}},
 	}}}

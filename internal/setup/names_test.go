@@ -29,4 +29,9 @@ func TestNameRulesRefuseWhatCannotWork(t *testing.T) {
 	if err != nil || !rules.FirstNameOnly || len(rules.Rules) != 2 || rules.Rules[0].Strip == nil {
 		t.Errorf("NameRules = %+v, %v", rules, err)
 	}
+	off := false
+	rules, err = NameRules(config.Display{RoomNameRules: &off, NameRules: []config.NameRule{{Match: "space:Work", RoomNames: new(true)}}})
+	if err != nil || rules.RoomNames != &off || !rules.Rules[0].ShapesRooms() {
+		t.Errorf("room names: NameRules = %+v, %v; want off everywhere, on in Work", rules, err)
+	}
 }

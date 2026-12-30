@@ -77,7 +77,7 @@ short_date_format = "YYYY-MM-DD"
 # first_name_only = false
 
 # Apply the name rules (first_name_only, …) to rooms named after their participants
-# (DMs, bridge rooms) too.
+# (DMs, bridge rooms) too, where a [[display.name_rule]] does not say (room_names).
 # room_name_rules = true
 
 # What a badge counts, and what makes a room unread to a tag's `unread` (every device
@@ -95,6 +95,8 @@ unread = "messages"
 # person's over everyone's at each. Every window and notification shows names this
 # way; kith-mcp gives whole names.
 # first_name_only keeps a name's first word; unset follows [display] first_name_only.
+# room_names shapes the names of rooms named after people too, or not; unset follows
+# [display] room_name_rules.
 # strip is a regular expression removed from names, a bridge's suffix for example.
 # name is that sender's fixed name there; it needs sender.
 # [[display.name_rule]]
