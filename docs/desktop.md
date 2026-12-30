@@ -364,6 +364,12 @@ draws a QR code for your phone to scan, with another way to link when it offers 
 the bridge's `config.toml` through `kithd`, as the terminal client writes it, and `kithd`
 starts it. **Cancel** ends the login.
 
+Where a network's answer is on a web page (Google Messages), **Sign in in a window** opens
+that page in a window of its own, its title naming the site: sign in there, and the
+desktop reads the answer and hands it to `kithd`, with nothing to copy. The window is
+signed in to nothing when it opens, and what it signed in to is forgotten when the login
+ends. Closing it leaves the step to answer by hand.
+
 What you type goes straight to `kithd` and is not kept: a password shows as dots once
 sent, and its field is emptied. A login waits 15 minutes at most. Reloading or
 closing the window ends a login it was leading, so none is left waiting on a phone.

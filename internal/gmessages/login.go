@@ -40,7 +40,22 @@ const (
 		"script from kith's Google Messages docs (docs/google-messages.md, \"Google's security " +
 		"check\") and press Enter: within half a minute it copies a line of JSON to the clipboard. " +
 		"Paste that here. (Chrome asks you to type \"allow pasting\" into its console first.)"
+	configURL = "https://messages.google.com/web/config"
 )
+
+// googlePage is where a client with a browser window reads a pairing's answer: the
+// account's cookies, or with script what it returns there.
+func googlePage(script string) *api.LoginPage {
+	return &api.LoginPage{
+		Open: "https://accounts.google.com/AccountChooser?continue=" + configURL, At: configURL,
+		Cookies: googleCookies, Script: script,
+	}
+}
+
+// botguardScript is libgm's security check, resolving to the token alone.
+func botguardScript() string {
+	return "(" + strings.TrimSpace(libgm.BotGuardExtractJS) + ").then((r) => r.botguard_token)"
+}
 
 // LoginNetwork is Google Messages and its accounts as a login lists them.
 func (a *Adapter) LoginNetwork() api.LoginNetwork {
@@ -76,7 +91,7 @@ func (a *Adapter) Login(ctx context.Context, account string, talk api.LoginTalk)
 func (a *Adapter) pairByGoogle(ctx context.Context, talk api.LoginTalk) (*libgm.Client, string, error) {
 	note := ""
 	for {
-		got, err := talk.Ask(ctx, note, api.LoginField{Key: "cookies", Label: "cookies", Secret: true, Help: cookiesHelp})
+		got, err := talk.Ask(ctx, note, api.LoginField{Key: "cookies", Label: "cookies", Secret: true, Help: cookiesHelp, Page: googlePage("")})
 		if err != nil {
 			return nil, "", err
 		}
@@ -104,7 +119,9 @@ func (a *Adapter) pairByGoogle(ctx context.Context, talk api.LoginTalk) (*libgm.
 func (a *Adapter) gaiaChecked(ctx context.Context, talk api.LoginTalk, cookies map[string]string) (*libgm.Client, string, error) {
 	note := botguardNote
 	for {
-		got, err := talk.Ask(ctx, note, api.LoginField{Key: "botguard", Label: "security check", Secret: true, Help: botguardHelp})
+		got, err := talk.Ask(ctx, note, api.LoginField{
+			Key: "botguard", Label: "security check", Secret: true, Help: botguardHelp, Page: googlePage(botguardScript()),
+		})
 		if err != nil {
 			return nil, "", err
 		}

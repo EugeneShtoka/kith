@@ -12,9 +12,9 @@ import {
 } from "@bufbuild/protobuf";
 import { Code, ConnectError, type Transport } from "@connectrpc/connect";
 
-import { BackendService, MessagesResponseSchema } from "../gen/backend/v1/services_pb";
+import { BackendService, type LoginPage, MessagesResponseSchema } from "../gen/backend/v1/services_pb";
 import { DeviceService } from "../gen/device/v1/device_pb";
-import type { StreamEvent } from "../shared/ipc";
+import type { PageAnswer, StreamEvent } from "../shared/ipc";
 import { runIn } from "../shared/profile";
 import { LoginRefused, loginCalls, Logins, type Ticket } from "./logins";
 import { type Asks, type Join, PairingRefused, Pairings } from "./pairings";
@@ -30,6 +30,13 @@ const refuseAll: Asks = {
   unpair: () => Promise.resolve(false),
   join: () => Promise.resolve(false),
 };
+
+/** Where a login's answer is read from its page (signin.ts): a gate given none reads nothing. */
+interface Pages {
+  read(login: string, page: LoginPage): Promise<string | undefined>;
+  end(login: string): void;
+}
+const noPages: Pages = { read: () => Promise.resolve(undefined), end: () => undefined };
 
 /**
  * The calls and streams the window may use, by name. An XSS in the window holds whatever
@@ -269,16 +276,20 @@ export class Gate {
   /** This window, to kithd's windows: the client its links are listened for and told by. */
   private readonly client = randomUUID();
   /** The logins the window leads; kithd ends one the window no longer does. */
-  private readonly logins = new Logins((login, header) =>
-    this.transport
-      .unary(
-        backend.cancelLogin,
-        AbortSignal.timeout(cancelWait),
-        undefined,
-        header,
-        create(backend.cancelLogin.input, { login }),
-      )
-      .then(() => undefined),
+  private readonly logins = new Logins(
+    (login, header) =>
+      this.transport
+        .unary(
+          backend.cancelLogin,
+          AbortSignal.timeout(cancelWait),
+          undefined,
+          header,
+          create(backend.cancelLogin.input, { login }),
+        )
+        .then(() => undefined),
+    (login) => {
+      this.pages.end(login);
+    },
   );
 
   /** What kithd last offered the window to install, by the call installing it. */
@@ -310,13 +321,15 @@ export class Gate {
    * copy puts a command's output on the clipboard: its block's `output = "clipboard"`.
    * asks asks the person, in main's own dialogs, before a pairing is confirmed, a device
    * unpaired or a bridge joined (none asked: each is refused). rejoined is the device
-   * file perhaps naming a bridge since a join: the relay is to be started again.
+   * file perhaps naming a bridge since a join: the relay is to be started again. pages
+   * reads a login's answer from its page.
    */
   constructor(
     private transport: Transport,
     private readonly copy: (text: string) => void = () => undefined,
     asks: Asks = refuseAll,
     private readonly rejoined: () => void = () => undefined,
+    private readonly pages: Pages = noPages,
   ) {
     this.pairings = new Pairings(asks);
   }
@@ -440,6 +453,31 @@ export class Gate {
       }
     }
     return toBinary(method.output, response.message);
+  }
+
+  /**
+   * answerFromPage answers the step of a login the window leads from the page kithd named
+   * for it: the window names the login alone, never the page, and is not given the answer.
+   */
+  async answerFromPage(frame: Frame | null, login: unknown): Promise<PageAnswer> {
+    if (!fromTheWindow(frame) || typeof login !== "string") {
+      throw new Refused("kith: a login is answered from its page by the window that leads it");
+    }
+    const asked = this.loginPage(login);
+    let value: string | undefined;
+    try {
+      value = await this.pages.read(login, asked.page);
+    } catch (err) {
+      return { problem: err instanceof Error ? err.message : String(err) };
+    }
+    if (value === undefined) {
+      return { problem: "The sign-in window was closed before it was done." };
+    }
+    if (this.loginPage(login).page !== asked.page) {
+      throw new Refused("kith: the login has moved on since its page was opened");
+    }
+    const answer = create(backend.answerLogin.input, { login, values: { [asked.key]: value } });
+    return { response: await this.call(frame, backend.answerLogin.name, toBinary(backend.answerLogin.input, answer)) };
   }
 
   /** subscribe keeps the stream named open, posting its events, until the stop it returns. */
@@ -768,8 +806,18 @@ export class Gate {
 
   /** admitLogin is the ticket for a call of a login, refused unless the window leads it and its step allows the call. */
   private admitLogin(name: string, input: unknown, header: HeadersInit): Ticket {
+    return this.asLogins(() => this.logins.admit(name, input, header));
+  }
+
+  /** loginPage is where a login's step is answered from, refused unless the window leads it and its step has one. */
+  private loginPage(login: string): { key: string; page: LoginPage } {
+    return this.asLogins(() => this.logins.page(login));
+  }
+
+  /** asLogins is what ask answers, a refusal of the logins' as the gate's. */
+  private asLogins<T>(ask: () => T): T {
     try {
-      return this.logins.admit(name, input, header);
+      return ask();
     } catch (err) {
       throw err instanceof LoginRefused ? new Refused(err.message) : err;
     }

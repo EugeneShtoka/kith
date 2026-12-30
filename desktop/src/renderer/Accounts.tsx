@@ -162,6 +162,19 @@ function Ask({ run, session, cancel }: { run: LoginRun; session: Session; cancel
               spellCheck={false}
             />
           </label>
+          {f.page && (
+            <p className="login-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  session.answerLoginFromPage();
+                }}
+              >
+                Sign in in a window
+              </button>
+              <span className="detail">Nothing to copy: kith reads this once you have signed in.</span>
+            </p>
+          )}
           <Paragraphs text={f.help} />
         </div>
       ))}

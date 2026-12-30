@@ -106,6 +106,8 @@ export class FakeKithd {
   beginWith: ((login: string) => LoginStep)[] = [];
   answerWith: ((login: string) => LoginStep)[] = [];
   readonly canceled: { login: string; profile: string }[] = [];
+  /** The values each AnswerLogin carried. */
+  readonly answered: Record<string, string>[] = [];
   holdBegins = false;
   private readonly heldBegins: (() => void)[] = [];
   private logins = 0;
@@ -333,10 +335,13 @@ export class FakeKithd {
           const step = this.beginWith.shift()?.(login) ?? create(LoginStepSchema, { login, qr: "2@x" });
           return { step };
         },
-        answerLogin: (req) => ({
-          step:
-            this.answerWith.shift()?.(req.login) ?? create(LoginStepSchema, { login: req.login, done: "logged in" }),
-        }),
+        answerLogin: (req) => {
+          this.answered.push(req.values);
+          return {
+            step:
+              this.answerWith.shift()?.(req.login) ?? create(LoginStepSchema, { login: req.login, done: "logged in" }),
+          };
+        },
         cancelLogin: (req, ctx) => {
           this.canceled.push({ login: req.login, profile: ctx.requestHeader.get("Kith-Profile") ?? "" });
           return {};

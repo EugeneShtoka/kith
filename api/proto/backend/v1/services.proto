@@ -1404,6 +1404,22 @@ message LoginField {
   bool secret = 5;
   // An empty answer is taken.
   bool optional = 6;
+  // A web page a client that can open a browser window may read the answer from,
+  // instead of asking for it. Only on a field asked alone.
+  LoginPage page = 7;
+}
+
+// LoginPage is where a login's answer is on the web, once the person is signed in there.
+message LoginPage {
+  // Where the person signs in; it leads to at.
+  string open = 1;
+  // The page the answer is read at: its site's cookies, as a Cookie header's value, or
+  // what script returns.
+  string at = 2;
+  // The cookies at has once the person is signed in.
+  repeated string cookies = 3;
+  // JavaScript to run at at, resolving to the answer; empty: the cookies are the answer.
+  string script = 4;
 }
 
 message LoginRecord {

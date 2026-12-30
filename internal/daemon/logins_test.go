@@ -5,12 +5,16 @@ import (
 	"errors"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/EugeneShtoka/kith/internal/api"
 	"github.com/EugeneShtoka/kith/internal/apitest"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 )
+
+// codePage is where the leader's code can be read.
+var codePage = &api.LoginPage{Open: "https://in.test", At: "https://at.test", Cookies: []string{"SID"}, Script: "read()"}
 
 // leader is a network whose login sets an account up, shows a code, asks for it, and
 // is done, or fails as told.
@@ -39,7 +43,7 @@ func (l leader) Login(ctx context.Context, account string, talk api.LoginTalk) (
 	}
 	note := ""
 	for {
-		got, err := talk.Ask(ctx, note, api.LoginField{Key: "code", Label: "code"})
+		got, err := talk.Ask(ctx, note, api.LoginField{Key: "code", Label: "code", Page: codePage})
 		if err != nil {
 			return api.LoginEnd{}, err
 		}
@@ -102,8 +106,8 @@ func TestALoginCrossesTheSocketStepByStep(t *testing.T) {
 		t.Fatalf("third step = (%+v, %v), want the code, for work", step, err)
 	}
 	step, err = remote.AnswerLogin(ctx, step.Login, nil)
-	if err != nil || len(step.Ask) != 1 || step.Ask[0].Key != "code" {
-		t.Fatalf("fourth step = (%+v, %v), want the code asked", step, err)
+	if err != nil || len(step.Ask) != 1 || step.Ask[0].Key != "code" || !reflect.DeepEqual(step.Ask[0].Page, codePage) {
+		t.Fatalf("fourth step = (%+v, %v), want the code asked, with its page", step, err)
 	}
 	step, err = remote.AnswerLogin(ctx, step.Login, map[string]string{"code": "0000"})
 	if err != nil || step.Note != "wrong code" {
