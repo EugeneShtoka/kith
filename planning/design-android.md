@@ -133,7 +133,8 @@ and the cache do).
 6. **Send**: the composer, text and replies, only when connected.
 7. **Notifications while open**, then ~~**the backlog**~~ (`since_unix_ms`), then **the
    push sink and UnifiedPush** (the call registering an endpoint, `internal/notify`'s
-   sink, the shell's receiver), then the foreground-service fallback.
+   sink, the shell's receiver), then ~~the foreground-service fallback~~ (built first:
+   `runInBackground`, whenever Notifications is on).
 
 Phase two, not planned yet: the spikes, then a bridge on the phone (Phase 6), Matrix
 single sign-on from a remote client, settings on the phone.

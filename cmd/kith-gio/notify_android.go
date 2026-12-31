@@ -148,6 +148,7 @@ import (
 	"cmp"
 	"context"
 	"log"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
@@ -174,13 +175,47 @@ func keepView(e event.Event) {
 // askedToNotify is whether this run asked for the permission to post notifications.
 var askedToNotify atomic.Bool
 
-// askAtStart asks for the permission to post notifications once a run, with
-// notifications.enabled on. The profile opening and a view arriving both call it, as
-// either may come first.
+// background holds the app's process running while its window is not in front; stop is
+// nil while nothing does.
+var background struct {
+	mu   sync.Mutex
+	stop func()
+}
+
+// runInBackground keeps the app running, and so posting notifications, once its window
+// is left or closed, or no longer does: Android otherwise freezes it within moments.
+// Android shows a notice of its own while it does, and lets it start only from the front.
+// shortcut: nothing starts the app again after a reboot, or once Android ends it for
+// memory; a UnifiedPush wake does in design-android.md step 7.
+func runInBackground(on bool) {
+	background.mu.Lock()
+	defer background.mu.Unlock()
+	if on == (background.stop != nil) {
+		return
+	}
+	if !on {
+		background.stop()
+		background.stop = nil
+		return
+	}
+	stop, err := app.StartForeground(app.ForegroundOptions{Title: "kith", Text: "Connected for notifications"})
+	if err != nil {
+		log.Printf("running in the background: %v", err)
+		return
+	}
+	background.stop = stop
+}
+
+// askAtStart asks for the permission to post notifications once a run, and keeps the app
+// running in the background, with notifications.enabled on. The profile opening, a view
+// arriving and the window coming to the front all call it, as any may come first.
 func (u *ui) askAtStart() {
 	u.mu.Lock()
 	on := u.device.Notifications.Enabled
 	u.mu.Unlock()
+	if on {
+		runInBackground(true)
+	}
 	if on && phoneView.Load() != 0 && !askedToNotify.Swap(true) {
 		u.askToNotify()
 	}
@@ -205,14 +240,14 @@ func (u *ui) askToNotify() {
 // notifyHere posts the profile's notifications while the app runs, as kith-notify does
 // on a desktop, listening again whenever the stream ends, until ctx does. Only with
 // device.toml's notifications.enabled on, as kith-notify, and the phone's own settings
-// for the app allowing them.
-// shortcut: nothing arrives while Android has stopped the app; UnifiedPush wakes it in
-// design-android.md step 7.
+// for the app allowing them. What was published while the phone had no connection comes
+// once it has one again.
 func (u *ui) notifyHere(ctx context.Context) {
 	u.askAtStart()
 	wait := time.Second
+	var heard daemon.Heard
 	for {
-		err := u.backend.Notifications(ctx, func() { wait = time.Second }, u.post)
+		err := u.backend.ResumeNotifications(ctx, &heard, func() { wait = time.Second }, u.post)
 		if ctx.Err() != nil {
 			return
 		}

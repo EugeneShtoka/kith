@@ -36,15 +36,19 @@ kithd on another machine, joined the way `kith join` joins a laptop
   desktop window, holding a room or a place selects it straight away.
 - **Attach** opens Android's document picker; the file chosen is sent under its own name.
   Pasting a copied file or image, and sharing into kith from another app, are not there yet.
-- **Notifications only while the app runs**, once **Notifications** is on in Settings
-  (device.toml's `notifications.enabled`, off until then, as on a desktop): what kithd
-  would show this profile is posted as an Android notification, one per room, and a tap
-  opens the app. Which messages notify is the bridge's rules, as everywhere. How each
-  sounds is Android's: a notice posts on the channel of its most specific rule with a
-  `name`, else on "Messages", and a silent one on "Quiet messages"; **Sound and vibration
-  per rule** in Settings opens Android's settings for them, where each channel has its
-  own sound, vibration and pop-up. Turning Notifications on asks Android for the
-  permission. Nothing arrives once Android has stopped the app.
+- **Notifications**, once **Notifications** is on in Settings (device.toml's
+  `notifications.enabled`, off until then, as on a desktop): what kithd would show this
+  profile is posted as an Android notification, one per room, and a tap opens the app.
+  Which messages notify is the bridge's rules, as everywhere. How each sounds is
+  Android's: a notice posts on the channel of its most specific rule with a `name`, else
+  on "Messages", and a silent one on "Quiet messages"; **Sound and vibration per rule** in
+  Settings opens Android's settings for them, where each channel has its own sound,
+  vibration and pop-up. Turning Notifications on asks Android for the permission.
+- **While Notifications is on the app keeps running** after you leave it or swipe it away,
+  and Android shows "Connected for notifications" for as long. That notice is on a channel
+  of its own, "kith", which Android's settings can hide. What came while the phone had no
+  connection is posted once it has one, up to a day back. After a reboot, a Force stop, or
+  Android ending the app for memory, nothing arrives until you open it again.
 - **What the phone read before opens at once, and offline**: the app keeps its own store
   of the bridge's answers, as kith-proxy does on a desktop. It starts from that store,
   saying "Connecting to kithd…", then "Offline: showing what this device held at …" once
@@ -125,3 +129,17 @@ LAN, or Tailscale on the phone for a tailnet address.
 The app then opens the room list, in the config's first profile; a room is marked read
 once you open it. `kith devices` lists the phone as `android`;
 `kith devices remove android` unpairs it. Clearing the app's data makes it a new device.
+
+## No notifications?
+
+1. In kith, **⋮ → Settings → Notifications** is on.
+2. "Connected for notifications" is in the notification shade. If not, open the app once;
+   if it is still missing, look in Android's Settings → Apps → kith → Notifications:
+   they must be allowed, and the channels "Messages" and "kith" on.
+3. The app shows no "Offline" line: the phone reaches the bridge (Tailscale is up).
+4. The message is one the bridge's rules let through ([notifications.md](notifications.md)):
+   a desktop running kith-notify in the same profile shows it too.
+5. It arrives with the screen on but not after a while with it off: set Settings → Apps →
+   kith → Battery to **Unrestricted** (some makers stop background apps regardless).
+
+Over adb, `adb logcat -s org.kith.android` shows what the app logs about it.

@@ -50,6 +50,9 @@ func openNotificationSettings() error { return nil }
 // askToNotify asks nothing on a desktop: kith-notify needs no permission.
 func (*ui) askToNotify() {}
 
+// runInBackground does nothing on a desktop: a window there runs until it is closed.
+func runInBackground(bool) {}
+
 // chooseFile asks the desktop portal for a file.
 var chooseFile = filedialog.File
 

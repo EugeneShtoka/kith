@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -136,6 +137,60 @@ func TestASlowListenerMissesNothingOfABurst(t *testing.T) {
 		case <-notes:
 		case <-time.After(settle):
 			t.Fatalf("got %d of a burst of %d", got, burst)
+		}
+	}
+}
+
+// A listener whose streams end and open again is given each notice once, in order,
+// wherever the connection drops between them.
+func TestAResumedListenerHearsEachNoticeOnce(t *testing.T) {
+	t.Parallel()
+	const notices = 4
+	for drops := range 1 << (notices + 1) { // bit i: away while notice i is published
+		h, n := noticeServer(t, asStarted(notifsOn("all")))
+		publish := func(body string) {
+			m := msg(domain.RoomID(mx+"!"+body+":x"), alice, body)
+			m.ID = domain.EventID(mx + "$" + body)
+			n.Deliver(t.Context(), m)
+		}
+		var heard daemon.Heard
+		notes := make(chan daemon.Notice, 64)
+		client := h.client()
+		listen := func() (leave func()) {
+			ctx, cancel := context.WithCancel(t.Context())
+			opened, ended := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(ended)
+				_ = client.ResumeNotifications(ctx, &heard, func() { close(opened) }, func(v daemon.Notice) { notes <- v })
+			}()
+			<-opened
+			return func() { cancel(); <-ended }
+		}
+		leave := listen()
+		var want, got []string
+		for i := range notices {
+			body := fmt.Sprintf("n%d", i)
+			want = append(want, body)
+			if drops&(1<<i) != 0 {
+				leave()
+				publish(body)
+				leave = listen()
+			} else {
+				publish(body)
+			}
+			if drops&(1<<notices) == 0 { // read as it comes, else all at the end
+				got = append(got, next(t, notes, body).Alert.Body)
+			}
+		}
+		for len(got) < notices {
+			got = append(got, next(t, notes, "the rest").Alert.Body)
+		}
+		leave()
+		for len(notes) > 0 {
+			got = append(got, (<-notes).Alert.Body)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("drops %05b: heard %v, want %v", drops, got, want)
 		}
 	}
 }

@@ -310,6 +310,9 @@ func (u *ui) changeSetting(key string, now any) {
 		drawn := read.Clone()
 		drawn.Keys.FillDefaults()
 		u.useSettings(u.pal, drawn)
+		if key == "notifications" {
+			go runInBackground(read.Notifications.Enabled)
+		}
 	}()
 }
 

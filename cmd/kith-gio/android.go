@@ -73,6 +73,9 @@ func (u *ui) takeView(e event.Event) {
 		u.useScheme(phoneScheme())
 		go u.askAtStart() // off the event loop: it waits on the window's thread
 	}
+	if c, ok := e.(app.ConfigEvent); ok && c.Config.Focused {
+		go u.askAtStart()
+	}
 }
 
 // docPicker is Android's document picker for the one window, made on its first event.
