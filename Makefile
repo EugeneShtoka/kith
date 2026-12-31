@@ -3,7 +3,7 @@
 	test lint fmt fmt-check fix vuln secrets pin-check unit-check arch-check mod-check release-check \
 	proto-check docs-check nix-check hooks check coverage coverage-check tools pins-outdated \
 	compile cross ci-parity ensure-tools vet script-check quick test-quick test-model arch-quick \
-	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check build-gio gio-check apk android-check desktop-check
+	proto emoji dict-manifest freq-manifest model-manifest keys-doc build-signal signal-check build-gio gio-check apk windows-installer android-check desktop-check
 
 # goolm = mautrix's pure-Go E2EE (no libolm/cgo). Also set in .golangci.yml,
 # .goreleaser.yaml and the CI env. With cgo on (the race detector), mautrix's
@@ -163,6 +163,22 @@ android-check:
 	else \
 	  echo "android-check: SKIPPED — no JAVA_HOME or ANDROID_HOME; CI builds the app"; \
 	fi
+
+# The Windows installer (docs/windows.md), kith-setup.exe, for x64: the programs of a
+# release archive and the Gio window, which needs no cgo there. It needs NSIS's makensis.
+# gogio gives the window its icon and manifest, from a .syso it leaves beside main.go.
+# Not a gate: .github/workflows/windows.yml runs it, outside ci-ok.
+WINDOWS_OUT := build/windows
+windows-installer:
+	@command -v makensis >/dev/null || { echo "windows-installer: makensis (NSIS) is required" >&2; exit 1; }
+	rm -rf $(WINDOWS_OUT) && mkdir -p $(WINDOWS_OUT)
+	GOOS=windows GOARCH=amd64 $(GOBUILD) -trimpath -ldflags "-s -w $(TELEGRAM_X)" -o $(WINDOWS_OUT)/ \
+	  ./cmd/kith ./cmd/kithd ./cmd/kith-mcp ./cmd/kith-notify ./cmd/kith-proxy
+	trap 'rm -f cmd/kith-gio/*_windows_amd64.syso' EXIT; \
+	  CGO_ENABLED=0 $(GOGIO) -target windows -arch amd64 -minsdk 10 -tags goolm,gio \
+	  -ldflags '-s -w -X=github.com/ncruces/go-sqlite3/driver.driverName=' -o $(WINDOWS_OUT)/kith-gio.exe ./cmd/kith-gio/
+	makensis -V2 -WX -DVERSION="$$(git describe --tags --always)" -DBIN=$(CURDIR)/$(WINDOWS_OUT) \
+	  -DOUT=$(CURDIR)/kith-setup.exe packaging/windows/kith.nsi
 
 # ── Run from source ──────────────────────────────────────────────────────────
 # Spawns a detached daemon if none runs — the *installed* one, if present.
