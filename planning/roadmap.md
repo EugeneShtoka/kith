@@ -192,8 +192,8 @@ Not ordered; taken when a reason appears.
 
 ## Later: platforms
 
-- **Full Windows support**, released as a zip and through Scoop or winget. It builds
-  for Windows today but has never run there. What it takes: Windows in the test matrix;
+- **Full Windows support**, released as a zip and through Scoop or winget. Today
+  `make windows-installer` builds an unreleased installer (docs/windows.md). What it takes: Windows in the test matrix;
   toast notifications (the desktop sink is D-Bus); the native file dialog (the picker
   uses the XDG portal); clipboard and link-opening defaults; `matrix:` and `tg:` links
   through the registry and Windows Terminal; starting `kithd` at login; signed

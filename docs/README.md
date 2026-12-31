@@ -19,6 +19,7 @@ New here? Start with [Getting started](getting-started.md), then take the
 | [Search](search.md) | Offline full-text search, scopes and filters, the mentions, files, starred and tracked lists |
 | [The desktop window](desktop.md) | Installing `kith-desktop`, the first run, how it reaches kithd through `kith-relay`, where its settings live, troubleshooting |
 | [Trying kith on Android](android.md) | An early build of the Gio window on a phone: `make apk`, installing it, joining a bridge with `kith pair`, what it lacks |
+| [Trying kith on Windows](windows.md) | An early installer with the Gio window, the terminal client and kithd: `make windows-installer`, installing it, videos, what it lacks |
 | [Backups and moving](usage.md#backing-up-and-moving-to-a-new-machine) | Export (Markdown, for reading) against backup (encrypted, restorable); your backup key and why to keep it off the machine; daily backups; restoring on a new machine |
 
 ## Features in depth

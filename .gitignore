@@ -7,6 +7,7 @@
 /kith-signal
 /kith-gio
 /kith.apk*
+/cmd/kith-gio/*.syso
 /kith-proxy
 /kith-relay
 /kith-mailbox

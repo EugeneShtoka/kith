@@ -355,7 +355,9 @@ on `PATH` to avoid that.
 
 ### Windows
 
-Not built. A port is being assessed separately. `.goreleaser.yaml` has a marked
+Not released. `make windows-installer` builds an installer, `kith-setup.exe`, from
+`packaging/windows/kith.nsi`, and `.github/workflows/windows.yml` keeps one per merge to
+main ([windows.md](windows.md)). For a release, `.goreleaser.yaml` has a marked
 **WINDOWS slot** listing what the release needs once the code supports it: a `zip`
 format override, the Unix service files kept out of the archive, and optionally a
 scoop or winget publisher.
