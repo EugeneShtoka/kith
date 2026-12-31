@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
 
   # What only Windows shows: the installed programs run and find each other, the window
-  # opens, and a video plays inside it.
+  # opens, a large login is kept in Credential Manager, and a video plays in the window.
   try:
     needs: [installer]
     runs-on: windows-latest
@@ -79,6 +79,12 @@ jobs:
           name: kith-windows-window
           path: window.png
           retention-days: 7
+
+      - name: Credential Manager keeps a large login
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: go test -count=1 -v -tags=goolm -run TestCredentialManager ./internal/session
 
       - name: A video plays in the window
         shell: bash

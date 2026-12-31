@@ -359,3 +359,13 @@ func TestStoreKeys(t *testing.T) {
 		t.Errorf("without a keyring, a key went to %v", files)
 	}
 }
+
+// A secret the store refuses says why, and not to set allow_token_file, which does
+// nothing for a secret.
+func TestStoreSecretSaysWhyItFailed(t *testing.T) {
+	reason := errors.New("the keyring is locked")
+	keyring.MockInitWithError(reason)
+	if err := StoreSecret("kith", "groq", "k1"); !errors.Is(err, reason) || errors.Is(err, ErrNoSecretStore) {
+		t.Errorf("StoreSecret() = %v, want the keyring's own reason", err)
+	}
+}

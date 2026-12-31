@@ -621,6 +621,7 @@ kith stores these entries under the keyring service `kith`:
 | `<your Matrix ID>` | The session: homeserver, device ID and access token. |
 | `<your Matrix ID>\|pickle` | The key that encrypts the crypto store at rest. It is generated on first use and never written to disk. |
 | `secret\|<ref>` | API keys stored with `kith --set-model-key <ref>`. |
+| `<entry>\|part\|<id>\|<n>` | On Windows, a part of an entry too large for Credential Manager (2560 bytes). The entry then names its parts. |
 | `<hash>\|device`, `<hash>\|client-device` | kithd's device key, and this machine's as a client ([remote.md](remote.md)), made on first use. |
 
 Without a keyring, `kith login` can't store the session and says so. On a headless
