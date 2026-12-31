@@ -143,6 +143,7 @@ var excluded = append([]exclusion{
 	{"complete.model.port", "a port kithd listens on"},
 	{"assist.", "what of your conversations is sent to a remote model: where, with which key, from which rooms, how much of them, and under which instructions"},
 	{"agent.", "what an assistant (kith-mcp) may read and write"},
+	{"send.", "where a script (kith send) may send"},
 	{"clipboard.auto_copy", "copies one-time codes as they arrive, through each device's own clipboard command, which kithd cannot check"},
 	{"codes.include", "places, edited whole: a profile's window would be shown, and could drop, other profiles' rooms (Places settings)"},
 	{"codes.exclude", "places, edited whole (as codes.include)"},

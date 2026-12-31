@@ -379,6 +379,7 @@ key.
 | `[complete]`, `[complete.model]` | `[complete]` device; `[complete.model]` config, but its `declined` device | Word completion and ghost text, and the local llama.cpp model behind it. | [composer.md](composer.md) |
 | `[assist]` and its sub-tables | config, but `name_threads` and `name_threads_after` device | The optional remote language model for `/summary`, `:todo`, rewrites and thread names: endpoint, scope, budgets, prompts. | [assist.md](assist.md) |
 | `[agent]`, `[agent.read]`, `[agent.write]` | config | The link each message carries (`links`: its network's or kith's own); what `kith-mcp` may read (**nothing until you list rooms** — the one room list where empty means none); where it may write (never wider than what it may read), where it sends instead of drafting, its cooldown and queue limit, the working hours a send waits for. Write entries that reading rules out are warned about at startup. | [mcp.md](mcp.md) |
+| `[send]` | config | `rooms`: where `kith send`, the command for scripts, may send (**nowhere until you list rooms**). Apart from `[agent.write]`: neither list allows the other. | [Let a script send messages](#let-a-script-send-messages) |
 | `[commands]`, `[[command]]` | `[commands] dir` config; `[commands] timeout` and `[[command]]` device | Your own slash commands: their folder and timeout; per command, its context, output (compose, send, …) and keys. | [commands.md](commands.md) |
 | `[schedule]` | config | Send-later messages: `overdue_cutoff_hours` (default 24) holds back messages that come due too late. | [usage.md](usage.md) |
 | `[backup]` | config | kithd's scheduled backups: on or off (`enabled`), the age public key they are encrypted to (`key`, never the private one), the folder (`dir`; one under `/tmp` is allowed but warned about, since kithd's sandbox empties it when kithd stops), when (`every`, an interval with `7d` for days, or `cron`, a cron expression; one of them) and how many are kept (`keep`). Changes apply without a restart. | [usage.md](usage.md#backing-up-and-moving-to-a-new-machine) |
@@ -416,10 +417,10 @@ tag and a room can share one.
 **The place vocabulary** is used by `[[notifications.rule]] match`,
 `[[display.tracked.rule]] in` / `except`, `[display.direction]`, `[[storage.rule]]
 match`, a tag's `rule`, and the room lists `[[profile]] include` / `exclude`, `[codes] include` / `exclude`, `[spam]
-rooms` / `except`, `[assist] rooms` / `except` and `[agent.read]` / `[agent.write]`.
+rooms` / `except`, `[assist] rooms` / `except`, `[agent.read]` / `[agent.write]` and `[send] rooms`.
 An entry is a room ID, any of the prefixes above, `dm` or `group` (a tag is judged on
 the room alone: its state words match nothing as a place). An empty list means every
-place everywhere except `[agent.read] rooms`, where it means none.
+place everywhere except `[agent.read] rooms` and `[send] rooms`, where it means none.
 
 `kith-mcp` reads the config when it starts, so a room you put in a tag, or take out of
 one, reaches an `[agent.*]` list naming that tag the next time it starts — as does any
@@ -705,6 +706,49 @@ raise_command = "xdotool windowactivate $WINDOWID"
 
 It is not run for the link kith was started with, since that terminal was just
 opened. A command that fails is reported on the status line.
+
+### Let a script send messages
+
+`kith send` ([cli.md](cli.md#kith-send)) sends a message from a script, only to the
+rooms listed here:
+
+```toml
+[send]
+rooms = ["room:Cleaner"]
+```
+
+Entries take the [place vocabulary](#sections), so a space or a tag works too. A room's
+ID is safer than its name: people name their own chats, and somebody else's could take
+the name you listed. An encrypted room is sent to like any other.
+
+A message every Monday at nine, with systemd: `~/.config/systemd/user/cleaner.service`
+
+```ini
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec kith send --room Cleaner --id "cleaner-$$(date +%%F)" "See you today at ten"'
+Restart=on-failure
+RestartSec=5min
+RestartPreventExitStatus=2 3
+```
+
+and `~/.config/systemd/user/cleaner.timer`, turned on with
+`systemctl --user enable --now cleaner.timer`:
+
+```ini
+[Timer]
+OnCalendar=Mon 09:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+If systemd doesn't find `kith`, write its full path. A failed send is tried again every
+five minutes, and the id keeps it from going out twice that day.
+
+The list guards against a script's mistake, not against a hostile program: anything that
+runs as you can edit the config, or call kithd's socket without `kith send`.
 
 ### Rebind keys
 
