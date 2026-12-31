@@ -87,7 +87,7 @@ jobs:
         run: |
           curl -sSfLo "$RUNNER_TEMP/mpv.zip" https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-w64-mingw32-full.zip
           echo "c7d4ff6a67dd33659f71d81efa56335fea2213c7522fd67235f3abf0d9ea1dbd *$RUNNER_TEMP/mpv.zip" | sha256sum -c
-          unzip -q "$RUNNER_TEMP/mpv.zip" -d "$RUNNER_TEMP/mpv"
+          powershell -Command 'Expand-Archive "$env:RUNNER_TEMP/mpv.zip" "$env:RUNNER_TEMP/mpv"'
           mpv=$(find "$(cygpath -u "$RUNNER_TEMP")/mpv" -name mpv.exe | head -1)
           PATH="$(dirname "$mpv"):$PATH"
           command -v mpv.exe
