@@ -242,6 +242,8 @@ With the rail, faces and theme added the Gio numbers barely moved: RSS 188 MB, G
   window cannot be clipped by the list, so the picture hides while its box is not wholly
   inside the timeline. mpv takes no keys (`--input-vo-keyboard=no`), or those pressed over
   the picture would never reach the window.
+  On Windows it is a child window too (`player_windows.go`), on a thread of its own, and
+  mpv's IPC is a named pipe.
   **Wayland has no `--wid`**: in place there needs a subsurface, or libmpv's render API
   drawing into a texture Gio can show, which Gio does not expose.
 - **Gio's rich text could not select, and dropped color emoji.** `gioui.org/x/richtext`

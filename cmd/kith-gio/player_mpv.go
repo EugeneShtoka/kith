@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"net"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -19,7 +19,7 @@ import (
 	"github.com/adrg/xdg"
 )
 
-// videoWindow: a desktop plays a video in a window of its own (player_x11.go).
+// videoWindow: a desktop plays a video in a window of its own (player_x11.go, player_windows.go).
 const videoWindow = true
 
 // ownControls: the Gio window draws the player's bar, in its row and fullscreen.
@@ -28,13 +28,19 @@ const ownControls = false
 // mediaDir is where a playing attachment is kept: the runtime dir.
 func mediaDir() (string, error) { return xdg.RuntimeDir, nil }
 
+// ipcConn is a connection to mpv: a Unix socket's, or on Windows a named pipe's.
+type ipcConn interface {
+	io.ReadWriteCloser
+	SetDeadline(t time.Time) error
+}
+
 // engine is mpv, over its IPC socket.
 type engine struct {
 	mpv *exec.Cmd
 	ipc string // mpv's IPC socket
 
 	talk sync.Mutex // one exchange with mpv at a time
-	conn net.Conn
+	conn ipcConn
 	read *bufio.Reader
 }
 
@@ -42,11 +48,11 @@ type engine struct {
 func (p *player) running() bool { return p.mpv != nil }
 
 func (p *player) start(arg string) error {
-	p.ipc = p.file + ".sock"
+	p.ipc = ipcPath(p.file)
 	// Not bound to a context: stopLocked kills it. --input-vo-keyboard=no leaves the keys
 	// pressed over the video to the Gio window, Esc out of fullscreen among them.
 	// #nosec G204 -- mpv with fixed flags, the window's own temp file and its socket beside it
-	p.mpv = exec.CommandContext(context.Background(), "mpv", "--no-terminal", "--keep-open=yes", "--input-vo-keyboard=no", "--input-ipc-server="+p.ipc,
+	p.mpv = exec.CommandContext(context.Background(), mpvBinary, "--no-terminal", "--keep-open=yes", "--input-vo-keyboard=no", "--input-ipc-server="+p.ipc,
 		"--speed="+strconv.FormatFloat(p.speed, 'f', -1, 64), arg, p.file)
 	if err := p.mpv.Start(); err != nil {
 		return fmt.Errorf("start mpv: %w", err)
@@ -131,8 +137,7 @@ func (p *player) picture() (image.Point, error) {
 // mpv sends meanwhile are passed over.
 func (p *player) ask(command []any) (any, error) {
 	if p.conn == nil {
-		dialer := net.Dialer{Timeout: time.Second}
-		conn, err := dialer.DialContext(context.Background(), "unix", p.ipc)
+		conn, err := dialMPV(p.ipc)
 		if err != nil {
 			return nil, fmt.Errorf("mpv is not listening yet: %w", err)
 		}
@@ -175,7 +180,7 @@ func (p *player) ask(command []any) (any, error) {
 func (p *player) end() {
 	if p.mpv != nil && p.mpv.Process != nil {
 		_ = p.mpv.Process.Kill()
-		go func() { _ = p.mpv.Wait() }()
+		reap(p.mpv)
 	}
 	go func() {
 		p.talk.Lock() // after any exchange under way

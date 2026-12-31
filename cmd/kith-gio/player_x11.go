@@ -1,4 +1,4 @@
-//go:build gio && !android
+//go:build gio && !android && !windows
 
 package main
 
@@ -9,8 +9,13 @@ package main
 import "C"
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"image"
+	"net"
+	"os/exec"
+	"time"
 
 	"gioui.org/app"
 	"gioui.org/io/event"
@@ -71,3 +76,21 @@ func (*child) tap() {}
 
 // asks: a desktop's controls are the Gio window's.
 func (*child) asks() []string { return nil }
+
+const mpvBinary = "mpv"
+
+// ipcPath is the socket mpv listens on for file.
+func ipcPath(file string) string { return file + ".sock" }
+
+// dialMPV connects to mpv's socket.
+func dialMPV(path string) (ipcConn, error) {
+	dialer := net.Dialer{Timeout: time.Second}
+	conn, err := dialer.DialContext(context.Background(), "unix", path)
+	if err != nil {
+		return nil, fmt.Errorf("dial %s: %w", path, err)
+	}
+	return conn, nil
+}
+
+// reap collects the killed mpv.
+func reap(mpv *exec.Cmd) { go func() { _ = mpv.Wait() }() }

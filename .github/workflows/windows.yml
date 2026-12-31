@@ -1,0 +1,94 @@
+name: Windows
+
+# The Windows installer (docs/windows.md): an optional build, outside ci-ok, so a broken one
+# never blocks a merge. A merge to main keeps it as that run's `kith-windows-installer`
+# artifact; a pull request builds it only when it touches what is Windows' own.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/windows.yml
+      - packaging/windows/**
+      - "**/*_windows.go"
+      - "**/*_windows_test.go"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "windows-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the version is git describe's
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: NSIS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis
+
+      - name: Build the installer
+        run: make windows-installer
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kith-windows-installer
+          path: kith-setup.exe
+          retention-days: 90
+          if-no-files-found: error
+
+  # What only Windows shows: the installed programs run and find each other, the window
+  # opens, and a video plays inside it.
+  try:
+    needs: [installer]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kith-windows-installer
+
+      - name: Install, start, upgrade, uninstall
+        shell: pwsh
+        run: ./packaging/windows/try.ps1 ./kith-setup.exe
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kith-windows-window
+          path: window.png
+          retention-days: 7
+
+      - name: A video plays in the window
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/mpv.zip" https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-w64-mingw32-full.zip
+          echo "c7d4ff6a67dd33659f71d81efa56335fea2213c7522fd67235f3abf0d9ea1dbd *$RUNNER_TEMP/mpv.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/mpv.zip" -d "$RUNNER_TEMP/mpv"
+          mpv=$(find "$(cygpath -u "$RUNNER_TEMP")/mpv" -name mpv.exe | head -1)
+          PATH="$(dirname "$mpv"):$PATH"
+          command -v mpv.exe
+          go test -count=1 -v -tags=goolm,gio -run TestAVideoPlaysInAChildWindow ./cmd/kith-gio
