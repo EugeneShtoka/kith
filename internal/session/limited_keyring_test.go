@@ -18,13 +18,20 @@ import (
 func TestTheOSKeyringKeepsLargeLogins(t *testing.T) {
 	service := "kith-test-" + rand.Text()
 	t.Cleanup(func() { _ = keyring.DeleteAll(service) })
-	held := func() int {
+	// The entry itself is not counted: macOS' is not listed, its name not being ASCII.
+	parts := func() int {
 		t.Helper()
 		accts, err := keyring.ListUsers(service)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(accts)
+		n := 0
+		for _, acct := range accts {
+			if strings.HasPrefix(acct, "part|") {
+				n++
+			}
+		}
+		return n
 	}
 
 	for _, value := range []string{"small", strings.Repeat("cookie=é; ", 2000), strings.Repeat("other=ש; ", 500), "small"} {
@@ -34,15 +41,18 @@ func TestTheOSKeyringKeepsLargeLogins(t *testing.T) {
 		if got, err := Secret(service, "linkedin|שלום"); err != nil || got != value {
 			t.Fatalf("stored %d bytes, read %d: %v", len(value), len(got), err)
 		}
-		if n := held(); (n == 1) != (value == "small") {
-			t.Fatalf("%d bytes are kept in %d entries", len(value), n)
+		if n := parts(); (n == 0) != (value == "small") {
+			t.Fatalf("%d bytes are kept in %d parts", len(value), n)
 		}
 	}
 	if err := StoreSecret(service, "linkedin|שלום", strings.Repeat("x", 10000)); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteSecret(service, "linkedin|שלום"); err != nil || held() != 0 {
-		t.Fatalf("delete = %v, leaving %d entries", err, held())
+	if err := DeleteSecret(service, "linkedin|שלום"); err != nil || parts() != 0 {
+		t.Fatalf("delete = %v, leaving %d parts", err, parts())
+	}
+	if got, err := Secret(service, "linkedin|שלום"); err != nil || got != "" {
+		t.Fatalf("after its deletion the secret reads as %d bytes, %v", len(got), err)
 	}
 
 	st := Store{Service: service, Account: "main|matrix|a", File: filepath.Join(t.TempDir(), "session")}
@@ -53,7 +63,10 @@ func TestTheOSKeyringKeepsLargeLogins(t *testing.T) {
 	if got, found, err := Load(st, false); err != nil || !found || got != want {
 		t.Fatalf("the session reads back found=%v, %v", found, err)
 	}
-	if err := Forget(st, false); err != nil || held() != 0 {
-		t.Fatalf("forget = %v, leaving %d entries", err, held())
+	if err := Forget(st, false); err != nil || parts() != 0 {
+		t.Fatalf("forget = %v, leaving %d parts", err, parts())
+	}
+	if _, found, err := Load(st, false); err != nil || found {
+		t.Fatalf("after Forget the session is found=%v, %v", found, err)
 	}
 }
