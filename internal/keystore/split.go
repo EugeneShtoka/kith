@@ -2,6 +2,7 @@ package keystore
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -13,18 +14,19 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-// Windows Credential Manager holds at most partLen bytes in an entry, and a login made of
-// browser cookies is larger. There a value too big for its entry is kept in parts, entries
-// of their own, and the entry names them. Every save writes its parts under a new ID and
-// then points the entry at them in one write, so whatever stops it, the entry reads as the
-// old value or the new one, whole. What a save replaced, or one that was stopped left, goes
-// once a save has landed.
+// Windows Credential Manager holds at most 2560 bytes in an entry, the macOS Keychain as
+// go-keyring writes it about 2900, and a login made of browser cookies is larger. There a
+// value too big for its entry is kept in parts, entries of their own, and the entry names
+// them. Every save writes its parts under a new ID and then points the entry at them in one
+// write, so whatever stops it, the entry reads as the old value or the new one, whole. What
+// a save replaced, or one that was stopped left, goes once a save has landed.
 
 const (
+	// partLen fits both: go-keyring encodes a macOS part to 3436 bytes of a 4095-byte line.
 	partLen = 2560
 	// splitPrefix starts an entry whose value is in parts: "kith-split:<id>:<count>".
 	splitPrefix = "kith-split:"
-	splits      = runtime.GOOS == "windows"
+	splits      = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 )
 
 // errParts is a split value whose parts are not all there or do not read. It is not
@@ -71,12 +73,28 @@ func lock(service, acct string) (unlock func()) {
 	return mu.Unlock
 }
 
+// errNotKept is a write that reported no failure and did not land.
+var errNotKept = errors.New("keystore: the keyring took a write and did not keep it")
+
+// put writes an entry and reads it back: macOS' security(1) can fail a write and not say
+// so, and a save goes on to delete what the write replaced.
+func put(k entries, service, acct, value string) error {
+	if err := k.set(service, acct, value); err != nil {
+		return err
+	}
+	kept, err := k.get(service, acct)
+	if err == nil && kept != value {
+		return errNotKept
+	}
+	return err
+}
+
 // keep writes value to acct's entry, in parts when the entry cannot hold it. A failed
 // save deletes nothing: the write that failed may still have landed.
 func keep(k entries, service, acct, value string) error {
 	defer lock(service, acct)()
 	id := ""
-	err := k.set(service, acct, value)
+	err := put(k, service, acct, value)
 	if errors.Is(err, keyring.ErrSetDataTooBig) {
 		id = rand.Text()
 		err = keepParts(k, service, acct, id, value)
@@ -96,12 +114,12 @@ func keepParts(k entries, service, acct, id, value string) error {
 	count := 0
 	for ; rest != ""; count++ {
 		n := min(partLen, len(rest))
-		if err := k.set(service, partAccount(acct, id, count), rest[:n]); err != nil {
+		if err := put(k, service, partAccount(acct, id, count), rest[:n]); err != nil {
 			return err
 		}
 		rest = rest[n:]
 	}
-	return k.set(service, acct, splitPrefix+id+":"+strconv.Itoa(count))
+	return put(k, service, acct, splitPrefix+id+":"+strconv.Itoa(count))
 }
 
 // read is the value of acct's entry, put together when it is in parts. A save landing
@@ -178,7 +196,11 @@ func sweep(k entries, service, acct, current string) error {
 	return failed
 }
 
-func partsPrefix(acct string) string { return acct + "|part|" }
+// partsPrefix starts the names of acct's parts. It holds a hash of acct, not acct: go-keyring
+// does not list a macOS entry whose name is not ASCII, and sweep would miss it.
+func partsPrefix(acct string) string {
+	return fmt.Sprintf("part|%x|", sha256.Sum256([]byte(acct)))
+}
 
 func partAccount(acct, id string, i int) string {
 	return partsPrefix(acct) + id + "|" + strconv.Itoa(i)

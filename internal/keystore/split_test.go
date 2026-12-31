@@ -6,14 +6,17 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/zalando/go-keyring"
 )
 
-// limited is a keyring that holds partLen bytes in an entry, as Windows' does. before,
-// when set, is asked before each call and says how it goes.
+// limited is a keyring that holds partLen bytes in an entry, as Windows' does, and lists
+// only the entries with an ASCII name, as go-keyring does macOS'. before, when set, is
+// asked before each call and says how it goes.
 type limited struct {
 	held   map[string]string
+	how    fault
 	calls  int
 	before func(call int) fault
 }
@@ -21,9 +24,10 @@ type limited struct {
 type fault int
 
 const (
-	works fault = iota
-	fails       // the call does nothing and fails
-	lost        // the call lands, and its answer is a failure
+	works  fault = iota
+	fails        // the call does nothing and fails
+	lost         // the call lands, and its answer is a failure
+	silent       // a write does nothing and says it did; another call works
 )
 
 var errKeyring = errors.New("the keyring failed")
@@ -38,6 +42,7 @@ func (l *limited) do(op func() error) error {
 	if l.before != nil {
 		how = l.before(l.calls)
 	}
+	l.how = how
 	if how == fails {
 		return errKeyring
 	}
@@ -55,7 +60,9 @@ func (l *limited) set(_, acct, value string) error {
 		if len(value) > partLen {
 			return keyring.ErrSetDataTooBig
 		}
-		l.held[acct] = value
+		if l.how != silent {
+			l.held[acct] = value
+		}
 		return nil
 	})
 }
@@ -84,7 +91,9 @@ func (l *limited) delete(_, acct string) error {
 func (l *limited) list(string) (accts []string, err error) {
 	err = l.do(func() error {
 		for acct := range l.held {
-			accts = append(accts, acct)
+			if strings.IndexFunc(acct, func(r rune) bool { return r > unicode.MaxASCII }) < 0 {
+				accts = append(accts, acct)
+			}
 		}
 		return nil
 	})
@@ -101,6 +110,9 @@ func (l *limited) value(t *testing.T, acct string) string {
 	return got
 }
 
+// login is the entry's name, not ASCII, as an account's may be.
+const login = "linkedin|שלום"
+
 // states are the values an entry goes between, "" being none: either side of the limit,
 // of the same number of parts and of another, and characters longer than a byte.
 var states = map[string]string{
@@ -113,11 +125,11 @@ var states = map[string]string{
 	"not ASCII":   "x" + strings.Repeat("שלום\x00", 2*partLen),
 }
 
-// holding is a keyring whose entry "a" holds value, beside another login in parts.
+// holding is a keyring whose entry login holds value, beside another login in parts.
 func holding(t *testing.T, value string) *limited {
 	t.Helper()
 	l := &limited{held: map[string]string{}}
-	for acct, v := range map[string]string{"a": value, "a2": states["large"]} {
+	for acct, v := range map[string]string{login: value, login + "2": states["large"]} {
 		if v == "" {
 			continue
 		}
@@ -139,6 +151,7 @@ func everyFault(t *testing.T, old string, try func(t *testing.T, l *limited)) {
 		"stopped after":  {lost, fails},
 		"failed":         {fails, works},
 		"answer lost":    {lost, works},
+		"failed, unsaid": {silent, works},
 	} {
 		for at := 1; ; at++ {
 			l := holding(t, old)
@@ -171,25 +184,25 @@ func TestAStoppedSaveLeavesTheOldValueOrTheNew(t *testing.T) {
 			t.Run(from+" to "+to, func(t *testing.T) {
 				t.Parallel()
 				everyFault(t, old, func(t *testing.T, l *limited) {
-					err := keep(l.entries(), "kith", "a", next)
-					got := l.value(t, "a")
+					err := keep(l.entries(), "kith", login, next)
+					got := l.value(t, login)
 					if got != next && (err == nil || got != old) {
 						t.Fatalf("save = %v, and the entry reads as %d bytes, neither value whole", err, len(got))
 					}
 					l.before = nil
 					for _, again := range []string{states["as large"], states["small"]} {
 						left := &limited{held: maps.Clone(l.held)}
-						if err := keep(left.entries(), "kith", "a", again); err != nil {
+						if err := keep(left.entries(), "kith", login, again); err != nil {
 							t.Fatal(err)
 						}
-						if got := left.value(t, "a"); got != again {
+						if got := left.value(t, login); got != again {
 							t.Fatalf("the next save reads as %d bytes, want %d", len(got), len(again))
 						}
 						if want := holding(t, again); len(left.held) != len(want.held) {
 							t.Fatalf("the next save left %d entries, want %d", len(left.held), len(want.held))
 						}
 					}
-					if l.value(t, "a2") != states["large"] {
+					if l.value(t, login+"2") != states["large"] {
 						t.Fatal("another login's parts changed")
 					}
 				})
@@ -207,18 +220,18 @@ func TestAStoppedRemovalLeavesTheValueOrNothing(t *testing.T) {
 		t.Run(from, func(t *testing.T) {
 			t.Parallel()
 			everyFault(t, old, func(t *testing.T, l *limited) {
-				err := remove(l.entries(), "kith", "a")
-				if got := l.value(t, "a"); got != "" && (err == nil || got != old) {
+				err := remove(l.entries(), "kith", login)
+				if got := l.value(t, login); got != "" && (err == nil || got != old) {
 					t.Fatalf("removal = %v, and the entry reads as %d bytes", err, len(got))
 				}
 				if err == nil && len(l.held) != bare {
 					t.Fatalf("a removal that succeeded left %d entries, want %d", len(l.held), bare)
 				}
 				l.before = nil
-				if err := remove(l.entries(), "kith", "a"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+				if err := remove(l.entries(), "kith", login); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 					t.Fatal(err)
 				}
-				if len(l.held) != bare || l.value(t, "a2") != states["large"] {
+				if len(l.held) != bare || l.value(t, login+"2") != states["large"] {
 					t.Fatalf("removing again left %d entries, want the other login's %d", len(l.held), bare)
 				}
 			})
@@ -245,16 +258,16 @@ func TestAReadDuringASaveSeesOneValueWhole(t *testing.T) {
 					writes = writes[1:]
 					var err error
 					if write == "" {
-						err = remove(writer.entries(), "kith", "a")
+						err = remove(writer.entries(), "kith", login)
 					} else {
-						err = keep(writer.entries(), "kith", "a", write)
+						err = keep(writer.entries(), "kith", login, write)
 					}
 					if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 						t.Error(err)
 					}
 					return works
 				}
-				got, err := read(l.entries(), "kith", "a")
+				got, err := read(l.entries(), "kith", login)
 				if errors.Is(err, keyring.ErrNotFound) && (old == "" || next == "") {
 					err = nil
 				}
@@ -270,12 +283,12 @@ func TestAReadDuringASaveSeesOneValueWhole(t *testing.T) {
 			}
 			l := holding(t, old)
 			l.before = func(int) fault {
-				if got := l.value(t, "a"); got != old && got != next {
+				if got := l.value(t, login); got != old && got != next {
 					t.Errorf("%s to %s: read %d bytes during the save", from, to, len(got))
 				}
 				return works
 			}
-			if err := keep(l.entries(), "kith", "a", next); err != nil {
+			if err := keep(l.entries(), "kith", login, next); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -288,13 +301,13 @@ func TestSavesOfOneEntryTakeTurns(t *testing.T) {
 	l := holding(t, "")
 	l.before = func(call int) fault {
 		if call == 2 { // the first save has written no part yet
-			if mu, ok := writing.Load("kith\x00a"); !ok || mu.(interface{ TryLock() bool }).TryLock() {
+			if mu, ok := writing.Load("kith\x00" + login); !ok || mu.(interface{ TryLock() bool }).TryLock() {
 				t.Error("a second save could start while one is writing its parts")
 			}
 		}
 		return works
 	}
-	if err := keep(l.entries(), "kith", "a", states["large"]); err != nil {
+	if err := keep(l.entries(), "kith", login, states["large"]); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -304,22 +317,22 @@ func TestSavesOfOneEntryTakeTurns(t *testing.T) {
 func TestWhatASplitValueIsKeptAs(t *testing.T) {
 	t.Parallel()
 	l := &limited{held: map[string]string{}}
-	if err := keep(l.entries(), "kith", "a", states["at the edge"]); err != nil {
+	if err := keep(l.entries(), "kith", login, states["at the edge"]); err != nil {
 		t.Fatal(err)
 	}
-	if len(l.held) != 1 || l.held["a"] != states["at the edge"] {
+	if len(l.held) != 1 || l.held[login] != states["at the edge"] {
 		t.Fatalf("a value that fits is kept as %d entries", len(l.held))
 	}
-	if err := keep(l.entries(), "kith", "a", states["large"]); err != nil {
+	if err := keep(l.entries(), "kith", login, states["large"]); err != nil {
 		t.Fatal(err)
 	}
 	for acct := range l.held {
-		if acct == "a" {
+		if acct == login {
 			continue
 		}
 		damaged := &limited{held: maps.Clone(l.held)}
 		delete(damaged.held, acct)
-		if _, err := read(damaged.entries(), "kith", "a"); !errors.Is(err, errParts) || errors.Is(err, keyring.ErrNotFound) {
+		if _, err := read(damaged.entries(), "kith", login); !errors.Is(err, errParts) || errors.Is(err, keyring.ErrNotFound) {
 			t.Errorf("without %s: %v, want errParts", acct, err)
 		}
 	}
