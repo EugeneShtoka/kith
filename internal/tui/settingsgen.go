@@ -64,6 +64,7 @@ var propertyGroups = append([]propertyGroup{
 	{"commands.", "advanced", ""},
 	{"command", "advanced", ""},
 	{"log.", "advanced", ""},
+	{"send.", "advanced", ""},
 	{"schedule.", "advanced", ""},
 	{"backup.", "advanced", ""},
 	{"remote.", "advanced", ""},

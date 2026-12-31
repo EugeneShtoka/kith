@@ -84,7 +84,7 @@ func DeleteTag(cfg config.Config, name string) config.Config {
 		*list = slices.DeleteFunc(*list, names)
 	}
 	for _, list := range []*[]string{
-		&out.Codes.Include, &out.Agent.Read.Rooms, &out.Agent.Write.Rooms, &out.Agent.Write.Send, &out.Assist.Rooms,
+		&out.Codes.Include, &out.Agent.Read.Rooms, &out.Agent.Write.Rooms, &out.Agent.Write.Send, &out.Send.Rooms, &out.Assist.Rooms,
 	} {
 		*list = inclusionWithout(*list, names)
 	}
