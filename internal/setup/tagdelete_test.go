@@ -41,6 +41,7 @@ func cleanedLists() []cleanedList {
 		{"agent.write.rooms", includes, func(s *config.Settings) *[]string { return &s.Bridge.Agent.Write.Rooms }},
 		{"agent.write.except", excludes, func(s *config.Settings) *[]string { return &s.Bridge.Agent.Write.Except }},
 		{"agent.write.send", includes, func(s *config.Settings) *[]string { return &s.Bridge.Agent.Write.Send }},
+		{"send.rooms", includes, func(s *config.Settings) *[]string { return &s.Bridge.Send.Rooms }},
 		{"assist.rooms", includes, func(s *config.Settings) *[]string { return &s.Bridge.Assist.Rooms }},
 		{"assist.except", excludes, func(s *config.Settings) *[]string { return &s.Bridge.Assist.Except }},
 		{"display.tracked.rule.in", includes, func(s *config.Settings) *[]string { return &s.Bridge.Display.Tracked.Rules[0].In }},

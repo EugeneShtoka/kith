@@ -37,6 +37,7 @@ type Config struct {
 	Complete       Complete       `toml:"complete"`
 	Assist         Assist         `toml:"assist"`
 	Agent          Agent          `toml:"agent"`
+	Send           Send           `toml:"send"`
 	Commands       Commands       `toml:"commands"`
 	Schedule       Schedule       `toml:"schedule"`
 	Phonebook      Phonebook      `toml:"phonebook"`

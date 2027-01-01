@@ -957,6 +957,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/spell"
             - "github.com/EugeneShtoka/kith/internal/tui"
             - "github.com/adrg/xdg"
+            # kith send --id holds its record while it sends.
+            - "github.com/gofrs/flock"
             - "golang.org/x/term"
 
         # The Gio window, a client as kith is: kithd through daemon.Remote, never the cache,

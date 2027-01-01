@@ -67,6 +67,7 @@ func placeSettings() []placeSetting {
 		{"agent.read.except", func(c *config.Settings, e string) { c.Bridge.Agent.Read.Except = one(e) }, placeForms},
 		{"agent.write.rooms", func(c *config.Settings, e string) { c.Bridge.Agent.Write.Rooms = one(e) }, placeForms},
 		{"agent.write.except", func(c *config.Settings, e string) { c.Bridge.Agent.Write.Except = one(e) }, placeForms},
+		{"send.rooms", func(c *config.Settings, e string) { c.Bridge.Send.Rooms = one(e) }, placeForms},
 		{"agent.write.send", func(c *config.Settings, e string) { c.Bridge.Agent.Write.Send = one(e) }, placeForms},
 		{"filter[0].in", func(c *config.Settings, e string) {
 			c.Bridge.Filters = []config.Filter{{Name: "x", Tag: "Pinned", Words: one("w"), In: one(e)}}

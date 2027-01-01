@@ -445,3 +445,47 @@ func TestSignedInAccountsAreSpaces(t *testing.T) {
 		t.Errorf("spaces after signing out = %+v", spaces)
 	}
 }
+
+// The account is named in the directory, which names what it sends from kith: as a listed
+// thread's viewer, whose ID Instagram may leave out, or as the sender of its own messages,
+// new or in history.
+func TestTheAccountHasItsName(t *testing.T) {
+	t.Parallel()
+	own := func(u slidetypes.User, name string) *slidetypes.Message {
+		m := text("m1", 1000, time.Minute, "hi")
+		m.Sender = &slidetypes.MessageSender{Name: name, UserDict: u}
+		return m
+	}
+	unnamed := dm()
+	unnamed.Viewer = nil
+	for from, learn := range map[string]func(r *rig){
+		"the viewer": func(r *rig) { r.thread(dm()) },
+		"a viewer with no ID": func(r *rig) {
+			th := dm()
+			th.Viewer.InteropMessagingUserFBID = 0
+			r.thread(th)
+		},
+		"its new message": func(r *rig) {
+			r.thread(unnamed)
+			r.delta(danaChat, &slidetypes.NewMessageEvent{Message: own(slidetypes.User{FullName: "Eve"}, "")})
+		},
+		"its message in history": func(r *rig) {
+			r.thread(unnamed)
+			r.a.cachePage(context.Background(), r.c, danaChat, []slidetypes.Node[*slidetypes.Message]{{Node: own(slidetypes.User{}, "Eve")}})
+		},
+		"its message's other name after its own": func(r *rig) {
+			r.thread(dm())
+			r.delta(danaChat, &slidetypes.NewMessageEvent{Message: own(slidetypes.User{}, "eve_1")})
+		},
+	} {
+		r := newRig(t)
+		learn(r)
+		dir, err := r.cache.Directory(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name, _, _ := dir.Name(person(self)); name != "Eve" {
+			t.Errorf("named by %s, the account is %q, want Eve", from, name)
+		}
+	}
+}
