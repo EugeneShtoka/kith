@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -67,7 +68,51 @@ func protoToNotice(p *v1.Notification) Notice {
 // (UseProfile), calling opened once the daemon has subscribed it and show for each,
 // until the stream ends or ctx does. It always returns an error saying which.
 func (r *Remote) Notifications(ctx context.Context, opened func(), show func(Notice)) error {
-	st, err := r.c.NotificationStream(ctx, connect.NewRequest(&v1.NotificationStreamRequest{}))
+	return r.notifications(ctx, 0, opened, func(n *v1.Notification) { show(protoToNotice(n)) })
+}
+
+// Heard is what one listener was given, over every stream it opened. The zero value has
+// heard nothing.
+type Heard struct {
+	last int64            // published_ms of the newest given, or when the first stream opened
+	ids  map[string]int64 // published_ms by ID, of those a replay from last may repeat
+}
+
+// heardKeep is how far behind last an ID is kept: past the slack a replay reaches back by.
+const heardKeep = 2 * noticeSlack
+
+// fresh notes n as given; false when it was before.
+func (h *Heard) fresh(n *v1.Notification) bool {
+	if _, had := h.ids[n.GetId()]; had {
+		return false
+	}
+	if h.ids == nil {
+		h.ids = map[string]int64{}
+	}
+	h.last = max(h.last, n.GetPublishedMs())
+	h.ids[n.GetId()] = n.GetPublishedMs()
+	maps.DeleteFunc(h.ids, func(_ string, at int64) bool { return at < h.last-heardKeep.Milliseconds() })
+	return true
+}
+
+// ResumeNotifications is Notifications for a listener whose connection comes and goes:
+// a stream after the first starts with what was published since h last heard, and show
+// gets each notification once.
+func (r *Remote) ResumeNotifications(ctx context.Context, h *Heard, opened func(), show func(Notice)) error {
+	return r.notifications(ctx, h.last, func() {
+		if h.last == 0 {
+			h.last = time.Now().UnixMilli()
+		}
+		opened()
+	}, func(n *v1.Notification) {
+		if h.fresh(n) {
+			show(protoToNotice(n))
+		}
+	})
+}
+
+func (r *Remote) notifications(ctx context.Context, since int64, opened func(), show func(*v1.Notification)) error {
+	st, err := r.c.NotificationStream(ctx, connect.NewRequest(&v1.NotificationStreamRequest{SinceUnixMs: since}))
 	if err != nil {
 		return callErr("subscribe to notifications", err)
 	}
@@ -79,7 +124,7 @@ func (r *Remote) Notifications(ctx context.Context, opened func(), show func(Not
 	}
 	for st.Receive() {
 		if n := st.Msg().GetNotification(); n != nil {
-			show(protoToNotice(n))
+			show(n)
 		}
 	}
 	if err := st.Err(); err != nil {
