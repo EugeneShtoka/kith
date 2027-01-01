@@ -89,10 +89,10 @@ func (in *inbox) learn(t *slidetypes.ThreadInfo, self string) (*thread, bool) {
 			continue
 		}
 		th.users = append(th.users, u)
-		met = in.meet(u) || met
+		met = in.meet(person(fbid(u.InteropMessagingUserFBID)), u) || met
 	}
 	if t.Viewer != nil {
-		met = in.meet(t.Viewer) || met
+		met = in.meet(person(self), t.Viewer) || met
 	}
 	in.threads[t.ID] = th
 	if t.ThreadID != "" {
@@ -101,10 +101,9 @@ func (in *inbox) learn(t *slidetypes.ThreadInfo, self string) (*thread, bool) {
 	return th, met
 }
 
-// meet keeps a user's name and IG ID; it reports whether the name is new. Caller holds
-// in.mu.
-func (in *inbox) meet(u *slidetypes.User) bool {
-	id := person(fbid(u.InteropMessagingUserFBID))
+// meet keeps the name and IG ID of u, the person id; it reports whether the name is new.
+// Caller holds in.mu.
+func (in *inbox) meet(id string, u *slidetypes.User) bool {
 	if u.ID != "" {
 		in.byIGID[u.ID] = id
 	}
@@ -173,11 +172,35 @@ func (a *Adapter) keepThread(ctx context.Context, c *conn, th *thread, met bool)
 		a.log.Warn("cache a thread's people failed", "account", c.account.Name, "err", err)
 	}
 	if met {
-		if err := a.cache.SetPeople(ctx, "instagram:"+c.self, c.inbox.names(), nil); err != nil {
-			a.log.Warn("keep who people are failed", "account", c.account.Name, "err", err)
-		}
+		a.keepPeople(ctx, c)
 	}
 	a.picturesLater(c)
+}
+
+// keepPeople writes every name the inbox knows to the directory.
+func (a *Adapter) keepPeople(ctx context.Context, c *conn) {
+	if err := a.cache.SetPeople(ctx, "instagram:"+c.self, c.inbox.names(), nil); err != nil {
+		a.log.Warn("keep who people are failed", "account", c.account.Name, "err", err)
+	}
+}
+
+// meetSelf learns the account's own name from m, when m is its message: a listed thread
+// may not say it, and what is sent from kith has only the directory's. The sender's plain
+// name counts only until a better one is known.
+func (a *Adapter) meetSelf(ctx context.Context, c *conn, m *slidetypes.Message) {
+	if m.Sender == nil || fbid(m.SenderFBID) != c.self {
+		return
+	}
+	id, u := person(c.self), m.Sender.UserDict
+	c.inbox.mu.Lock()
+	if nameOf(&u) == "" && c.inbox.people[id] == "" {
+		u.FullName = m.Sender.Name
+	}
+	met := c.inbox.meet(id, &u)
+	c.inbox.mu.Unlock()
+	if met {
+		a.keepPeople(ctx, c)
+	}
 }
 
 // takeThread keeps a listed thread: its room and people, the account's read position
@@ -252,6 +275,7 @@ func (a *Adapter) cachePage(ctx context.Context, c *conn, chat string, edges []s
 		if !ok {
 			continue
 		}
+		a.meetSelf(ctx, c, e.Node)
 		msgs, sources = append(msgs, m), append(sources, source)
 		for _, r := range e.Node.Reactions {
 			if r != nil && r.Reaction != "" {
