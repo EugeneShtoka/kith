@@ -60,6 +60,11 @@ func (s Storage) LedgerPath() string {
 	return filepath.Join(s.StateDir, "agent-sends-"+s.Instance+".jsonl")
 }
 
+// SendIDsPath is the ids `kith send --id` sent, so a repeated one is not sent again.
+func (s Storage) SendIDsPath() string {
+	return filepath.Join(s.StateDir, "send-ids-"+s.Instance+".json")
+}
+
 // AgentFilesDir is where kith-mcp puts the attachments an assistant asks for.
 func (s Storage) AgentFilesDir() string {
 	return filepath.Join(s.CacheDir, "agent-files-"+s.Instance)

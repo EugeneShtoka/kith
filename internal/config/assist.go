@@ -120,6 +120,11 @@ type AgentWrite struct {
 	Hours []AgentHours `toml:"hours"`
 }
 
+// Send is [send]: where `kith send` may send.
+type Send struct {
+	Rooms []string `toml:"rooms"` // place vocabulary; empty is nowhere
+}
+
 // AgentHours is one [[agent.write.hours]]: when an assistant may send to some rooms.
 type AgentHours struct {
 	Match string   `toml:"match"` // one place-vocabulary entry; empty is every room

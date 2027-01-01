@@ -28,6 +28,7 @@ kith mesh [--config path] [recovery-key | recover]
 kith status [--config path]
 kith mailbox add [--config path] [--name name] uri
 kith config [--config path] conflicts | keep key n
+kith send [--config path] [--id id] --room room ["text"]
 ```
 
 With no flags, `kith` loads the config, attaches to the daemon (starting it if
@@ -331,6 +332,37 @@ lists each key two bridges changed at once with different values: every value,
 numbered, the bridge that wrote it and when, the one in force first. `keep key n` keeps
 the `n`th, which ends the conflict on every bridge.
 
+### kith send
+
+```sh
+kith send [--config path] [--id id] --room room ["text"]
+```
+
+Sends one message, for a script or a timer: `kith send --room Cleaner "See you at ten"`.
+Without the text argument it is read from standard input. The text is Markdown, as in
+the composer. It starts kithd if it isn't running.
+
+It sends only to the rooms `[send] rooms` lists in the config
+([configuration.md](configuration.md#let-a-script-send-messages)); with none listed, the
+default, it sends nowhere. Any other room is refused with
+`not authorized: <room> is not in [send] rooms` and exit status 3. On a machine that
+joined a bridge, the bridge's config decides.
+
+`--room` takes a room's ID, or its whole name as kith shows it, in any case. Part of a
+name is not enough, and a name several rooms share is refused, listing their IDs.
+
+`--id` makes a repeat safe: a message sent to a room with an id that already went out
+there is not sent again, whatever its text, and the command succeeds. Use a new id for
+each message, such as one with the date in it. Ids are kept on the machine that ran the
+command, for 90 days after they were last used. A failed send can be repeated with the
+same id. If the answer to it was lost, so kith cannot know whether it went out, the repeat
+goes with the same transaction ID, by which the network can drop the duplicate; Slack
+takes none, so there it may arrive twice, and Signal, Messenger and Instagram may repeat
+it if kithd restarted in between.
+
+Nothing is queued: when the network is not connected, the command fails, and the caller
+tries again. It sends text only, no files or replies.
+
 ### General flags
 
 | Flag | Meaning |
@@ -392,6 +424,7 @@ for the model endpoint, and [mcp.md](mcp.md) for the assistant ledger.
 | `0` | Normal exit, including `--help`, and a first run that only wrote the default config. |
 | `1` | An error. The message is printed to stderr prefixed with `kith:`. For example: the daemon can't be started or never becomes ready, or the config is invalid. |
 | `2` | A flag kith doesn't know, or a flag missing its value. |
+| `3` | `kith send` to a room `[send] rooms` does not list. Nothing was sent. |
 
 When the daemon isn't running, `kith` starts it with
 `systemctl --user start kithd.service`. For a config
@@ -568,7 +601,7 @@ exits non-zero if there are any. See
 | --- | --- |
 | `XDG_CONFIG_HOME` | Where `kith/config.toml` is found. |
 | `XDG_DATA_HOME` | Cache, crypto store, dictionaries and models (`kith/` under it). |
-| `XDG_STATE_HOME` | Scheduled-message queue, assistant ledger, opt-in token file. |
+| `XDG_STATE_HOME` | Scheduled-message queue, assistant ledger, the ids `kith send --id` used, opt-in token file. |
 | `XDG_CACHE_HOME` | Media cache (`kith/media/`), unless `[display.media] cache_dir` is set. |
 | `XDG_RUNTIME_DIR` | The daemon's socket and lock (`kith/<hash>.sock`). The client and the daemon must agree on it. |
 | `XDG_DOWNLOAD_DIR` | Where `s` saves attachments when `[display.media] download_dir` is empty. The fallback is `~/Downloads`. |

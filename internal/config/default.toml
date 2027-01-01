@@ -817,6 +817,18 @@ queue_limit = 10
 #   match = "space:Family"
 #   when = "08:00-22:00"
 
+# [send] — where `kith send`, the command a script sends a message with, may send. `rooms`
+# takes the place vocabulary; empty means nowhere, and any other room is refused as not
+# authorized. It is a list of its own: nothing here lets an AI assistant write, nor does
+# [agent.write] let a script. An encrypted room listed here is sent to like any other. It
+# guards against a script's mistake, not against a hostile program: whatever runs as you
+# can edit this file.
+#
+#   rooms = ["room:Cleaner"]      one room, by the name kith shows (its ID is safer: a
+#                                 name can be taken by somebody else's room)
+[send]
+rooms = []
+
 # Messages written now and sent later (`/at`, `/in`). One whose time passed while
 # nothing was running is still sent if at most this many hours late, and otherwise
 # held for you to decide. 0 holds nothing: every late message is sent.
