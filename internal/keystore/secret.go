@@ -27,7 +27,7 @@ func Secret(service, ref string) (string, error) {
 		case err == nil:
 			return value, nil
 		case errors.Is(err, keyring.ErrNotFound):
-		case errors.Is(err, ErrKeyringNotAnswering):
+		case errors.Is(err, ErrKeyringNotAnswering), errors.Is(err, errParts):
 			return "", err
 		default:
 			return "", ErrNoSecretStore

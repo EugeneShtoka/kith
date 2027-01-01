@@ -47,7 +47,7 @@ func Save(st Store, s domain.Session, allowFile bool) error {
 	if err != nil {
 		return fmt.Errorf("session: encode: %w", err)
 	}
-	setErr := keyring.Set(st.Service, st.Account, string(blob))
+	setErr := keystore.Keep(st.Service, st.Account, string(blob))
 	if setErr == nil {
 		return keystore.RemoveFile(st.File) // no plaintext copy once the keyring holds it
 	}
@@ -87,7 +87,7 @@ func Forget(st Store, allowFile bool) error {
 	if err := keystore.RemoveFile(st.File); err != nil {
 		return err
 	}
-	err := keyring.Delete(st.Service, st.Account)
+	err := keystore.Delete(st.Service, st.Account)
 	if err == nil || errors.Is(err, keyring.ErrNotFound) || errors.Is(err, keyring.ErrUnsupportedPlatform) || allowFile {
 		return nil
 	}
@@ -133,15 +133,15 @@ func StoreSecret(service, ref, value string) error {
 	if ref == "" || value == "" {
 		return errEmptySecret
 	}
-	if err := keyring.Set(service, secretAccount(ref), value); err != nil {
-		return ErrNoSecretStore
+	if err := keystore.Keep(service, secretAccount(ref), value); err != nil {
+		return fmt.Errorf("session: the OS secret store did not keep the secret: %w", err)
 	}
 	return nil
 }
 
 // DeleteSecret removes a named secret from service.
 func DeleteSecret(service, ref string) error {
-	if err := keyring.Delete(service, secretAccount(ref)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+	if err := keystore.Delete(service, secretAccount(ref)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return fmt.Errorf("session: delete secret: %w", err)
 	}
 	return nil
