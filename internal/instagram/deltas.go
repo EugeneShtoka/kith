@@ -56,9 +56,10 @@ func (a *Adapter) takeMessage(ctx context.Context, c *conn, client *instameow.Cl
 	if err := a.ensureThread(ctx, c, client, chat); err != nil {
 		a.log.Warn("a message in a thread kith cannot fetch", "account", c.account.Name, "err", err)
 	}
+	a.meetSelf(ctx, c, m)
 	if m.Sender != nil && fbid(m.SenderFBID) != c.self {
 		c.inbox.mu.Lock()
-		met := c.inbox.meet(&m.Sender.UserDict)
+		met := c.inbox.meet(person(fbid(m.Sender.UserDict.InteropMessagingUserFBID)), &m.Sender.UserDict)
 		c.inbox.mu.Unlock()
 		if met {
 			if th := c.inbox.thread(chat); th != nil {

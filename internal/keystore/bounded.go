@@ -86,10 +86,11 @@ func failed(c *call) bool {
 	}
 }
 
-// Get reads a keyring entry, waiting at most Wait (bounded).
+// Get reads a keyring entry, whole when Keep kept it in parts, waiting at most Wait
+// (bounded).
 func Get(service, acct string) (string, error) {
 	return bounded("get\x00"+service+"\x00"+acct, Wait, func() (string, error) {
-		return keyring.Get(service, acct)
+		return read(osKeyring(), service, acct)
 	})
 }
 

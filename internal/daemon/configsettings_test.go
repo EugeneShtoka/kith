@@ -482,7 +482,7 @@ func TestOnlyTheListedSettingsAreSet(t *testing.T) {
 		"complete.model.port", "commands.dir", "phonebook.dir", "backup.dir", "backup.key", "backup.enabled",
 		"remote.listen", "assist.endpoint", "assist.key_ref", "assist.rooms", "assist.except", "assist.encrypted",
 		"assist.budget", "assist.summary.prompt", "agent.read.rooms", "agent.read.encrypted", "agent.write.rooms",
-		"agent.write.send", "agent.write.cooldown", "allow_token_file", "log.level", "log.target", "bridge_contacts",
+		"agent.write.send", "agent.write.cooldown", "send.rooms", "allow_token_file", "log.level", "log.target", "bridge_contacts",
 		"whatsapp.default", "telegram.archive.tag", "clipboard.auto_copy", "codes.include", "display.rail.order",
 		// No property at all: tables, elements, record tables and their fields, other files' keys.
 		"", "agent", "agent.read", "agent.read.rooms.0", "agent.read.rooms[0]", "assist.rooms[0]",

@@ -56,6 +56,7 @@ var subcommands = map[string]func([]string) error{
 	"status":   runStatus,
 	"mailbox":  runMailbox,
 	"config":   runConfig,
+	"send":     runSend,
 }
 
 func firstArg() string {
@@ -793,5 +794,13 @@ func exitOn(err error) {
 		return
 	}
 	fmt.Fprintln(os.Stderr, "kith:", err)
-	os.Exit(1)
+	os.Exit(exitCode(err))
+}
+
+// exitCode is the status err ends kith with: a room [send] does not list has its own.
+func exitCode(err error) int {
+	if errors.Is(err, errNotAuthorized) {
+		return exitNotAuthorized
+	}
+	return 1
 }

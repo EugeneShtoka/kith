@@ -25,6 +25,7 @@ func PlaceEntries(cfg config.Config) error {
 		"agent.write.rooms":  cfg.Agent.Write.Rooms,
 		"agent.write.except": cfg.Agent.Write.Except,
 		"agent.write.send":   cfg.Agent.Write.Send,
+		"send.rooms":         cfg.Send.Rooms,
 		"assist.rooms":       cfg.Assist.Rooms,
 		"assist.except":      cfg.Assist.Except,
 	}
