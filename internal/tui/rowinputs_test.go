@@ -40,6 +40,7 @@ var rowReads = map[string]string{
 	"rail.archives":              "derivedKey.place (ArchivedIn and the Tags it puts the room in); set with the config, which bumps conf.rev",
 	"rail.caught":                "derivedKey.place (Caught and the Tags it puts the room in)",
 	"openRoom":                   "derivedKey.room",
+	"roundPills":                 "derivedKey.roundPills",
 	"timeline.layout.room":       "derivedKey.rtl (mirrored)",
 	"timeline.layout.rtl":        "derivedKey.rtl (mirrored)",
 	// Set only by applySettings, which bumps conf.rev (derivedKey.cfg).

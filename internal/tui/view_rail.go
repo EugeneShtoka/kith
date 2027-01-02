@@ -87,13 +87,28 @@ func (m Model) listRow(label rowLabel, badge string, highlight bool, inner int, 
 	return marker + style.Render(drawn+pad) + m.countCell(badge, highlight, selected, active)
 }
 
-// countCell draws a row's badge: a count as a pill (Count), a silent tag's "·N" in its
-// tint on the row's fill.
+// The half-circles that end a pill, one cell each.
+const (
+	pillLeft  = "\ue0b6"
+	pillRight = "\ue0b4"
+)
+
+// countCell draws a row's badge on the row's fill: a count as a round-ended pill where the
+// terminal draws one, else, as a silent tag's "·N" always is, in its tint alone.
 func (m Model) countCell(badge string, highlight, selected, active bool) string {
-	if strings.HasPrefix(badge, "·") {
-		return m.theme.OnPaneRow(m.theme.Badge(highlight), selected, active).Render(badge)
+	tint := m.theme.OnPaneRow(m.theme.Badge(highlight), selected, active)
+	if !m.roundPills || strings.HasPrefix(badge, "·") {
+		return tint.Render(badge)
 	}
-	return m.theme.Count(highlight).Render(badge)
+	// The ends take the place of the badge's padding, so both forms are as wide.
+	return tint.Render(pillLeft) + m.theme.Count(highlight).Render(strings.TrimSpace(badge)) + tint.Render(pillRight)
+}
+
+// drawsPillEnds reports whether the terminal, by its XTVERSION name, draws the pill's ends
+// itself: elsewhere they need a patched font, and show as boxes without one.
+func drawsPillEnds(name string) bool {
+	name = strings.ToLower(name)
+	return strings.HasPrefix(name, "wezterm") || strings.HasPrefix(name, "kitty") || strings.HasPrefix(name, "ghostty")
 }
 
 // coloredRow is listRow's row past the marker for a name in its own color: same

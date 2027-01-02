@@ -31,6 +31,8 @@ type derivedKey struct {
 	atStart bool
 	// cfg covers theme and identity settings, which a config reload can change.
 	cfg uint64
+	// roundPills: a thread's count is drawn as a pill; learned once the terminal answers.
+	roundPills bool
 	// unread fingerprints the room's unread state, which thread summary rows draw and
 	// which changes without any message changing. It has no revision of its own.
 	unread uint64
@@ -115,17 +117,18 @@ func placeFingerprint(f domain.RoomFacts) uint64 {
 // keyFor identifies everything derivedCache's answers depend on.
 func (m Model) keyFor() derivedKey {
 	k := derivedKey{
-		room:    m.openRoom,
-		thread:  m.thread.root,
-		rev:     m.timeline.rev,
-		floor:   m.timeline.hist.floor,
-		atStart: m.timeline.hist.atStart,
-		cfg:     m.conf.rev,
-		unread:  unreadFingerprint(m.unread[m.openRoom]),
-		rtl:     m.mirrored(),
-		selves:  selvesFingerprint(m.selves),
-		phones:  m.dir.rev,
-		members: m.timeline.membersRev,
+		room:       m.openRoom,
+		thread:     m.thread.root,
+		rev:        m.timeline.rev,
+		floor:      m.timeline.hist.floor,
+		atStart:    m.timeline.hist.atStart,
+		cfg:        m.conf.rev,
+		roundPills: m.roundPills,
+		unread:     unreadFingerprint(m.unread[m.openRoom]),
+		rtl:        m.mirrored(),
+		selves:     selvesFingerprint(m.selves),
+		phones:     m.dir.rev,
+		members:    m.timeline.membersRev,
 
 		tags:        m.rail.tagsRev,
 		markedShown: m.markedShownHere(),
