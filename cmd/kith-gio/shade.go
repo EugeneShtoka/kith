@@ -6,8 +6,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/daemon"
 	"github.com/EugeneShtoka/kith/internal/domain"
+	"github.com/EugeneShtoka/kith/internal/notify"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
@@ -80,7 +82,7 @@ func (u *ui) roomNotes(now time.Time) []roomNote {
 			r.count = count
 		}
 		m, ok := u.phone.latest[room.ID]
-		if r.count > 0 && ok && u.noteRules != nil && !u.selves[m.Sender] && u.noteRules.Notifies(served, m.Sender, mentions > 0, now) {
+		if r.count > 0 && ok && u.noteRules != nil && !u.selves[m.Sender] && u.noteRules.notifies(served, m.Sender, mentions > 0, now) {
 			var v daemon.Notice
 			a := &v.Alert
 			a.Sender, a.SenderID, a.Room, a.Space = sender(m), m.Sender, u.roomName(*room), domain.HomeLabel(served.Home)
@@ -186,4 +188,33 @@ func (s *shade) clear() []shadeChange {
 	}
 	s.shown = nil
 	return out
+}
+
+// notifyRules is what a config says of which rooms notify, for a client that shows
+// unread rooms itself. kithd decides its alerts on more: tracked words, threads and
+// temporary mutes.
+type notifyRules struct {
+	rules []notify.Rule
+	tags  domain.TagSet
+}
+
+// notifyRulesOf reads cfg's.
+func notifyRulesOf(cfg config.Config) (*notifyRules, error) {
+	rules, err := setup.NotificationRules(cfg.Notifications)
+	if err != nil {
+		return nil, err
+	}
+	tags, _, err := setup.Tags(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &notifyRules{rules: rules, tags: tags}, nil
+}
+
+// notifies is whether another's message in room notifies at now: no tag holding the
+// room has notifies = false, and the rules let it through.
+func (n *notifyRules) notifies(room domain.ServedRoom, sender string, mentioned bool, now time.Time) bool {
+	scope := notify.Scope{Room: setup.Place{Room: room.Facts}, Sender: sender}
+	event := notify.Event{Mentioned: mentioned, Direct: room.Facts.Direct}
+	return !n.tags.Mutes(room.In) && notify.Resolve(n.rules, scope, now).Decide(event).Notify
 }

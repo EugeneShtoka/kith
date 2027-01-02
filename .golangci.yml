@@ -983,6 +983,8 @@ linters:
             - "github.com/EugeneShtoka/kith/internal/human"
             - "github.com/EugeneShtoka/kith/internal/keybind"
             - "github.com/EugeneShtoka/kith/internal/keystore"
+            # Which unread rooms the phone shows a notification for.
+            - "github.com/EugeneShtoka/kith/internal/notify"
             - "github.com/EugeneShtoka/kith/internal/pairing"
             # The proxy, which a phone runs in the app's own process.
             - "github.com/EugeneShtoka/kith/internal/proxy"

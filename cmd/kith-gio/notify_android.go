@@ -454,7 +454,7 @@ func (u *ui) drawShade(ctx context.Context) {
 			log.Printf("notifications: %v", err)
 			return
 		}
-		notes, err := setup.NotifyRulesOf(snap.Config)
+		notes, err := notifyRulesOf(snap.Config)
 		if err != nil {
 			log.Printf("notifications: %v", err)
 			return

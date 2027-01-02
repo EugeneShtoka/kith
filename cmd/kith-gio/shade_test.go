@@ -10,7 +10,6 @@ import (
 
 	"github.com/EugeneShtoka/kith/internal/config"
 	"github.com/EugeneShtoka/kith/internal/domain"
-	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
 // changesOf writes changes as "room=count on channel: body" or "room gone".
@@ -199,7 +198,7 @@ func TestWhichRoomsTheShadeShows(t *testing.T) {
 	muted := config.Config{Notifications: config.Notifications{Rules: []config.Rule{
 		{Show: "all"}, {Match: "telegram:1/muted", Show: "none"}, {Sender: "@bot:x", Show: "none"},
 	}}}
-	notes, err := setup.NotifyRulesOf(muted)
+	notes, err := notifyRulesOf(muted)
 	if err != nil {
 		t.Fatal(err)
 	}

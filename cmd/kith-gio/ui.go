@@ -210,9 +210,9 @@ type ui struct {
 	upright     bool  // a phone held upright, where videos and GIFs span the timeline (mediaSize)
 	phone       phone // that layout's state
 	profiles    profileMenu
-	phrases     phraseCache        // the open room's next-word index
-	shade       shade              // the phone's notifications, one per unread room
-	noteRules   *setup.NotifyRules // which rooms notify; nil until the config is read
+	phrases     phraseCache  // the open room's next-word index
+	shade       shade        // the phone's notifications, one per unread room
+	noteRules   *notifyRules // which rooms notify; nil until the config is read
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -796,7 +796,7 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 	pal := themeFrom(snap.Config.GUI.Theme, dev.GUI.Theme, readThemes(ctx, u.backend, had), now)
 	source, serr := setup.UnreadSource(snap.Config.Display.Unread)
 	profiles, perr := setup.Profiles(snap.Config)
-	notes, nerr := setup.NotifyRulesOf(snap.Config)
+	notes, nerr := notifyRulesOf(snap.Config)
 	u.mu.Lock()
 	if nerr == nil {
 		u.noteRules = notes
