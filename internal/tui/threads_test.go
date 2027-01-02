@@ -537,7 +537,7 @@ func TestAnUnreadThreadIsBadgedOnItsSummaryRow(t *testing.T) {
 
 	raw := strings.Join(m.layoutRows(), "\n")
 	rows := ansi.Strip(raw)
-	if !strings.Contains(rows, "2 replies") || !strings.Contains(raw, m.theme.Count(false).Render(countBadge(2))) {
+	if !strings.Contains(rows, "2 replies") || !strings.Contains(raw, pill(m, 2, false)) {
 		t.Errorf("the summary row is not badged:\n%s", rows)
 	}
 }
@@ -554,7 +554,7 @@ func TestAReadThreadHasNoBadge(t *testing.T) {
 	if !strings.Contains(rows, "2 replies") {
 		t.Fatalf("the summary row went missing:\n%s", rows)
 	}
-	if strings.Contains(strings.Join(m.layoutRows(), "\n"), m.theme.Count(false).Render(countBadge(2))) {
+	if strings.Contains(strings.Join(m.layoutRows(), "\n"), pill(m, 2, false)) {
 		t.Errorf("a read thread is badged:\n%s", rows)
 	}
 }

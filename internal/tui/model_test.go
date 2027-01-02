@@ -2607,7 +2607,39 @@ func TestTheCommandMatchersKnowTheirCommands(t *testing.T) {
 	}
 }
 
-// pill is the count n as a list row draws it: its pill, styled.
+// pill is the count n as an unselected list row draws it.
 func pill(m Model, n int, highlight bool) string {
-	return m.theme.Count(highlight).Render(countBadge(n))
+	return m.countCell(countBadge(n), highlight, false, false)
+}
+
+// A count is a pill with round ends once the terminal says it draws them, tmux's own answer
+// beside it or not, and a tinted count with no fill elsewhere; both are as wide.
+func TestACountIsARoundPillWhereTheTerminalDrawsOne(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		answers []string
+		want    string
+	}{
+		{nil, " 3 "},
+		{[]string{"XTerm(390)"}, " 3 "},
+		{[]string{"tmux 3.5a"}, " 3 "},
+		{[]string{"WezTerm 20260716-175552-76b606ec"}, "\ue0b63\ue0b4"},
+		{[]string{"kitty(0.40.0)", "tmux 3.5a"}, "\ue0b63\ue0b4"},
+		{[]string{"tmux 3.5a", "ghostty 1.2.0"}, "\ue0b63\ue0b4"},
+	} {
+		m := New(context.Background(), apitest.Nop{}, config.Display{}, config.DeviceDisplay{})
+		for _, name := range tc.answers {
+			m = update(t, m, tea.TerminalVersionMsg{Name: name})
+		}
+		got := pill(m, 3, false)
+		if ansi.Strip(got) != tc.want || ansi.StringWidth(got) != 3 {
+			t.Errorf("after %q the count is %q, want %q in 3 columns", tc.answers, got, tc.want)
+		}
+		if round := tc.want != " 3 "; strings.Contains(got, m.theme.Count(false).Render("3")) != round {
+			t.Errorf("after %q the count is %q, want it filled: %v", tc.answers, got, round)
+		}
+		if silent := ansi.Strip(m.countCell("·3", false, false, false)); silent != "·3" {
+			t.Errorf("after %q a silent count is %q", tc.answers, silent)
+		}
+	}
 }

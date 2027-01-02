@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/EugeneShtoka/kith/internal/domain"
 )
 
@@ -84,6 +86,11 @@ func TestCacheInvalidatedByUnreadChange(t *testing.T) {
 	m.unread = withEntry(m.unread, mx+"!a:x", domain.Unread{Threads: []domain.ThreadUnread{{Root: mx + "$root", Unread: 2}}})
 	if got := strings.Join(m.layoutRows(), "\n"); !strings.Contains(got, pill(m, 2, false)) {
 		t.Fatalf("thread badge missing:\n%s", got)
+	}
+	// The terminal says it draws round ends: same messages and counts, a new pill.
+	m = update(t, m, tea.TerminalVersionMsg{Name: "WezTerm 20260716"})
+	if got := strings.Join(m.layoutRows(), "\n"); !strings.Contains(got, pillLeft+"\x1b") {
+		t.Errorf("the thread badge is not a pill once the terminal draws one:\n%s", got)
 	}
 	// Read elsewhere: same messages, different counts.
 	m.unread = withEntry(m.unread, mx+"!a:x", domain.Unread{Threads: []domain.ThreadUnread{{Root: mx + "$root", Unread: 0}}})

@@ -473,7 +473,7 @@ Any role you set overrides the preset, written as `#rgb` or `#rrggbb`:
 | `cursor` | The `▸` marker and the composer prompt |
 | `badge` | Unread counts |
 | `badge_alert` | Unread counts that mention you |
-| `badge_text` | The count on either badge (cobalt2: a dark green) |
+| `badge_text` | The count on either badge (cobalt2: a dark green), where it is a pill: in WezTerm, kitty and Ghostty, which draw its round ends. Other terminals show the count alone, in `badge` or `badge_alert` |
 | `selected_bg` | The row under the cursor in the focused pane |
 | `selected_dim_bg` | The same row when its pane isn't focused |
 

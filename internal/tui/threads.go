@@ -394,7 +394,7 @@ func (m Model) threadRow(t domain.Thread, nameW, width int) string {
 	body := m.theme.Faint.Render(emojiCell(threadMark) + " " + drawSentence(label))
 	// The unread badge matches the room list's, and is not faint.
 	if t.Unread > 0 {
-		body += " " + m.theme.Count(t.Mentions > 0).Render(countBadge(t.Unread))
+		body += " " + m.countCell(countBadge(t.Unread), t.Mentions > 0, false, false)
 	}
 	if m.mirrored() {
 		// Our sentence stays LTR, flushed against the time on the right.

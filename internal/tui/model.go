@@ -331,6 +331,8 @@ type Model struct {
 	// log is the client's log file (never the terminal); safe to use from a tea.Cmd.
 	log   *slog.Logger
 	theme theme.Theme
+	// roundPills: the terminal draws a pill's round ends (drawsPillEnds).
+	roundPills bool
 	// namedThreads records threads already asked to be named, so a request is never armed twice.
 	namedThreads map[domain.EventID]bool
 
@@ -732,6 +734,7 @@ func (m Model) Init() tea.Cmd {
 		m.loadSelvesCmd(),
 		m.loadAccountsCmd(),
 		m.checkCommandSecretsCmd(),
+		tea.RequestTerminalVersion,
 	)
 }
 
@@ -788,6 +791,10 @@ func (m Model) route(msg tea.Msg) (Model, tea.Cmd) {
 	case tea.ClipboardMsg:
 		// The terminal's answer to ctrl+v's clipboard request.
 		return m.handlePaste(msg.Content)
+	case tea.TerminalVersionMsg:
+		// Inside tmux both it and the terminal around it may answer, in either order.
+		m.roundPills = m.roundPills || drawsPillEnds(msg.Name)
+		return m, nil
 	default:
 		return m.handleDataMsg(msg)
 	}
