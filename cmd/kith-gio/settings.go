@@ -312,6 +312,7 @@ func (u *ui) changeSetting(key string, now any) {
 		u.useSettings(u.pal, drawn)
 		if key == "notifications" {
 			go runInBackground(read.Notifications.Enabled)
+			u.shadeChanged()
 		}
 	}()
 }

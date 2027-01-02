@@ -217,6 +217,7 @@ func (u *ui) loadLatest(ctx context.Context, rooms []domain.Room) {
 		u.keepLatest(id, latest[id])
 	}
 	u.mu.Unlock()
+	u.shadeChanged()
 	u.w.Invalidate()
 }
 

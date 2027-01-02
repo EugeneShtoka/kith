@@ -210,7 +210,9 @@ type ui struct {
 	upright     bool  // a phone held upright, where videos and GIFs span the timeline (mediaSize)
 	phone       phone // that layout's state
 	profiles    profileMenu
-	phrases     phraseCache // the open room's next-word index
+	phrases     phraseCache  // the open room's next-word index
+	shade       shade        // the phone's notifications, one per unread room
+	noteRules   *notifyRules // which rooms notify; nil until the config is read
 }
 
 // timeline is the open room's messages, oldest first, and how far back they reach.
@@ -268,6 +270,7 @@ func newUI(w *app.Window, backend *daemon.Remote, local bool, pal palette, dev c
 		rowBtns: map[rowKey]*widget.Clickable{}, devicePath: devicePath, spells: map[*widget.Editor]*spelling{},
 	}
 	u.kithd.since = time.Now()
+	u.shade.kick = make(chan struct{}, 1)
 	if len(dev.Bridges) > 0 {
 		u.kithd.bridge = dev.Bridges[0].Name // the one attach dialed (setup.JoinedBridge)
 	}
@@ -407,6 +410,7 @@ func (u *ui) readRooms(ctx context.Context) (rooms []domain.Room, link string, e
 		u.unread[n.RoomID] = n
 	}
 	u.takeRooms(read, rooms)
+	u.shadeChanged()
 	return rooms, u.link, nil
 }
 
@@ -693,6 +697,7 @@ func (u *ui) follow(ctx context.Context) {
 			u.bump(m.RoomID, m.Timestamp)
 			u.keepLatest(m.RoomID, m)
 			u.mu.Unlock()
+			u.shadeChanged()
 			u.merge(ctx, m.RoomID, []domain.Message{m})
 			if m.ThreadRoot != "" && m.ThreadRoot != m.ID {
 				go u.loadThreads(ctx, m.RoomID)
@@ -701,6 +706,7 @@ func (u *ui) follow(ctx context.Context) {
 			u.mu.Lock()
 			u.unread[n.RoomID] = n
 			u.mu.Unlock()
+			u.shadeChanged()
 			u.w.Invalidate()
 		case back, ok := <-b.Attached():
 			if !ok {
@@ -790,7 +796,11 @@ func (u *ui) configChanged(ctx context.Context, snap config.Snapshot) {
 	pal := themeFrom(snap.Config.GUI.Theme, dev.GUI.Theme, readThemes(ctx, u.backend, had), now)
 	source, serr := setup.UnreadSource(snap.Config.Display.Unread)
 	profiles, perr := setup.Profiles(snap.Config)
+	notes, nerr := notifyRulesOf(snap.Config)
 	u.mu.Lock()
+	if nerr == nil {
+		u.noteRules = notes
+	}
 	u.useSettings(pal, dev)
 	if serr == nil {
 		u.local = source != config.UnreadNotifications
@@ -850,6 +860,7 @@ func (u *ui) reloadUnread(ctx context.Context) {
 		u.unread[n.RoomID] = n
 	}
 	u.mu.Unlock()
+	u.shadeChanged()
 	u.w.Invalidate()
 }
 

@@ -73,13 +73,52 @@ static jstring noteString(JNIEnv *env, const jchar *s, jsize n) {
 	return (*env)->NewString(env, s, n);
 }
 
+// failed and shellClass are player_android.go's.
+char *failed(JNIEnv *env);
+jclass shellClass(JNIEnv *env, jobject ctx, const char *name);
+
+static jobject noteManager(JNIEnv *env, jobject ctx) {
+	return noteObj(env, ctx, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", (*env)->NewStringUTF(env, "notification"));
+}
+
+// noteCancel takes away what was posted under tag.
+static char *noteCancel(JNIEnv *env, jobject ctx, jstring tag) {
+	noteVoid(env, noteManager(env, ctx), "cancel", "(Ljava/lang/String;I)V", tag, 0);
+	return noteFailed(env);
+}
+
+// noteUp is Shade.up(ctx) in *out, for the caller to free.
+static char *noteUp(JNIEnv *env, jobject ctx, char **out) {
+	jclass c = shellClass(env, ctx, "org.kith.shell.Shade");
+	char *err = failed(env);
+	if (err != NULL) return err;
+	jstring s = (*env)->CallStaticObjectMethod(env, c,
+		(*env)->GetStaticMethodID(env, c, "up", "(Landroid/content/Context;)Ljava/lang/String;"), ctx);
+	if ((err = failed(env)) != NULL) return err;
+	const char *u = (*env)->GetStringUTFChars(env, s, NULL);
+	*out = strdup(u);
+	(*env)->ReleaseStringUTFChars(env, s, u);
+	return NULL;
+}
+
+// noteUnbadge is Shade.unbadge(ctx, name) in *out.
+static char *noteUnbadge(JNIEnv *env, jobject ctx, jstring name, jboolean *out) {
+	jclass c = shellClass(env, ctx, "org.kith.shell.Shade");
+	char *err = failed(env);
+	if (err != NULL) return err;
+	*out = (*env)->CallStaticBooleanMethod(env, c,
+		(*env)->GetStaticMethodID(env, c, "unbadge", "(Landroid/content/Context;Ljava/lang/String;)Z"), ctx, name);
+	return failed(env);
+}
+
 #define BUILDER "Landroid/app/Notification$Builder;"
 
 // notePost posts title and body on channel (made first, at importance) under tag, which
-// replaces what was posted under it before; a tap opens the app.
+// replaces what was posted under it before; a tap opens the app. The launcher counts it
+// as number; once, it sounds only if nothing is up under tag.
 static char *notePost(JNIEnv *env, jobject ctx, jstring channel, jstring channelName, jint importance,
-		jstring tag, jstring title, jstring body, jlong when) {
-	jobject nm = noteObj(env, ctx, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", (*env)->NewStringUTF(env, "notification"));
+		jstring tag, jstring title, jstring body, jlong when, jint number, jboolean once) {
+	jobject nm = noteManager(env, ctx);
 	jobject ch = noteNew(env, "android/app/NotificationChannel", "(Ljava/lang/String;Ljava/lang/CharSequence;I)V", channel, channelName, importance);
 	noteVoid(env, nm, "createNotificationChannel", "(Landroid/app/NotificationChannel;)V", ch);
 	jobject b = noteNew(env, "android/app/Notification$Builder", "(Landroid/content/Context;Ljava/lang/String;)V", ctx, channel);
@@ -97,6 +136,8 @@ static char *notePost(JNIEnv *env, jobject ctx, jstring channel, jstring channel
 	noteObj(env, b, "setStyle", "(Landroid/app/Notification$Style;)" BUILDER, style);
 	noteObj(env, b, "setWhen", "(J)" BUILDER, when);
 	noteObj(env, b, "setShowWhen", "(Z)" BUILDER, JNI_TRUE);
+	noteObj(env, b, "setNumber", "(I)" BUILDER, number);
+	noteObj(env, b, "setOnlyAlertOnce", "(Z)" BUILDER, once);
 	noteObj(env, b, "setAutoCancel", "(Z)" BUILDER, JNI_TRUE);
 	jobject pm = noteObj(env, ctx, "getPackageManager", "()Landroid/content/pm/PackageManager;");
 	jobject pkg = noteObj(env, ctx, "getPackageName", "()Ljava/lang/String;");
@@ -148,6 +189,8 @@ import (
 	"cmp"
 	"context"
 	"log"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -158,6 +201,7 @@ import (
 	"gioui.org/io/event"
 
 	"github.com/EugeneShtoka/kith/internal/daemon"
+	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/setup"
 )
 
@@ -204,6 +248,28 @@ func runInBackground(on bool) {
 		return
 	}
 	background.stop = stop
+	go unbadge()
+}
+
+// unbadge moves the notice Android shows for the background service to a channel of
+// kith's that the app icon's badge leaves out; Gio's own channel counts there as one
+// unread, and Android keeps a channel as it was first made. Android may hold the notice
+// back for 10 seconds.
+func unbadge() {
+	for range 30 {
+		time.Sleep(500 * time.Millisecond)
+		var done C.jboolean
+		err := jvm(func(env *C.JNIEnv) *C.char {
+			return C.noteUnbadge(env, C.jobject(app.AppContext()), javaString(env, "Running in the background"), &done)
+		})
+		if err != nil {
+			log.Printf("the background notice: %v", err)
+			return
+		}
+		if done != 0 {
+			return
+		}
+	}
 }
 
 // askAtStart asks for the permission to post notifications once a run, and keeps the app
@@ -244,6 +310,7 @@ func (u *ui) askToNotify() {
 // once it has one again.
 func (u *ui) notifyHere(ctx context.Context) {
 	u.askAtStart()
+	go u.followShade(ctx)
 	wait := time.Second
 	var heard daemon.Heard
 	for {
@@ -277,7 +344,7 @@ func (u *ui) post(n daemon.Notice) {
 		return // turned off in Settings since the stream opened
 	}
 	tpl := setup.Templates(notifs)
-	channel, name, importance := "messages", "Messages", C.jint(4) // IMPORTANCE_HIGH
+	channel, name, importance := "messages", "Messages", 4 // IMPORTANCE_HIGH
 	if len(n.Alert.Rules) > 0 {
 		// The most specific named rule's channel, whose sound Android's settings choose, as
 		// [notifications.sounds] does on a desktop.
@@ -286,19 +353,150 @@ func (u *ui) post(n daemon.Notice) {
 		channel, name = "rule:"+n.Alert.Rules[0], n.Alert.Rules[0]
 	}
 	if n.Alert.Silent {
-		channel, name, importance = "quiet", "Quiet messages", 2 // IMPORTANCE_LOW
+		q := quietNote()
+		channel, name, importance = q.channel, q.channelName, q.importance
 	}
 	when := n.Alert.Sent
 	if when.IsZero() {
 		when = time.Now()
 	}
+	about, _ := domain.ParseKithLink(n.Alert.Link)
+	room := domain.RoomID(about.Room)
+	alert := note{
+		channel: channel, channelName: name, importance: importance,
+		title: n.Alert.Render(tpl.Title), body: n.Alert.Render(tpl.Body), sent: when,
+	}
+	u.mu.Lock()
+	_, isRoom := u.roomOf(room)
+	count, _ := u.unread[room].Count(u.local)
+	u.mu.Unlock()
+	alert.number = max(1, count)
+	u.shade.Lock()
+	defer u.shade.Unlock()
+	tag := cmp.Or(n.Alert.Replaces, n.ID)
+	if isRoom {
+		tag = string(room)
+		u.shade.alert(room, alert, about.Event)
+	}
+	postNote(tag, alert, false)
+	u.shadeChanged() // its count may have come first
+}
+
+// postNote posts n under tag; once, it sounds only if nothing is up under it.
+func postNote(tag string, n note, once bool) {
+	var quiet C.jboolean
+	if once {
+		quiet = 1
+	}
 	err := jvm(func(env *C.JNIEnv) *C.char {
-		return C.notePost(env, C.jobject(app.AppContext()), javaString(env, channel), javaString(env, name), importance,
-			javaString(env, cmp.Or(n.Alert.Replaces, n.ID)), javaString(env, n.Alert.Render(tpl.Title)),
-			javaString(env, n.Alert.Render(tpl.Body)), C.jlong(when.UnixMilli()))
+		return C.notePost(env, C.jobject(app.AppContext()), javaString(env, n.channel), javaString(env, n.channelName), C.jint(n.importance),
+			javaString(env, tag), javaString(env, n.title), javaString(env, n.body), C.jlong(n.sent.UnixMilli()), C.jint(n.number), quiet)
 	})
 	if err != nil {
 		log.Printf("posting a notification: %v", err)
+	}
+}
+
+// shadeEvery spaces the shade's updates, so a burst is one; postEvery spaces the posts
+// of one: Android drops an app's updates past five a second.
+const (
+	shadeEvery = time.Second
+	postEvery  = 250 * time.Millisecond
+)
+
+// followShade keeps a notification up for each room with something unread, until ctx
+// ends, which takes them away: the next profile has its own.
+func (u *ui) followShade(ctx context.Context) {
+	defer func() {
+		u.shade.Lock()
+		defer u.shade.Unlock()
+		changeShade(u.shade.clear())
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-u.shade.kick:
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(shadeEvery):
+		}
+		u.drawShade(ctx)
+	}
+}
+
+// drawShade brings the shade to the rooms as they are now, once they, their places,
+// their newest messages and the config are read; with notifications off it empties it.
+func (u *ui) drawShade(ctx context.Context) {
+	u.mu.Lock()
+	on, read, ruled := u.device.Notifications.Enabled, u.rooms != nil && u.rail.served != nil, u.noteRules != nil
+	ask := on && read && !u.phone.asked // no frame asks while the app is in the background
+	u.phone.asked = u.phone.asked || ask
+	rooms := u.rooms
+	u.mu.Unlock()
+	if !on {
+		u.shade.Lock()
+		defer u.shade.Unlock()
+		changeShade(u.shade.clear())
+		return
+	}
+	if !read {
+		return // reading them asks again
+	}
+	if ask {
+		u.loadLatest(ctx, rooms)
+	}
+	if !ruled {
+		snap, err := u.backend.GetConfig(ctx)
+		if err != nil {
+			log.Printf("notifications: %v", err)
+			return
+		}
+		notes, err := notifyRulesOf(snap.Config)
+		if err != nil {
+			log.Printf("notifications: %v", err)
+			return
+		}
+		u.mu.Lock()
+		u.noteRules = notes
+		u.mu.Unlock()
+	}
+	var tags *C.char
+	err := jvm(func(env *C.JNIEnv) *C.char { return C.noteUp(env, C.jobject(app.AppContext()), &tags) })
+	if err != nil {
+		log.Printf("the notifications shown: %v", err)
+		return
+	}
+	up := map[string]bool{}
+	for tag := range strings.SplitSeq(C.GoString(tags), "\n") {
+		up[tag] = true
+	}
+	C.free(unsafe.Pointer(tags))
+	u.shade.Lock()
+	defer u.shade.Unlock()
+	u.mu.Lock()
+	states := u.roomNotes(time.Now())
+	u.mu.Unlock()
+	changeShade(u.shade.plan(states, up))
+}
+
+// changeShade posts and takes away what changes says, oldest first, as Android lists
+// the newest on top.
+func changeShade(changes []shadeChange) {
+	for _, c := range slices.Backward(changes) {
+		if c.post != nil {
+			postNote(string(c.room), *c.post, true)
+			time.Sleep(postEvery)
+			continue
+		}
+		err := jvm(func(env *C.JNIEnv) *C.char {
+			return C.noteCancel(env, C.jobject(app.AppContext()), javaString(env, string(c.room)))
+		})
+		if err != nil {
+			log.Printf("taking a notification away: %v", err)
+		}
 	}
 }
 
