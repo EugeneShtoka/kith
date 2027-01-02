@@ -73,6 +73,7 @@ func (u *ui) loadRail(ctx context.Context) {
 	u.rail.btns = make([]widget.Clickable, len(served.Rows))
 	u.rail.list.Axis = layout.Vertical
 	u.mu.Unlock()
+	u.shadeChanged()
 	u.w.Invalidate()
 }
 
