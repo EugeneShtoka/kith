@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/EugeneShtoka/kith/internal/config"
+	"github.com/EugeneShtoka/kith/internal/domain"
 	"github.com/EugeneShtoka/kith/internal/notify"
 )
 
@@ -114,4 +115,33 @@ const defaultRateWindow = 2 * time.Minute
 // Templates is the user's title and body format, defaults filled in.
 func Templates(notifs config.DeviceNotifications) notify.Templates {
 	return notify.Templates{Title: notifs.TitleTemplate(), Body: notifs.BodyTemplate()}
+}
+
+// NotifyRules is what a config says of which rooms notify, for a client that shows
+// unread rooms itself. kithd decides its alerts on more: tracked words, threads and
+// temporary mutes.
+type NotifyRules struct {
+	rules []notify.Rule
+	tags  domain.TagSet
+}
+
+// NotifyRulesOf reads cfg's.
+func NotifyRulesOf(cfg config.Config) (*NotifyRules, error) {
+	rules, err := NotificationRules(cfg.Notifications)
+	if err != nil {
+		return nil, err
+	}
+	tags, _, err := Tags(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &NotifyRules{rules: rules, tags: tags}, nil
+}
+
+// Notifies is whether another's message in room notifies at now: no tag holding the
+// room has notifies = false, and the rules let it through.
+func (n *NotifyRules) Notifies(room domain.ServedRoom, sender string, mentioned bool, now time.Time) bool {
+	scope := notify.Scope{Room: Place{Room: room.Facts}, Sender: sender}
+	event := notify.Event{Mentioned: mentioned, Direct: room.Facts.Direct}
+	return !n.tags.Mutes(room.In) && notify.Resolve(n.rules, scope, now).Decide(event).Notify
 }
